@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Taskero</string>
+    <string name="widget_description">Taskero — Forbered i morgen (skoletaske og Aula)</string>
+</resources>

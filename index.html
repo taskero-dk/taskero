@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="da" style="color-scheme: light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light" id="taskero-color-scheme" />
+    <meta name="theme-color" id="taskero-theme-color" content="#F8F5EE" />
+    <title>Taskero — Skoletaske + Ro</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232C2621'/%3E%3Cg transform='translate(8 8.5) scale(2)' fill='none' stroke='%23FFFEFB' stroke-width='2.15' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 6V4.5a2.5 2.5 0 0 1 5 0V6'/%3E%3Cpath d='M5 10.5A4.5 4.5 0 0 1 9.5 6h5A4.5 4.5 0 0 1 19 10.5V19a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 19Z'/%3E%3Cpath d='M8.5 10.5h7'/%3E%3Cpath d='M8.5 21.5v-5A1.5 1.5 0 0 1 10 15h4a1.5 1.5 0 0 1 1.5 1.5v5'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <script>
+      (() => {
+        try {
+          const hasWebKit = Boolean(
+            window.webkit &&
+              window.webkit.messageHandlers &&
+              window.webkit.messageHandlers.TaskeroNative,
+          );
+          if (window.TaskeroNative?.platform === "ios" || hasWebKit) {
+            document.documentElement.classList.add("native-ios");
+          } else if (typeof window.TaskeroNative !== "undefined") {
+            document.documentElement.classList.add("native-android");
+          }
+          const saved = localStorage.getItem("taskero-mobile-theme-v2");
+          const isDark = saved === "dark";
+          const mode = isDark ? "dark" : "light";
+          const bg = isDark ? "#141210" : "#F8F5EE";
+          const meta = document.getElementById("taskero-color-scheme");
+          if (meta) meta.setAttribute("content", mode);
+          const themeMeta = document.getElementById("taskero-theme-color");
+          if (themeMeta) themeMeta.setAttribute("content", bg);
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = mode;
+          document.documentElement.style.backgroundColor = bg;
+        } catch {}
+        try {
+          const stopGesture = (e) => e.preventDefault();
+          document.addEventListener("gesturestart", stopGesture, {
+            passive: false,
+          });
+          document.addEventListener("gesturechange", stopGesture, {
+            passive: false,
+          });
+          document.addEventListener("gestureend", stopGesture, {
+            passive: false,
+          });
+          document.addEventListener(
+            "touchmove",
+            (e) => {
+              if (e.touches && e.touches.length > 1) e.preventDefault();
+            },
+            { passive: false },
+          );
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body class="bg-canvas text-ink">
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>da</string>
+  <key>CFBundleDisplayName</key>
+  <string>Taskero</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$(MARKETING_VERSION)</string>
+  <key>CFBundleVersion</key>
+  <string>$(CURRENT_PROJECT_VERSION)</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>dk.taskero.app</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>taskero</string>
+      </array>
+    </dict>
+  </array>
+  <key>LSApplicationQueriesSchemes</key>
+  <array>
+    <string>mitid-app</string>
+    <string>mitid</string>
+    <string>mobilepay</string>
+  </array>
+  <key>BGTaskSchedulerPermittedIdentifiers</key>
+  <array>
+    <string>dk.taskero.app.sfo-refresh</string>
+    <string>dk.taskero.app.overnight-sync</string>
+  </array>
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>fetch</string>
+    <string>processing</string>
+  </array>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Taskero synkroniserer skoletaske-opgaver og skolebegivenheder direkte til din valgte kalender.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Taskero synkroniserer skoletaske-opgaver og skolebegivenheder direkte til din valgte kalender.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Taskero bruger kameraet til at scanne papir-skolesedler 100% lokalt på din iPhone.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Taskero bruger billedbiblioteket når du vælger billeder af skolesedler til lokal OCR.</string>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIColorName</key>
+    <string>AccentColor</string>
+  </dict>
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+</dict>
+</plist>

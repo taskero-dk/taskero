@@ -1,0 +1,225 @@
+@import "@fontsource/lora/500.css";
+@import "@fontsource/lora/600.css";
+@import "@fontsource/dm-sans/400.css";
+@import "@fontsource/dm-sans/500.css";
+@import "@fontsource/dm-sans/600.css";
+@import "@fontsource/dm-sans/700.css";
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-display: "Lora", Georgia, serif;
+  --font-body: "DM Sans", system-ui, -apple-system, sans-serif;
+
+  --canvas: #F8F5EE;
+  --card: #FFFEFB;
+  --tinted: #F0EAE0;
+  --hairline: #E6DFD3;
+  --ink: #211D1A;
+  --ink-muted: #6E655D;
+  --ink-subtle: #8B8279;
+
+  --brand: #2C2621;
+  --brand-ink: #FFFEFB;
+  --brand-tint: #EFE9DF;
+  --brand-tint-ink: #2C2621;
+  --brand-border: #DDD4C6;
+
+  --pine: #2E5E4E;
+  --pine-ink: #FFFFFF;
+  --pine-soft: #E8F1ED;
+  --pine-soft-ink: #21483B;
+  --pine-border: #CDE0D8;
+
+  --ok: #2E5E4E;
+  --ok-tint: #E8F1ED;
+  --ok-ink: #21483B;
+
+  --clay: #BC5D30;
+  --clay-tint: #FCF0E9;
+  --clay-ink: #954520;
+  --clay-border: #EDD2C2;
+
+  --ochre: #966520;
+  --ochre-tint: #FAF2E4;
+  --ochre-ink: #754D15;
+  --ochre-border: #E8D6B5;
+
+  --child-1: #2E5E4E;
+  --child-2: #BC5D30;
+  --child-3: #966520;
+  --child-4: #4E677A;
+
+  --card-shadow: 0 1px 4px rgba(33, 29, 26, 0.03);
+  --hero-bg: linear-gradient(180deg, #F5F0E6 0%, #FFFEFB 100%);
+  --hero-border: #E3DACB;
+  --hero-chip-bg: rgba(255, 254, 251, 0.85);
+  --hero-chip-border: #E3DACB;
+  --nav-bg: rgba(244, 239, 230, 0.92);
+  --nav-border: #E3DACB;
+  --nav-shadow: 0 10px 26px -8px rgba(33, 29, 26, 0.11);
+  --fab-shadow: 0 8px 20px -6px rgba(44, 38, 33, 0.30);
+  --fab-border: rgba(255, 255, 255, 0.14);
+}
+
+.dark {
+  --canvas: #141210;
+  --card: #1E1B18;
+  --tinted: #26221E;
+  --hairline: #2E2924;
+  --ink: #F4EFE7;
+  --ink-muted: #A3998E;
+  --ink-subtle: #80766D;
+
+  --brand: #E4DACB;
+  --brand-ink: #181512;
+  --brand-tint: rgba(228, 218, 203, 0.13);
+  --brand-tint-ink: #EFE8DC;
+  --brand-border: rgba(228, 218, 203, 0.24);
+
+  --pine: #3A7562;
+  --pine-ink: #F4FAF7;
+  --pine-soft: rgba(120, 184, 162, 0.16);
+  --pine-soft-ink: #A2D3C2;
+  --pine-border: rgba(120, 184, 162, 0.28);
+
+  --ok: #78B8A2;
+  --ok-tint: rgba(120, 184, 162, 0.16);
+  --ok-ink: #A2D3C2;
+
+  --clay: #E5926A;
+  --clay-tint: rgba(229, 146, 106, 0.16);
+  --clay-ink: #F0B496;
+  --clay-border: rgba(229, 146, 106, 0.30);
+
+  --ochre: #DDB168;
+  --ochre-tint: rgba(221, 177, 104, 0.16);
+  --ochre-ink: #ECCB91;
+  --ochre-border: rgba(221, 177, 104, 0.28);
+
+  --child-1: #78B8A2;
+  --child-2: #E5926A;
+  --child-3: #DDB168;
+  --child-4: #8FB0C7;
+
+  --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+  --hero-bg: linear-gradient(160deg, #231F1B 0%, #1C1916 100%);
+  --hero-border: #322C26;
+  --hero-chip-bg: rgba(255, 248, 238, 0.05);
+  --hero-chip-border: rgba(228, 218, 203, 0.14);
+  --nav-bg: rgba(31, 27, 24, 0.92);
+  --nav-border: #352F29;
+  --nav-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.55);
+  --fab-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.55);
+  --fab-border: rgba(255, 255, 255, 0.10);
+}
+
+@theme inline {
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-body);
+  --color-canvas: var(--canvas);
+  --color-card: var(--card);
+  --color-tinted: var(--tinted);
+  --color-hairline: var(--hairline);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-tint-ink: var(--brand-tint-ink);
+  --color-brand-border: var(--brand-border);
+  --color-pine: var(--pine);
+  --color-pine-ink: var(--pine-ink);
+  --color-pine-soft: var(--pine-soft);
+  --color-pine-soft-ink: var(--pine-soft-ink);
+  --color-pine-border: var(--pine-border);
+  --color-ok: var(--ok);
+  --color-ok-tint: var(--ok-tint);
+  --color-ok-ink: var(--ok-ink);
+  --color-clay: var(--clay);
+  --color-clay-tint: var(--clay-tint);
+  --color-clay-ink: var(--clay-ink);
+  --color-clay-border: var(--clay-border);
+  --color-ochre: var(--ochre);
+  --color-ochre-tint: var(--ochre-tint);
+  --color-ochre-ink: var(--ochre-ink);
+  --color-ochre-border: var(--ochre-border);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+    touch-action: pan-x pan-y;
+    font-family: var(--font-body);
+    background-color: var(--canvas);
+    color: var(--ink);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-surface {
+  background: var(--hero-bg);
+  border: 1px solid var(--hero-border);
+  box-shadow: var(--card-shadow);
+}
+
+.hero-chip {
+  background: var(--hero-chip-bg);
+  border: 1px solid var(--hero-chip-border);
+}
+
+.paper-card {
+  box-shadow: var(--card-shadow);
+}
+
+.floating-dock {
+  background: var(--nav-bg);
+  border: 1px solid var(--nav-border);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--nav-shadow);
+}
+
+.scan-fab-shadow {
+  border: 1px solid var(--fab-border);
+  box-shadow: var(--fab-shadow);
+}
+
+.safe-top {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+html.native-android .safe-top {
+  padding-top: 0.5rem;
+}
+
+html.native-android .safe-bottom {
+  padding-bottom: 0.25rem;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

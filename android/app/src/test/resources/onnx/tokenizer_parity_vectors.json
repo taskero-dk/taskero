@@ -1,0 +1,239 @@
+[
+  {
+    "text": "Æbletræer i Østergade på Åboulevarden.",
+    "inputIds": [
+      2, 135, 26995, 29219, 77, 10619, 7108, 1955, 6211, 21070, 4122, 16251, 18,
+      3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "stoej",
+    "probs": {
+      "stoej": 0.350009,
+      "pakke": 0.315376,
+      "opgave": 0.087677,
+      "aendring": 0.246938
+    }
+  },
+  {
+    "text": "Fredag d. 4/12 kl. 14:00-16:30: Husk saks og lim!",
+    "inputIds": [
+      2, 14060, 72, 18, 24, 19, 2368, 2184, 18, 2490, 30, 2611, 17, 2504, 30,
+      2703, 30, 7753, 4420, 2036, 1926, 13541, 5, 3
+    ],
+    "attentionMask": [
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+    ],
+    "label": "pakke",
+    "probs": {
+      "stoej": 0.2838,
+      "pakke": 0.404965,
+      "opgave": 0.095464,
+      "aendring": 0.215771
+    }
+  },
+  {
+    "text": "Indbetal 150,- til MobilePay Box: 2104VQ senest 10/12.",
+    "inputIds": [
+      2, 18416, 19326, 6622, 16, 17, 1939, 18101, 29678, 1033, 19929, 30, 16089,
+      1016, 1076, 1075, 3945, 2294, 19, 2368, 18, 3
+    ],
+    "attentionMask": [
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+    ],
+    "label": "opgave",
+    "probs": {
+      "stoej": 0.127756,
+      "pakke": 0.153362,
+      "opgave": 0.593642,
+      "aendring": 0.12524
+    }
+  },
+  {
+    "text": "🎄 Juleklip i 2.A – husk nissehue! 🎅",
+    "inputIds": [
+      2, 1, 13174, 25459, 77, 22, 18, 37, 599, 9777, 7633, 4805, 7161, 1010, 5,
+      1, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "pakke",
+    "probs": {
+      "stoej": 0.33736,
+      "pakke": 0.337442,
+      "opgave": 0.098421,
+      "aendring": 0.226776
+    }
+  },
+  {
+    "text": "I torsdags var vi i skoven og samlede kogler.",
+    "inputIds": [
+      2, 45, 8774, 1007, 2010, 2001, 77, 8405, 1926, 4348, 9400, 1962, 18, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "stoej",
+    "probs": {
+      "stoej": 0.37757,
+      "pakke": 0.264687,
+      "opgave": 0.083172,
+      "aendring": 0.274571
+    }
+  },
+  {
+    "text": "Der skal altid ligge skiftetøj og indesko i garderoben.",
+    "inputIds": [
+      2, 2169, 2019, 2765, 5670, 11350, 2105, 1926, 2667, 8654, 77, 30928,
+      23447, 1014, 18, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "stoej",
+    "probs": {
+      "stoej": 0.349013,
+      "pakke": 0.322067,
+      "opgave": 0.08654,
+      "aendring": 0.242381
+    }
+  },
+  {
+    "text": "Alle familier bedes bage tolv boller til julebordet.",
+    "inputIds": [
+      2, 3484, 10571, 13663, 7338, 19820, 23708, 1939, 8425, 21488, 18, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "pakke",
+    "probs": {
+      "stoej": 0.234149,
+      "pakke": 0.457596,
+      "opgave": 0.138666,
+      "aendring": 0.169588
+    }
+  },
+  {
+    "text": "Ingen idræt på fredag pga. julekoncert i hallen.",
+    "inputIds": [
+      2, 3838, 16407, 1955, 7344, 5055, 18, 8425, 2557, 10351, 77, 24397, 18, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "aendring",
+    "probs": {
+      "stoej": 0.304951,
+      "pakke": 0.172522,
+      "opgave": 0.099993,
+      "aendring": 0.422534
+    }
+  },
+  {
+    "text": "SFO's '10'er mad' og N/T (1/2) & gå-selv-tid.",
+    "inputIds": [
+      2, 6236, 1050, 11, 87, 11, 2294, 11, 1931, 3886, 11, 1926, 50, 19, 56, 12,
+      21, 19, 22, 13, 10, 2455, 17, 2161, 17, 2185, 18, 3
+    ],
+    "attentionMask": [
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1
+    ],
+    "label": "pakke",
+    "probs": {
+      "stoej": 0.265013,
+      "pakke": 0.315114,
+      "opgave": 0.218859,
+      "aendring": 0.201013
+    }
+  },
+  {
+    "text": "SKOLE-HJEM SAMTALE: Book tid SENEST mandag.",
+    "inputIds": [
+      2, 2872, 5002, 1037, 17, 17996, 6898, 21306, 23033, 5884, 30, 11444, 2185,
+      23931, 5775, 7963, 18, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "opgave",
+    "probs": {
+      "stoej": 0.157564,
+      "pakke": 0.213767,
+      "opgave": 0.488271,
+      "aendring": 0.140399
+    }
+  },
+  {
+    "text": "S.U. på 20304050 inden d. 5. december.",
+    "inputIds": [
+      2, 55, 18, 57, 18, 1955, 21463, 21143, 5851, 2476, 72, 18, 25, 18, 3000,
+      18, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "opgave",
+    "probs": {
+      "stoej": 0.133078,
+      "pakke": 0.166073,
+      "opgave": 0.570034,
+      "aendring": 0.130815
+    }
+  },
+  {
+    "text": "Jule-SFO – lukket d. 24/12—1/1.",
+    "inputIds": [
+      2, 13174, 17, 6236, 1050, 599, 6443, 72, 18, 2842, 19, 2368, 600, 21, 19,
+      21, 18, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "aendring",
+    "probs": {
+      "stoej": 0.279397,
+      "pakke": 0.220327,
+      "opgave": 0.155956,
+      "aendring": 0.344321
+    }
+  },
+  {
+    "text": "Supercalifragilisticexpialidocious æøå 123",
+    "inputIds": [
+      2, 6477, 21454, 2599, 3002, 13239, 15264, 2342, 1068, 1011, 8110, 21200,
+      30310, 2078, 165, 1048, 1065, 12848, 3
+    ],
+    "attentionMask": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "label": "stoej",
+    "probs": {
+      "stoej": 0.313857,
+      "pakke": 0.276234,
+      "opgave": 0.18294,
+      "aendring": 0.226968
+    }
+  },
+  {
+    "text": "   ",
+    "inputIds": [2, 3],
+    "attentionMask": [1, 1],
+    "label": "opgave",
+    "probs": {
+      "stoej": 0.224891,
+      "pakke": 0.206437,
+      "opgave": 0.367061,
+      "aendring": 0.201611
+    }
+  },
+  {
+    "text": "Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag. Husk regntøj og gummistøvler til skovtur i uge 49 på fredag.",
+    "inputIds": [
+      2, 7753, 8058, 7490, 1926, 20797, 15505, 1939, 20706, 77, 4013, 5001,
+      1955, 7344, 18, 7753, 8058, 7490, 1926, 20797, 15505, 1939, 20706, 77,
+      4013, 5001, 1955, 7344, 18, 7753, 8058, 7490, 1926, 20797, 15505, 1939,
+      20706, 77, 4013, 5001, 1955, 7344, 18, 7753, 8058, 7490, 1926, 20797,
+      15505, 1939, 20706, 77, 4013, 5001, 1955, 7344, 18, 7753, 8058, 7490,
+      1926, 20797, 15505, 1939, 20706, 77, 4013, 5001, 1955, 7344, 18, 7753,
+      8058, 7490, 1926, 20797, 15505, 1939, 20706, 77, 4013, 5001, 1955, 7344,
+      18, 7753, 8058, 7490, 1926, 20797, 15505, 1939, 20706, 77, 4013, 3
+    ],
+    "attentionMask": [
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+    ],
+    "label": "stoej",
+    "probs": {
+      "stoej": 0.31392,
+      "pakke": 0.272122,
+      "opgave": 0.156329,
+      "aendring": 0.257629
+    }
+  }
+]
