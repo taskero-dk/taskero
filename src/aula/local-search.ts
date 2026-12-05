@@ -42,6 +42,8 @@ const fold = (s: string) =>
   DK.test(s)
     ? s.replace(/æ/g, "ae").replace(/ø/g, "oe").replace(/å/g, "aa")
     : s;
+const findHit = (s: string, xs: string[]) =>
+  Math.min(...xs.map((x) => s.indexOf(x)).filter((p) => p >= 0));
 
 /** Builds a SourceLookupState view from partial cached app state. */
 export function toSourceLookup(s: LocalSearchState): SourceLookupState {
@@ -62,15 +64,13 @@ function parseSrc(k?: string): SrcRef {
   return k?.startsWith("uge:") ? { kind: "ugeplan", id: k.slice(4) } : null;
 }
 
-const findHit = (s: string, xs: string[]) =>
-  Math.min(...xs.map((x) => s.indexOf(x)).filter((p) => p >= 0));
-
 /** Searches cached actions, threads, posts, ugeplaner, and attachment OCR/names completely offline. */
 export function searchLocalAulaState(
   state: LocalSearchState,
   query: string,
   childFilter = "ALL",
   limit = 20,
+  includeShared = false,
 ): LocalSearchHit[] {
   const q = norm(query);
   if (!q) return [];
@@ -78,7 +78,6 @@ export function searchLocalAulaState(
   const [qf, tf, lk] = [fold(q), toks.map(fold), toSourceLookup(state)];
   const cache = lk.attachmentTextCache;
   const hits: Array<LocalSearchHit & { _d: string }> = [];
-
   const onePlain = toks.length === 1;
   const sc = (raw: string, w: number) => {
     if (!raw) return 0;
@@ -110,7 +109,7 @@ export function searchLocalAulaState(
     } = {},
   ) => {
     const [t, b, m, c, dt] = doc;
-    if (!doesChildFilterMatch(c, childFilter, false)) return;
+    if (!doesChildFilterMatch(c, childFilter, includeShared)) return;
     let attBlob = "";
     for (const at of opt.atts ?? [])
       attBlob += ` ${at.name} ${at.ocrText ?? cache[at.id] ?? ""}`;
@@ -149,7 +148,6 @@ export function searchLocalAulaState(
       _d: dt,
     });
   };
-
   for (const a of state.actions ?? []) {
     const [b, dt] = [a.quote || a.timePlace || "", a.deadline ?? a.date ?? ""];
     const m = `${a.timePlace ?? ""} ${a.mobilePayBox ?? ""} ${a.child ?? ""}`;
@@ -167,12 +165,14 @@ export function searchLocalAulaState(
     add("post", p.postId, [p.title, p.bodyText, m, c, dt], opt);
   }
   for (const u of lk.ugeplaner) {
-    const sec = u.sections.map((s) => `${s.heading}\n${s.body}`).join("\n");
-    const b = sec || u.plainText;
-    const [c, dt, opt] = [u.childName, u.isoWeek, { wk: u.weekKey }];
-    add("ugeplan", u.id, [`${c} · ${dt}`, b, u.provider, c, dt], opt);
+    const b =
+      u.sections.map((s) => `${s.heading}\n${s.body}`).join("\n") ||
+      u.plainText;
+    const [c, dt] = [u.childName, u.isoWeek];
+    add("ugeplan", u.id, [`${c} · ${dt}`, b, u.provider, c, dt], {
+      wk: u.weekKey,
+    });
   }
-
   hits.sort((a, b) => b.score - a.score || b._d.localeCompare(a._d));
   return hits.slice(0, limit).map(({ _d: _, ...h }) => h);
 }

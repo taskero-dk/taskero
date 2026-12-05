@@ -141,4 +141,124 @@ final class SfoAndCalendarTests: XCTestCase {
         XCTAssertTrue(SfoTimelineMerger.mergeChildDailyOverview(logObj: &log, childId: "c1", todayIso: "2026-11-30", nowHHMM: "14:05", raw: raw))
         XCTAssertEqual(log["c1"]?["2026-11-30"]?.first(where: { $0["kind"] == "sleep" })?["label"], "Lur 12:00-14:00 (2 t)")
     }
+
+    func testNextSfoRefreshIntervalFocusesOnSfoHoursAndSkipsNightsAndWeekends() {
+        var cphCal = Calendar(identifier: .gregorian)
+        cphCal.timeZone = TimeZone(identifier: "Europe/Copenhagen")!
+        func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) -> Date {
+            cphCal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+        }
+
+        XCTAssertEqual(BackgroundSyncManager.nextSfoRefreshInterval(now: at(2026, 12, 2, 13, 15)), 600, accuracy: 1)
+        XCTAssertEqual(BackgroundSyncManager.nextSfoRefreshInterval(now: at(2026, 12, 2, 9, 0)), 900, accuracy: 1)
+
+        let wedEve = at(2026, 12, 2, 18, 0)
+        XCTAssertEqual(
+            BackgroundSyncManager.nextSfoRefreshInterval(now: wedEve),
+            at(2026, 12, 3, 7, 5).timeIntervalSince(wedEve),
+            accuracy: 1
+        )
+
+        let satMorn = at(2026, 12, 5, 10, 0)
+        XCTAssertEqual(
+            BackgroundSyncManager.nextSfoRefreshInterval(now: satMorn),
+            at(2026, 12, 7, 7, 5).timeIntervalSince(satMorn),
+            accuracy: 1
+        )
+    }
+
+    func testAbsentStatusesIgnoreStaleFieldsAndPurgeCheckinWithoutCheckout() {
+        let today = "2026-12-03"
+        for statusVal in [1, 2, 9, "syg", "sygemeldt"] as [Any] {
+            var log: SfoTimelineMerger.LogMap = [:]
+            let staleRaw: [String: Any] = [
+                "status": statusVal,
+                "checkInTime": "08:05",
+                "location": "Stuen",
+                "sleepIntervals": [["startTime": "12:15", "endTime": "13:45"]]
+            ]
+            XCTAssertFalse(SfoTimelineMerger.mergeChildDailyOverview(logObj: &log, childId: "c1", todayIso: today, nowHHMM: "14:00", raw: staleRaw))
+            XCTAssertNil(log["c1"])
+
+            log["c1"] = [today: [
+                ["time": "08:05", "kind": "checkin", "label": "Tjekket ind"],
+                ["time": "08:10", "kind": "location", "label": "Stuen"],
+                ["time": "12:15", "kind": "sleep", "label": "Lur 12:15-13:45 (1 t 30 min)"]
+            ]]
+            XCTAssertTrue(SfoTimelineMerger.mergeChildDailyOverview(logObj: &log, childId: "c1", todayIso: today, nowHHMM: "14:00", raw: staleRaw))
+            XCTAssertNil(log["c1"]?[today])
+        }
+
+        var logWithCheckout: SfoTimelineMerger.LogMap = ["c1": [today: [
+            ["time": "08:05", "kind": "checkin", "label": "Tjekket ind"],
+            ["time": "10:30", "kind": "checkout", "label": "Hentet"]
+        ]]]
+        let sickFlagRaw: [String: Any] = ["status": 3, "isSick": true, "checkInTime": "08:05"]
+        XCTAssertFalse(SfoTimelineMerger.mergeChildDailyOverview(logObj: &logWithCheckout, childId: "c1", todayIso: today, nowHHMM: "11:00", raw: sickFlagRaw))
+        XCTAssertEqual(logWithCheckout["c1"]?[today]?.compactMap { $0["kind"] }, ["checkin", "checkout"])
+
+        var logZero: SfoTimelineMerger.LogMap = [:]
+        XCTAssertFalse(SfoTimelineMerger.mergeChildDailyOverview(logObj: &logZero, childId: "c1", todayIso: today, nowHHMM: "09:00", raw: ["status": 0, "checkInTime": "08:00"]))
+        XCTAssertFalse(SfoTimelineMerger.mergeChildDailyOverview(logObj: &logZero, childId: "c1", todayIso: today, nowHHMM: "09:00", raw: ["status": 3, "date": "2026-12-02", "checkInTime": "08:00"]))
+    }
+
+    func testEarlyPickupRejectsYesterdayNapAndPrunesExistingSameDaySleep() {
+        let today = "2026-12-03"
+        var log: SfoTimelineMerger.LogMap = ["c1": [today: [
+            ["time": "08:00", "kind": "checkin", "label": "Tjekket ind"],
+            ["time": "12:15", "kind": "sleep", "label": "Lur 12:15-14:00 (1 t 45 min)"]
+        ]]]
+        let pickupRaw: [String: Any] = [
+            "status": 8,
+            "checkInTime": "08:00",
+            "checkOutTime": "11:00",
+            "sleepIntervals": [["startTime": "12:15", "endTime": "14:00"]]
+        ]
+        XCTAssertTrue(SfoTimelineMerger.mergeChildDailyOverview(logObj: &log, childId: "c1", todayIso: today, nowHHMM: "11:05", raw: pickupRaw))
+        XCTAssertEqual(log["c1"]?[today]?.compactMap { $0["kind"] }, ["checkin", "checkout"])
+        XCTAssertNil(SfoTimelineMerger.parseSleepSummary(
+            pickupRaw["sleepIntervals"] as? [[String: Any]],
+            todayIso: today,
+            nowHHMM: "11:05",
+            checkInHHMM: "08:00",
+            checkOutHHMM: "11:00"
+        ))
+    }
+
+    func testSleepFilteringRejectsYesterdayIsoAndFutureNapsWhileKeepingValidNap() {
+        let today = "2026-12-03"
+        var logIso: SfoTimelineMerger.LogMap = [:]
+        let yesterdayIsoRaw: [String: Any] = [
+            "status": 8,
+            "checkInTime": "08:00",
+            "checkOutTime": "15:10",
+            "sleepIntervals": [["startTime": "2026-12-02T12:15:00+01:00", "endTime": "2026-12-02T13:45:00+01:00"]]
+        ]
+        XCTAssertTrue(SfoTimelineMerger.mergeChildDailyOverview(logObj: &logIso, childId: "c1", todayIso: today, nowHHMM: "15:15", raw: yesterdayIsoRaw))
+        XCTAssertEqual(logIso["c1"]?[today]?.compactMap { $0["kind"] }, ["checkin", "checkout"])
+
+        var futureLog: SfoTimelineMerger.LogMap = [:]
+        let futureRaw: [String: Any] = [
+            "status": 3,
+            "checkInTime": "08:00",
+            "sleepIntervals": [["startTime": "12:15", "endTime": "14:00"]]
+        ]
+        XCTAssertTrue(SfoTimelineMerger.mergeChildDailyOverview(logObj: &futureLog, childId: "c1", todayIso: today, nowHHMM: "10:15", raw: futureRaw))
+        XCTAssertEqual(futureLog["c1"]?[today]?.compactMap { $0["kind"] }, ["checkin"])
+
+        var validLog: SfoTimelineMerger.LogMap = [:]
+        let validRaw: [String: Any] = [
+            "status": 8,
+            "checkInTime": "08:00",
+            "checkOutTime": "15:10",
+            "sleepIntervals": [["startTime": "12:15", "endTime": "13:45"]]
+        ]
+        XCTAssertTrue(SfoTimelineMerger.mergeChildDailyOverview(logObj: &validLog, childId: "c1", todayIso: today, nowHHMM: "15:15", raw: validRaw))
+        XCTAssertEqual(validLog["c1"]?[today]?.compactMap { $0["kind"] }, ["checkin", "sleep", "checkout"])
+        XCTAssertEqual(validLog["c1"]?[today]?[1]["label"], "Lur 12:15-13:45 (1 t 30 min)")
+
+        XCTAssertEqual(SfoTimelineMerger.extractTimeForToday("2026-12-02T23:30:00Z", todayIso: today), "00:30")
+        XCTAssertNil(SfoTimelineMerger.extractTimeForToday("00:00", todayIso: today))
+        XCTAssertNil(SfoTimelineMerger.extractTimeForToday("23:59", todayIso: today))
+    }
 }

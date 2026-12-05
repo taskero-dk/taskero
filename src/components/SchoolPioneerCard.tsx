@@ -39,7 +39,7 @@ function statusBadge(pioneer: SchoolPioneerAccountStatus): {
       };
     case "revoked":
       return {
-        label: "Frigivet",
+        label: "Ophørt",
         cls: "border border-hairline bg-tinted text-ink-muted",
       };
   }
@@ -58,8 +58,8 @@ export function SchoolPioneerCard({
 
   if (
     variant === "banner" &&
-    pioneer.compliance !== "due" &&
-    pioneer.compliance !== "overdue"
+    (mode !== "live" ||
+      (pioneer.compliance !== "due" && pioneer.compliance !== "overdue"))
   ) {
     return null;
   }
@@ -107,11 +107,12 @@ export function SchoolPioneerCard({
           </p>
           {variant === "full" ? (
             <p class="mt-0.5 text-xs text-ink-muted">
-              Gratis adgang t.o.m.{" "}
+              Gratis adgang for hele husstanden t.o.m.{" "}
               <strong class="tnum font-semibold text-ink">
                 {pioneer.expiresAt.slice(0, 10)}
               </strong>{" "}
-              · {pioneer.fullFeedbackCount} fulde rapporter · Næste frist{" "}
+              · {pioneer.fullFeedbackCount} anonymiserede ugerapporter · Næste
+              frist{" "}
               <strong class="tnum font-semibold text-ink">
                 {pioneer.nextFeedbackDueAt.slice(0, 10)}
               </strong>
@@ -119,8 +120,8 @@ export function SchoolPioneerCard({
           ) : (
             <p class="mt-0.5 text-xs font-semibold text-ochre-ink">
               {pioneer.compliance === "overdue"
-                ? `Dit ugentlige beta-feedback er ${pioneer.daysOverdue} d. forsinket`
-                : `Tid til ugens beta-feedback (frist ${pioneer.nextFeedbackDueAt.slice(0, 10)})`}
+                ? `Din ugentlige anonymiserede ugerapport er ${pioneer.daysOverdue} d. forsinket`
+                : `Tid til ugens anonymiserede ugerapport (frist ${pioneer.nextFeedbackDueAt.slice(0, 10)})`}
             </p>
           )}
         </div>
@@ -155,8 +156,8 @@ export function SchoolPioneerCard({
         <FlaskIcon class="h-4 w-4 shrink-0" />
         <span>
           {busy
-            ? "Sender ugentligt feedback…"
-            : "Send ugentligt fuldt beta-feedback (1 klik)"}
+            ? "Sender anonymiseret ugerapport…"
+            : "Send anonymiseret ugerapport (1 klik)"}
         </span>
       </button>
 

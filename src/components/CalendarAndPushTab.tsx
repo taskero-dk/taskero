@@ -22,33 +22,69 @@ export interface CalendarAndPushTabProps {
   onSendTestPush: () => Promise<void>;
 }
 
+const CARD =
+  "paper-card space-y-3 rounded-[20px] border border-hairline bg-card p-4 text-ink";
+const ERR_BOX =
+  "rounded-xl border border-clay-border bg-clay-tint px-3 py-2 text-xs font-medium text-clay-ink";
+const OK_BOX =
+  "rounded-xl border border-pine-border bg-ok-tint px-3 py-2 text-xs font-medium text-ok-ink";
+const CAL_PERM_ERR =
+  "Kalenderadgang er slået fra på telefonen - åbn Indstillinger -> Taskero -> Kalendere.";
+const PUSH_PERM_ERR =
+  "Notifikationer er slået fra på telefonen - åbn Indstillinger -> Taskero -> Notifikationer.";
+
 export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
   const { bridge, selectedCalendarId } = props;
   const [calendars, setCalendars] = useState<CalendarInfo[]>([]);
   const [hasCalPerm, setHasCalPerm] = useState(false);
   const [hasPushPerm, setHasPushPerm] = useState(false);
+  const [ignoringBatteryOpt, setIgnoringBatteryOpt] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [pushStatus, setPushStatus] = useState<string | null>(null);
-  const isNative = isNativeBridge(bridge);
-  const isIos = isIosBridge(bridge);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
+  const [pushStatus, setPushStatus] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [isNative, isIos] = [isNativeBridge(bridge), isIosBridge(bridge)];
 
   async function refreshPermissionsAndCalendars() {
     const info = await bridge.getDeviceInfo();
     setHasCalPerm(info.hasCalendarPerm);
     setHasPushPerm(info.hasNotificationPerm);
+    setIgnoringBatteryOpt(Boolean(info.ignoringBatteryOptimizations));
     setCalendars(await bridge.listWritableCalendars());
   }
 
   useEffect(() => {
     void refreshPermissionsAndCalendars();
+    if (
+      !isNative ||
+      isIos ||
+      typeof document === "undefined" ||
+      !document.addEventListener
+    )
+      return;
+    const onVis = () => {
+      if (document.visibilityState === "visible")
+        void bridge
+          .getDeviceInfo()
+          .then((i) =>
+            setIgnoringBatteryOpt(Boolean(i.ignoringBatteryOptimizations)),
+          );
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener?.("visibilitychange", onVis);
   }, []);
 
-  async function handleGrantCalendar() {
-    setHasCalPerm(await bridge.requestCalendarPermissions());
-    setCalendars(await bridge.listWritableCalendars());
+  async function ensureCalPermission() {
+    setCalendarError(null);
+    const ok = await bridge.requestCalendarPermissions();
+    setHasCalPerm(ok);
+    if (!ok) setCalendarError(CAL_PERM_ERR);
+    return ok;
   }
 
-  const withBusy = async (fn: () => Promise<void>) => {
+  const withBusy = (fn: () => Promise<void>) => async () => {
     setBusy(true);
     try {
       await fn();
@@ -57,36 +93,50 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
     }
   };
 
-  const handleEnsureSharedCalendar = () =>
-    withBusy(async () => {
-      if (!hasCalPerm && isNative) {
-        const granted = await bridge.requestCalendarPermissions();
-        setHasCalPerm(granted);
-        if (!granted) return;
-      }
-      const res = await bridge.ensureTaskeroSharedCalendar();
-      if (res.ok && res.calendarId) {
-        props.onSelectCalendar(res.calendarId);
-        await refreshPermissionsAndCalendars();
-      }
-    });
+  const handleGrantCalendar = async () => {
+    if (await ensureCalPermission())
+      setCalendars(await bridge.listWritableCalendars());
+  };
 
-  const handleGrantPushAndTest = () =>
-    withBusy(async () => {
-      setHasPushPerm(await bridge.requestNotificationPermission());
-      await props.onSendTestPush();
-      setPushStatus("Test-push sendt! Tjek låseskærmen og tryk 'Pakket ✓'.");
+  const handleEnsureSharedCalendar = withBusy(async () => {
+    setCalendarError(null);
+    if (!hasCalPerm && isNative && !(await ensureCalPermission())) return;
+    const res = await bridge.ensureTaskeroSharedCalendar();
+    if (res.ok && res.calendarId) {
+      props.onSelectCalendar(res.calendarId);
+      await refreshPermissionsAndCalendars();
+    } else if (!res.ok)
+      setCalendarError(
+        res.error ?? "Kunne ikke oprette kalender på telefonen.",
+      );
+  });
+
+  const handleGrantPushAndTest = withBusy(async () => {
+    setPushStatus(null);
+    const granted = await bridge.requestNotificationPermission();
+    setHasPushPerm(granted);
+    if (!granted) {
+      setPushStatus({ ok: false, text: PUSH_PERM_ERR });
+      return;
+    }
+    await props.onSendTestPush();
+    setPushStatus({
+      ok: true,
+      text: isIos
+        ? "Test-push sendt! Lav et langt tryk på notifikationen på låseskærmen og tryk 'Pakket ✓'."
+        : "Test-push sendt! Tjek låseskærmen (eller hold langt tryk på notifikationen) og tryk 'Pakket ✓'.",
     });
+  });
 
   return (
     <div class="space-y-4">
-      <section class="paper-card space-y-3 rounded-[20px] border border-hairline bg-card p-4 text-ink">
+      <section class={CARD}>
         <div class="flex items-start justify-between gap-2">
           <div>
             <p class="tnum text-[11px] font-semibold tracking-[0.03em] text-ink-subtle">
               {isIos
-                ? "Direkte iOS EventKit-kalender · Nul .ics-filer"
-                : "Direkte Android CalendarContract · Nul .ics-filer"}
+                ? "Direkte i iPhones kalender · Ingen kalenderfiler at hente"
+                : "Direkte i telefonens kalender · Ingen kalenderfiler at hente"}
             </p>
             <h2 class="font-display text-base font-semibold tracking-[-0.012em] text-ink">
               Synk direkte til din kalender
@@ -102,7 +152,6 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
             </button>
           )}
         </div>
-
         <button
           type="button"
           disabled={busy}
@@ -110,11 +159,9 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
           class="flex min-h-[42px] w-full items-center gap-2 rounded-[13px] border border-pine-border bg-pine-soft px-3.5 py-2.5 text-left text-xs font-semibold text-pine-soft-ink"
         >
           <SparklesIcon class="h-[18px] w-[18px] shrink-0" />
-          <span>
-            Opret eller vælg lokal &apos;Skole &amp; Børn&apos;-kalender
-          </span>
+          <span>Opret eller vælg &apos;Skole &amp; Børn&apos;-kalender</span>
         </button>
-
+        {calendarError && <p class={ERR_BOX}>{calendarError}</p>}
         <div class="space-y-1.5">
           {!hasCalPerm && isNative && calendars.length === 0 && (
             <p class="rounded-xl border border-ochre-border bg-ochre-tint px-3 py-2 text-xs text-ochre-ink">
@@ -143,14 +190,12 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
             );
           })}
         </div>
-
         {toggleRow(
           "Synkronisér automatisk efter hver Aula-opdatering",
           props.autoCalendarSync,
           props.onToggleAutoCalSync,
           "pt-1",
         )}
-
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             type="button"
@@ -168,7 +213,7 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
         </div>
       </section>
 
-      <section class="paper-card space-y-3 rounded-[20px] border border-hairline bg-card p-4 text-ink">
+      <section class={CARD}>
         <div>
           <p class="tnum text-[11px] font-semibold tracking-[0.03em] text-ink-subtle">
             Handlingsklare påmindelser &amp; Hjemmeskærm
@@ -177,7 +222,6 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
             Push-beskeder med &apos;Pakket ✓&apos; &amp; Widget
           </h2>
         </div>
-
         {toggleRow(
           'Skift automatisk til "Forbered i morgen" fra kl. 16',
           props.eveningWindowEnabled,
@@ -190,15 +234,42 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
           props.backgroundSyncEnabled,
           props.onToggleBackgroundSync,
         )}
-
+        {props.backgroundSyncEnabled && !isIos && isNative && (
+          <div
+            class={`space-y-2 rounded-2xl border p-3 text-xs ${ignoringBatteryOpt ? "border-pine-border bg-ok-tint text-ok-ink" : "border-hairline bg-tinted text-ink-muted"}`}
+          >
+            {ignoringBatteryOpt ? (
+              <p class="font-medium leading-relaxed">
+                ✓ Batteribegrænsning er slået fra - SFO-skift hentes hvert 5.
+                min. i eftermiddagen (kl. 12-17:30).
+              </p>
+            ) : (
+              <>
+                <p class="leading-relaxed">
+                  Androids strømbesparelse kan forsinke baggrundstjek i dvale.
+                  Vælg <strong>Ubegrænset</strong> under Batteri for at fange
+                  flere SFO-skift (hvert 5. min. kl. 12-17:30).
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void bridge.openBatteryOptimizationSettings?.()
+                  }
+                  class="flex min-h-[38px] w-full items-center justify-center rounded-[13px] border border-hairline bg-card px-3 py-2 text-xs font-semibold text-ink transition active:scale-[0.99]"
+                >
+                  Tillad hyppigere SFO-opdatering (vælg Ubegrænset)
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {!isIos && (
           <p class="text-[11px] leading-relaxed text-ink-subtle">
             App-opdateringer tjekkes lokalt i baggrunden maks 1 gang i døgnet og
-            giver én lokal låseskærm-besked pr. ny version — 0 Google push eller
+            giver én lokal låseskærm-besked pr. ny version - 0 Google push eller
             sporing.
           </p>
         )}
-
         <button
           type="button"
           disabled={busy}
@@ -212,13 +283,9 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
               : "Tillad notifikationer & send test-push"}
           </span>
         </button>
-
         {pushStatus && (
-          <p class="rounded-xl border border-pine-border bg-ok-tint px-3 py-2 text-xs font-medium text-ok-ink">
-            {pushStatus}
-          </p>
+          <p class={pushStatus.ok ? OK_BOX : ERR_BOX}>{pushStatus.text}</p>
         )}
-
         <div class="rounded-2xl border border-hairline bg-tinted p-3 text-xs text-ink-muted">
           <p class="flex items-center gap-1.5 font-semibold text-ink">
             <SmartphoneIcon class="h-[18px] w-[18px] shrink-0 text-pine dark:text-ok" />
@@ -231,15 +298,16 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
           <p class="mt-1">
             {isIos ? (
               <>
-                Hold fingeren nede på hjemmeskærmen → tryk <strong>+</strong>{" "}
-                øverst → vælg <strong>Taskero — Forbered i morgen</strong> for
-                at se dagens status og krydse af direkte.
+                Hold fingeren nede på hjemmeskærmen → tryk{" "}
+                <strong>{"Rediger / + -> Tilføj widget"}</strong> → vælg{" "}
+                <strong>Taskero - Forbered i morgen</strong> for at se dagens
+                status og krydse af direkte.
               </>
             ) : (
               <>
                 Hold fingeren nede på telefonens hjemmeskærm →{" "}
                 <strong>Widgets</strong> → vælg{" "}
-                <strong>Taskero — Forbered i morgen</strong> for at se dagens
+                <strong>Taskero - Forbered i morgen</strong> for at se dagens
                 status og næste pakkepunkter direkte.
               </>
             )}
@@ -253,7 +321,7 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
 const toggleRow = (
   label: string,
   checked: boolean,
-  onChange: (val: boolean) => void,
+  onChange: (v: boolean) => void,
   cls = "",
 ) => (
   <label
@@ -272,16 +340,7 @@ const toggleRow = (
 /** Builds CalendarAndPushTab props from controller state and native bridge. */
 export function buildCalendarPushProps(
   c: {
-    state: Pick<
-      TaskeroAppState,
-      | "selectedCalendarId"
-      | "autoCalendarSync"
-      | "eveningWindowEnabled"
-      | "backgroundSyncEnabled"
-      | "lastCalendarSyncResult"
-      | "actions"
-      | "checkedActionIds"
-    >;
+    state: TaskeroAppState;
     updateState: (fn: (prev: TaskeroAppState) => TaskeroAppState) => void;
     handleSyncCalendarNow: () => Promise<void>;
   },
@@ -289,8 +348,8 @@ export function buildCalendarPushProps(
 ): CalendarAndPushTabProps {
   const { state: s, updateState: upd } = c;
   const set =
-    <K extends keyof typeof s>(k: K) =>
-    (v: (typeof s)[K]) =>
+    <K extends keyof TaskeroAppState>(k: K) =>
+    (v: TaskeroAppState[K]) =>
       upd((p) => ({ ...p, [k]: v }));
   return {
     bridge,
@@ -312,12 +371,12 @@ export function buildCalendarPushProps(
         s.actions.find((x) => !s.checkedActionIds.includes(x.id)) ??
         s.actions[0];
       await bridge.postPackNotification({
-        id: a?.id ?? "test-pack",
+        id: "test-pack",
         title: "🎒 Husk til i morgen",
         body: a
           ? `${a.title}${a.child ? ` (${a.child})` : ""}`
           : "Husk idrætstøj i tasken til i morgen",
-        actionId: a?.id,
+        actionId: "test-pack",
       });
     },
   };

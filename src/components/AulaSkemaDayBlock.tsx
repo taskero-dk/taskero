@@ -7,12 +7,12 @@ import type {
 const C = {
   focus: "text-ink",
   span: "tnum rounded-full border border-hairline bg-tinted px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted",
-  row: "flex items-center justify-between gap-2 rounded-xl px-3 py-2",
-  ban: "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ochre-border bg-ochre-tint px-3 py-1.5 text-xs",
+  row: "flex flex-col gap-0.5 rounded-xl px-3 py-2",
+  ban: "flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-xl border border-ochre-border bg-ochre-tint px-3 py-1.5 text-xs",
   tag: "mr-1.5 rounded bg-card/80 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-ochre-ink",
   ovr: "text-pine dark:text-ok italic",
   af: "inline-flex items-center rounded-full bg-clay-tint px-2 py-0.5 text-[10px] font-semibold text-clay-ink",
-  vk: "inline-flex items-center rounded-full bg-ochre-tint px-2 py-0.5 text-[10px] font-semibold text-ochre-ink",
+  vk: "inline-flex max-w-full items-center rounded-full bg-ochre-tint px-2 py-0.5 text-[10px] font-semibold text-ochre-ink",
   meta: "tnum shrink-0 text-[11px] text-ochre-ink",
   sub: "space-y-1.5 rounded-xl border p-2.5",
   pill: "inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold",
@@ -126,14 +126,19 @@ function DayBanners({ banners }: { banners: SkemaParsedLesson[] }) {
   return (
     <div class="space-y-1">
       {banners.map((b, i) => (
-        <div key={`b-${i}-${b.subject}`} title={b.overrideReason} class={C.ban}>
+        <div key={`b-${i}-${b.subject}`} class={C.ban}>
           <span
             class={`min-w-0 font-semibold ${b.overriddenByUgeplan ? C.ovr : "text-ochre-ink"}`}
           >
-            <span class={C.tag}>Dagsbanner</span>
+            <span class={C.tag}>Hele dagen</span>
             {b.displaySubject ?? b.subject}
           </span>
           {meta(b) && <span class={C.meta}>{meta(b)}</span>}
+          {b.overrideReason && (
+            <span class="w-full text-[11px] font-medium text-ink-muted">
+              {b.overrideReason}
+            </span>
+          )}
         </div>
       ))}
     </div>
@@ -168,18 +173,22 @@ function DayLessons({
       {lessons.map((l, i) => (
         <li
           key={`l-${i}-${l.subject}`}
-          title={l.overrideReason}
           class={`${C.row} ${multi ? BG_MULTI : BG_FLAT}`}
         >
-          <span class={`tnum min-w-0 font-semibold ${cls(l)}`}>{txt(l)}</span>
-          <span class="flex shrink-0 items-center gap-1">
-            {l.isCancelled && <span class={C.af}>Aflyst</span>}
-            {l.isVikar && !l.isCancelled && (
-              <span title={l.vikarText ?? "Vikar"} class={C.vk}>
-                Vikar
-              </span>
-            )}
-          </span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class={`tnum min-w-0 font-semibold ${cls(l)}`}>{txt(l)}</span>
+            <span class="flex shrink-0 flex-wrap items-center gap-1">
+              {l.isCancelled && <span class={C.af}>Aflyst</span>}
+              {l.isVikar && !l.isCancelled && (
+                <span class={C.vk}>{l.vikarText?.trim() || "Vikar"}</span>
+              )}
+            </span>
+          </div>
+          {l.overrideReason && (
+            <span class="text-[11px] font-medium text-ink-muted">
+              {l.overrideReason}
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -226,6 +235,10 @@ export function SkemaDayBlock({ day, multiChild, childOrder }: DayProps) {
             const [cC, pC, sC] = g.isFb
               ? FB_ACC
               : (ACCENTS[(idx.get(g.key) ?? i) % ACCENTS.length] ?? FB_ACC);
+            const isDaycareBox =
+              g.banners.length === 0 &&
+              g.lessons.length === 0 &&
+              Boolean(g.span);
             return (
               <section
                 key={g.key}
@@ -238,6 +251,11 @@ export function SkemaDayBlock({ day, multiChild, childOrder }: DayProps) {
                     <span class={`${C.sSpan} ${sC}`}>{spanText(g.span)}</span>
                   )}
                 </div>
+                {isDaycareBox && (
+                  <p class="text-[11.5px] font-medium text-ink-muted">
+                    Planlagt tid · Komme &amp; Gå
+                  </p>
+                )}
                 <DayBanners banners={g.banners} />
                 <DayLessons lessons={g.lessons} multi />
               </section>
@@ -246,6 +264,13 @@ export function SkemaDayBlock({ day, multiChild, childOrder }: DayProps) {
         </div>
       ) : (
         <>
+          {day.banners.length === 0 &&
+            day.lessons.length === 0 &&
+            day.childSpans.length > 0 && (
+              <p class="text-[11.5px] font-medium text-ink-muted">
+                Planlagt tid · Komme &amp; Gå
+              </p>
+            )}
           <DayBanners banners={day.banners} />
           <DayLessons lessons={day.lessons} />
         </>

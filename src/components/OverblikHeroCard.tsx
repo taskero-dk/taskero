@@ -1,6 +1,11 @@
 import { addDaysIso, type ExtractedAction } from "skole-parser";
 import { useState } from "preact/hooks";
 import {
+  formatMilestoneShortTitle,
+  getMilestoneEventDate,
+  resolveMilestoneCompletionKind,
+} from "../aula/action-milestones.ts";
+import {
   filterActivePresencePills,
   formatDoneActionsSummary,
   formatPresencePillText,
@@ -15,6 +20,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
+  EyeIcon,
   MoonIcon,
   SunIcon,
 } from "./Icons.tsx";
@@ -42,6 +48,7 @@ export interface OverblikHeroCardProps {
   onOpenSfo?: (childName: string) => void;
   onOpenActionSource?: (action: ExtractedAction) => void;
   canOpenActionSource?: (action: ExtractedAction) => boolean;
+  onToggleChecked?: (id: string) => void;
   onOpenHighlight?: (highlight: SchoolDayHighlight) => void;
   focusIsoOverride?: string;
   startIsoOverride?: string;
@@ -120,7 +127,7 @@ export function OverblikHeroCard(props: OverblikHeroCardProps) {
             {doneList.slice(0, 3).map((a) => (
               <span key={a.id} class={chip}>
                 <CheckIcon class="h-3 w-3 shrink-0 text-ok" />
-                <span class="truncate">{a.title}</span>
+                <span class="truncate">{formatMilestoneShortTitle(a)}</span>
               </span>
             ))}
             {doneList.length > 3 && (
@@ -136,6 +143,18 @@ export function OverblikHeroCard(props: OverblikHeroCardProps) {
               props.onOpenActionSource &&
                 (!props.canOpenActionSource || props.canOpenActionSource(a)),
             );
+            const shortTitle = formatMilestoneShortTitle(a);
+            const kind = resolveMilestoneCompletionKind(a);
+            const checkLabel =
+              kind === "pakket"
+                ? "Pakket"
+                : kind === "udfoert"
+                  ? "Udført"
+                  : "Set";
+            const checkBtnCls =
+              kind === "pakket"
+                ? "border border-pine-border bg-pine-soft text-pine-soft-ink"
+                : "border border-hairline bg-card text-ink";
             const rowInner = (
               <>
                 <span class="inline-flex shrink-0 items-center gap-1 rounded-[7px] bg-card px-1.5 py-0.5 text-xs font-semibold text-ink">
@@ -146,33 +165,53 @@ export function OverblikHeroCard(props: OverblikHeroCardProps) {
                   {a.child?.trim() || "Fælles"}
                 </span>
                 <span class="min-w-0 flex-1 truncate text-[14.5px] font-semibold text-ink">
-                  {a.title}
+                  {shortTitle}
                 </span>
                 {a.deadline === focusIso && a.date !== focusIso && (
                   <span class="shrink-0 rounded-[7px] bg-clay-tint px-1.5 py-0.5 text-xs font-semibold text-clay-ink tnum">
                     {isRsvpDeadlineAction(a) ? "S.U. senest" : "Frist"}
-                    {a.date ? ` (event ${formatShortDate(a.date)})` : ""}
+                    {getMilestoneEventDate(a)
+                      ? ` (afholdes ${formatShortDate(getMilestoneEventDate(a))})`
+                      : ""}
                   </span>
                 )}
               </>
             );
-            return canTap ? (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => props.onOpenActionSource?.(a)}
-                aria-haspopup="dialog"
-                class="flex w-full items-center gap-2 rounded-xl border border-hairline bg-tinted/75 px-2.5 py-1.5 text-left transition hover:opacity-90 active:scale-[0.99]"
-              >
-                {rowInner}
-                <ChevronRightIcon class="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
-              </button>
-            ) : (
+            return (
               <div
                 key={a.id}
                 class="flex items-center gap-2 rounded-xl border border-hairline bg-tinted/75 px-2.5 py-1.5"
               >
-                {rowInner}
+                {canTap ? (
+                  <button
+                    type="button"
+                    onClick={() => props.onOpenActionSource?.(a)}
+                    aria-haspopup="dialog"
+                    class="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left transition hover:opacity-85 active:scale-[0.99]"
+                  >
+                    {rowInner}
+                    <ChevronRightIcon class="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
+                  </button>
+                ) : (
+                  <div class="flex min-w-0 flex-1 items-center gap-2">
+                    {rowInner}
+                  </div>
+                )}
+                {props.onToggleChecked && (
+                  <button
+                    type="button"
+                    aria-label={`Marker ${shortTitle} som ${checkLabel.toLowerCase()}`}
+                    onClick={() => props.onToggleChecked?.(a.id)}
+                    class={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-xs font-semibold transition active:scale-95 ${checkBtnCls}`}
+                  >
+                    {kind === "set" ? (
+                      <EyeIcon class="h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <CheckIcon class="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span>{checkLabel}</span>
+                  </button>
+                )}
               </div>
             );
           })}

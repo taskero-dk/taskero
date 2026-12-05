@@ -7,6 +7,7 @@ import {
 } from "../auth/beta-report-telemetry.ts";
 import {
   getBridgePlatform,
+  recordBetaFeedbackSubmittedSafe,
   type TaskeroBridge,
 } from "../bridge/native-bridge.ts";
 import type { AulaChild, BetaReportTarget } from "../types.ts";
@@ -133,6 +134,7 @@ export function BetaReportModal({
         payload: submission.payload,
       });
       if (res.ok) {
+        await recordBetaFeedbackSubmittedSafe(bridge);
         if (reasonCode === "noise" && target.itemKind === "action") {
           onNoiseReported?.(target);
         }
@@ -264,7 +266,7 @@ export function BetaReportModal({
             class="mt-0.5 h-4 w-4 rounded accent-pine dark:accent-ok"
           />
           <span>
-            Medsend rå Aula-metadata &amp; tekstudsnit til lokal parser-træning
+            Medsend rå Aula-metadata &amp; tekstudsnit til parser-forbedring
           </span>
         </label>
 
@@ -309,7 +311,8 @@ export function BetaReportModal({
 
         <p class="text-[11px] leading-snug text-ink-subtle">
           Frivillige rapporter anonymiseres altid lokalt før afsendelse, gemmes
-          i maks. 60 dage og kan slettes fra din konto.
+          i maks. 60 dage og kan slettes fra din konto (Indstillinger -&gt; Slet
+          min konto).
         </p>
 
         <div class="flex flex-wrap gap-2 pt-1">

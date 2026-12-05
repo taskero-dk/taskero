@@ -15,10 +15,19 @@ struct TaskeroWidgetProvider: TimelineProvider {
         completion(TaskeroWidgetEntry(date: Date(), payload: TaskeroAppGroup.loadWidgetPayload()))
     }
 
+    private func nextTimelineDate(now: Date = Date()) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Copenhagen") ?? TimeZone(secondsFromGMT: 3600)!
+        let comps = cal.dateComponents([.weekday, .hour, .minute], from: now)
+        let weekday = comps.weekday ?? 1
+        let mins = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        let stepMinutes = (weekday != 1 && weekday != 7 && (12 * 60)...(17 * 60 + 45) ~= mins) ? 15 : 30
+        return cal.date(byAdding: .minute, value: stepMinutes, to: now) ?? now.addingTimeInterval(TimeInterval(stepMinutes * 60))
+    }
+
     func getTimeline(in context: Context, completion: @escaping (Timeline<TaskeroWidgetEntry>) -> Void) {
         let entry = TaskeroWidgetEntry(date: Date(), payload: TaskeroAppGroup.loadWidgetPayload())
-        let next = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
-        completion(Timeline(entries: [entry], policy: .after(next)))
+        completion(Timeline(entries: [entry], policy: .after(nextTimelineDate())))
     }
 }
 

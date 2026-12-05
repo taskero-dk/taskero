@@ -12,8 +12,10 @@ object OtaBackgroundNotifier {
     fun shouldRunBackgroundOtaCheck(
         lastCheckedMs: Long,
         nowMs: Long,
-        foregroundActive: Boolean
+        foregroundActive: Boolean,
+        otaEnabled: Boolean = true
     ): Boolean {
+        if (!otaEnabled) return false
         if (foregroundActive) return false
         if (lastCheckedMs <= 0L) return true
         return nowMs - lastCheckedMs >= OTA_BG_CHECK_INTERVAL_MS
@@ -49,10 +51,12 @@ object OtaBackgroundNotifier {
         services: TaskeroNativeServices,
         nowMs: Long = System.currentTimeMillis()
     ) {
+        if (!services.otaUpdater.isOtaEnabled()) return
         if (!shouldRunBackgroundOtaCheck(
                 lastCheckedMs = services.store.getOtaBgLastCheckedMs(),
                 nowMs = nowMs,
-                foregroundActive = services.foregroundCount.get() > 0
+                foregroundActive = services.foregroundCount.get() > 0,
+                otaEnabled = services.otaUpdater.isOtaEnabled()
             )
         ) {
             return
@@ -90,6 +94,7 @@ object OtaBackgroundNotifier {
     }
 
     fun handleMainActivityIntent(intent: Intent?, services: TaskeroNativeServices): Boolean {
+        if (!services.otaUpdater.isOtaEnabled()) return false
         if (intent == null || !intent.getBooleanExtra(NotificationAndWidgetBridge.EXTRA_OPEN_OTA_UPDATE, false)) {
             return false
         }

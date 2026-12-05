@@ -288,7 +288,23 @@ export function reconcileSkemaAndUgeplan(params: ReconcileSkemaParams): {
     params.actionProducedBy[fb.id] = "timetable";
   }
   const fallbacks = [...ugeplanFallbacks, ...fixedFallbacks];
-  const baseItems = dedupeActions([...filteredExtracted, ...silentPeAlerts]);
+  const sourceContextByKey: Record<string, string> = {};
+  for (const t of params.threads ?? []) {
+    sourceContextByKey[`th:${t.threadId}`] =
+      `${t.subject} ${t.bodyText.slice(0, 400)}`.trim();
+  }
+  for (const p of params.posts ?? []) {
+    sourceContextByKey[`post:${p.postId}`] =
+      `${p.title} ${p.bodyText.slice(0, 400)}`.trim();
+  }
+  const baseItems = dedupeActions(
+    [...filteredExtracted, ...silentPeAlerts],
+    undefined,
+    {
+      actionSourceMap: params.actionSourceMap,
+      sourceContextByKey,
+    },
+  );
   const consumedBaseIdx = new Set<number>();
   const mergedFallbacks: ExtractedAction[] = [];
   for (const fb of fallbacks) {

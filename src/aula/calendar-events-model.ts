@@ -11,6 +11,7 @@ import type {
   MeetingItem,
   UserNoiseProfile,
 } from "../types.ts";
+import { DEADLINE_MILESTONE_SUFFIX } from "./action-milestones.ts";
 import { toCopenhagenTime } from "./aula-text-utils.ts";
 import { doesChildFilterMatch } from "./child-attribution.ts";
 import { filterActionsWithNoiseProfile } from "./noise-learning.ts";
@@ -196,7 +197,9 @@ export function buildCalendarSlimEvents(input: {
           kind: "deadline",
           title: `${pfx}: ${a.title}`,
           subtitle: `Afholdes ${shortDm(d)}`,
-          checked: bar.checked,
+          checked:
+            checkedSet.has(`${a.id}${DEADLINE_MILESTONE_SUFFIX}`) ||
+            bar.checked,
         },
         { ...bar, id: `${bar.id}:event` },
       );

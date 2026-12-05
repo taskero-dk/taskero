@@ -8,7 +8,7 @@ interface OnnxGateStatusBadgeProps {
   llmInfo: DeviceLlmRuntimeInfo | null;
 }
 
-/** Compact Android card showing the bundled CPU ONNX Danish prose filter state. */
+/** Compact card showing the bundled Danish local prose filter state. */
 export function OnnxGateStatusBadge({
   status,
   llmInfo,
@@ -19,9 +19,6 @@ export function OnnxGateStatusBadge({
 
   const isCoreMl =
     status?.backend === "CoreML" || llmInfo?.backend === "CoreML";
-  const engineTitle = isCoreMl
-    ? "Lokal dansk Core ML-filter aktiv"
-    : "Lokal dansk ONNX-filter aktiv";
   const backendTag = isCoreMl ? "Core ML (ANE/CPU)" : "CPU";
   const sizeMb =
     status?.sizeBytes && status.sizeBytes > 0
@@ -34,13 +31,19 @@ export function OnnxGateStatusBadge({
 
   return (
     <div class="rounded-2xl border border-pine-border bg-ok-tint px-3.5 py-2.5 text-xs">
-      <p class="font-semibold text-ok-ink">
-        {engineTitle} · {sizeMb} {backendTag}
-        {latNote}
-      </p>
+      <p class="font-semibold text-ok-ink">Lokalt dansk tekstfilter aktivt</p>
       <p class="mt-0.5 text-[11px] text-ink-muted">
-        Kører indbygget i baggrundssynk og overblik uden ekstra model-download.
+        Læser beskeder og sedler direkte på telefonen uden ekstra download.
       </p>
+      <details class="mt-1.5 text-[11px] text-ink-muted">
+        <summary class="cursor-pointer font-semibold text-ok-ink">
+          Tekniske tal
+        </summary>
+        <p class="tnum mt-0.5">
+          {sizeMb} {backendTag}
+          {latNote}
+        </p>
+      </details>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useState } from "preact/hooks";
 import {
   formatAttachmentLabel,
   type SourceMessageKind,
@@ -71,13 +72,9 @@ export interface SourceHighlightedBodyProps {
 }
 
 /** Displays focused segment + collapsible full body for long Ugebreve/posts, or full body otherwise. */
-export function SourceHighlightedBody({
-  bodyText,
-  focusQuote,
-  focusTitle,
-  focusDate,
-  sourceKind,
-}: SourceHighlightedBodyProps) {
+export function SourceHighlightedBody(p: SourceHighlightedBodyProps) {
+  const { bodyText, focusQuote, focusTitle, focusDate, sourceKind } = p;
+  const [fullOpen, setFullOpen] = useState(false);
   const res = buildSourceSegmentHighlight(bodyText, {
     focusQuote,
     focusTitle,
@@ -93,9 +90,7 @@ export function SourceHighlightedBody({
             s.heading ?? "",
           ),
         ));
-    const summaryLabel = isPlan
-      ? "Vis hele ugeplanen ▾"
-      : "Vis hele beskeden ▾";
+    const summaryLabel = `${isPlan ? "Vis hele ugeplanen" : "Vis hele beskeden"} ${fullOpen ? "▴" : "▾"}`;
 
     return (
       <div class="space-y-2.5">
@@ -121,8 +116,12 @@ export function SourceHighlightedBody({
             />
           </div>
         </div>
-
-        <details class="rounded-2xl border border-hairline bg-card px-3.5 py-2.5 text-left">
+        <details
+          onToggle={(e) =>
+            setFullOpen(Boolean((e.currentTarget as HTMLDetailsElement).open))
+          }
+          class="rounded-2xl border border-hairline bg-card px-3.5 py-2.5 text-left"
+        >
           <summary class="cursor-pointer list-none text-sm font-semibold text-ink">
             {summaryLabel}
           </summary>

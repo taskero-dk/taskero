@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
-import { fetchLocalModelCatalog } from "../auth/model-manifest-api.ts";
+import { useRef, useState } from "preact/hooks";
 import {
   DEFAULT_LOCAL_MODEL,
   LOCAL_MODEL_CATALOG,
@@ -8,7 +7,6 @@ import {
   type DeviceLlmRuntimeInfo,
   isIosBridge,
   type OnnxGateStatus,
-  parseLlmRuntimeStatusEvent,
   type TaskeroBridge,
 } from "../bridge/native-bridge.ts";
 import type {
@@ -24,10 +22,13 @@ import {
   ReadyModelActions,
 } from "./LocalModelActionsPanel.tsx";
 import {
+  formatAndroidVersionLabel,
+  useLocalGemmaEvents,
+} from "./local-gemma-helpers.ts";
+import {
   DanskHybridDefaultBanner,
   ModelCatalogPicker,
   ModelTransferProgressBanner,
-  parseModelProgressEvent,
   runQuickLocalModelTest,
   WifiConfirmBanner,
 } from "./ModelCatalogPicker.tsx";
@@ -86,62 +87,22 @@ export function LocalGemmaCard({
 
   const isIos = isIosBridge(bridge);
 
-  useEffect(() => {
-    if (isIos) return;
-    const syncLlm = () =>
-      void bridge
-        .getDeviceAndLlmInfo()
-        .then(setLlmInfo)
-        .catch(() => null);
-    void fetchLocalModelCatalog(bridge).then(setCatalog);
-    void bridge
-      .getOnnxGateStatus?.()
-      .then(setOnnxStatus)
-      .catch(() => null);
-    void bridge.getGemmaModelStatus().then((status) => {
-      prevStateRef.current = status.state;
-      prevModelIdRef.current = status.modelId ?? null;
-      setModelStatus(status);
-      if (status.modelId && !userSelectedRef.current) {
-        setSelectedModelId(status.modelId);
-      }
-    });
-    syncLlm();
-    const onNative = (evt: Event) => {
-      const detail = (evt as CustomEvent<Record<string, unknown>>).detail;
-      if (!detail) return;
-      const llmStatus = parseLlmRuntimeStatusEvent(detail);
-      if (llmStatus) {
-        setInitMsg(
-          llmStatus.phase === "initializing" ? llmStatus.message : null,
-        );
-        if (llmStatus.phase === "error" || llmStatus.phase === "ready") {
-          syncLlm();
-        }
-        return;
-      }
-      const next = parseModelProgressEvent(detail);
-      if (!next) return;
-      const prev = prevStateRef.current;
-      const prevModelId = prevModelIdRef.current;
-      prevStateRef.current = next.state;
-      prevModelIdRef.current = next.modelId ?? null;
-      setModelStatus(next);
-      if (next.state === "ready") {
-        setStatusMsg(null);
-        setNeedsWifiConfirm(false);
-      }
-      if (
-        (next.state === "ready" || next.state === "idle") &&
-        (prev !== next.state || prevModelId !== (next.modelId ?? null))
-      ) {
-        void bridge.getDeviceInfo().then(onDeviceInfoChange);
-        syncLlm();
-      }
-    };
-    window.addEventListener("taskero:native-event", onNative);
-    return () => window.removeEventListener("taskero:native-event", onNative);
-  }, [bridge, isIos, onDeviceInfoChange]);
+  useLocalGemmaEvents({
+    bridge,
+    isIos,
+    onDeviceInfoChange,
+    setCatalog,
+    setOnnxStatus,
+    setModelStatus,
+    setLlmInfo,
+    setSelectedModelId,
+    setInitMsg,
+    setStatusMsg,
+    setNeedsWifiConfirm,
+    prevStateRef,
+    prevModelIdRef,
+    userSelectedRef,
+  });
 
   if (isIos) {
     return (
@@ -271,28 +232,28 @@ export function LocalGemmaCard({
     statusMsg ?? (state === "error" ? modelStatus?.error : null);
   const gpuFallbackNote =
     llmInfo?.gpuInitFailed && llmInfo.gpuInitError
-      ? `GPU-init fejlede (${llmInfo.gpuInitError}) — bruger ${llmInfo.backend === "CPU" ? "CPU-reserve" : "Dansk Hybrid-motor"}`
+      ? `Grafikacceleration kunne ikke startes - bruger ${llmInfo.backend === "CPU" ? "reserve på enheden" : "Dansk Hybrid-motor"}`
       : null;
 
   return (
     <section class="paper-card space-y-3 rounded-[20px] border border-hairline bg-card p-4 text-ink">
       <div>
         <p class="tnum text-[11px] font-semibold tracking-[0.03em] text-pine dark:text-ok">
-          Lokal AI &amp; OCR (0 bytes Aula-data i skyen ved almindelig brug)
+          Lokal tekstforståelse (0 bytes Aula-data i skyen ved almindelig brug)
         </p>
         <h2 class="font-display text-base font-semibold tracking-[-0.012em] text-ink">
-          On-device motor &amp; enhedsstatus
+          Lokal motor &amp; enhedsstatus
         </h2>
       </div>
 
       <div class="grid grid-cols-2 gap-2 text-xs">
         <div class="rounded-2xl border border-hairline bg-tinted p-3">
           <p class="tnum text-[11px] font-medium text-ink-muted">
-            RAM / Android
+            Hukommelse / Android
           </p>
           <p class="tnum mt-0.5 font-semibold text-ink">
             {devInfo
-              ? `${devInfo.ramGb} GB · SDK ${devInfo.sdkInt || "Web"}`
+              ? `${devInfo.ramGb} GB · ${formatAndroidVersionLabel(devInfo.sdkInt)}`
               : "Indlæser…"}
           </p>
         </div>
@@ -315,15 +276,26 @@ export function LocalGemmaCard({
         </p>
       )}
 
-      <p class="text-xs text-ink-muted">
-        OCR kører offline med Google ML Kit + PdfRenderer (0 bytes Aula-data i
-        skyen ved almindelig brug — kun valgfri anonymiseret fejlrapportering).
-        Valgfrit kan du hente{" "}
-        <strong class="font-semibold text-ink">{selectedModel.name}</strong> fra
-        Hugging Face ({selectedModel.sizeLabel} · {selectedModel.license}) eller{" "}
-        <code class="tnum text-ink">.litertlm</code>/
-        <code class="tnum text-ink">.gguf</code>:
-      </p>
+      <div class="space-y-1.5 text-xs text-ink-muted">
+        <p>
+          Billeder og PDF-sedler læses lokalt på telefonen (0 bytes Aula-data i
+          skyen ved almindelig brug - kun valgfri anonymiseret
+          fejlrapportering). Valgfri stor sprogmodel nedenfor er kun for
+          nysgerrige og gør ikke overblikket hurtigere:
+        </p>
+        <details class="rounded-xl border border-hairline bg-tinted px-2.5 py-1.5 text-[11px]">
+          <summary class="cursor-pointer font-semibold text-ink">
+            Tekniske detaljer
+          </summary>
+          <p class="mt-1">
+            Offline tekstlæsning via Google ML Kit + PdfRenderer. Valgfri model:{" "}
+            {selectedModel.name} ({selectedModel.sizeLabel} ·{" "}
+            {selectedModel.license}) via Hugging Face eller lokal{" "}
+            <code class="tnum text-ink">.litertlm</code>/
+            <code class="tnum text-ink">.gguf</code>.
+          </p>
+        </details>
+      </div>
 
       <ModelCatalogPicker
         catalog={catalog}

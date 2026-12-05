@@ -77,7 +77,7 @@ const touch = (c: N | undefined, ev: string, x: number, y: number) => {
 const DEMO = buildDemoState("2026-11-30");
 const D0 = DEMO.actions[0] as ExtractedAction;
 const PAY = {
-  ...(DEMO.actions[7] as ExtractedAction),
+  ...(DEMO.actions.find((a) => a.type === "betaling") as ExtractedAction),
   date: "2026-12-03",
   deadline: "2026-12-01",
   amountDkk: 75,

@@ -116,7 +116,9 @@ const cleanTime = (raw?: string | null) => {
 const isOut = (p: ChildPresence) =>
   !RESET_RE.test(p.statusLabel.trim()) &&
   p.statusCode !== 0 &&
+  p.statusCode !== 1 &&
   p.statusCode !== 2 &&
+  p.statusCode !== 9 &&
   (p.statusCode === 8 ||
     Boolean(p.checkOutTime) ||
     OUT_RE.test(p.statusLabel.trim()) ||

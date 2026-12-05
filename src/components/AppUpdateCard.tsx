@@ -44,7 +44,13 @@ export function AppUpdateBanner({
   appUpdate: AppUpdateController;
 }) {
   const { isAndroid, status, busy, bannerDismissed } = appUpdate;
-  if (!isAndroid || !status || !BANNER_STATES.has(status.state)) return null;
+  if (
+    !isAndroid ||
+    !status ||
+    status.otaEnabled === false ||
+    !BANNER_STATES.has(status.state)
+  )
+    return null;
   if (bannerDismissed) return null;
 
   const curCode = status.currentVersionCode;
@@ -113,7 +119,9 @@ export function AppUpdateCard({
 }: {
   appUpdate?: AppUpdateController;
 }) {
-  if (!appUpdate || appUpdate.isIos) return null;
+  if (!appUpdate || appUpdate.isIos || appUpdate.status?.otaEnabled === false) {
+    return null;
+  }
   const { isAndroid, status, busy } = appUpdate;
   const curName = status?.currentVersionName ?? APP_VERSION;
   const curCode = status?.currentVersionCode ?? APP_VERSION_CODE;
@@ -203,13 +211,15 @@ export function AppUpdateCard({
           )}
 
           <p class="rounded-xl border border-ochre-border bg-ochre-tint px-3 py-2 text-[11px] leading-relaxed text-ink">
-            Opdateringen åbnes i din browser (alle lokale Aula-data bevares).
-            Viser Play Protect en advarsel, tryk &apos;Install anyway&apos; /
+            Opdateringen åbnes i din browser, fordi lukket beta hentes direkte
+            fra taskero.dk og ikke fra Play Butik (alle lokale Aula-data
+            bevares). Slå evt. &apos;Tillad fra denne kilde&apos; til, og hvis
+            Play Protect advarer, tryk &apos;Install anyway&apos; /
             &apos;Installer alligevel&apos; (ikke OK).
           </p>
           <p class="text-[11px] leading-relaxed text-ink-subtle">
             Tjekker automatisk ved app-start og lokalt i baggrunden med én
-            låseskærm-besked pr. ny build — 0 Google push eller sporing.
+            låseskærm-besked pr. ny build - 0 Google push eller sporing.
           </p>
 
           {hasUpdateAction ? (

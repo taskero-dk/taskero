@@ -82,8 +82,8 @@ export async function runLocalEngineComparison(params: {
       llmMs: null,
       llmItems: [],
       llmUnavailableReason: ios
-        ? "Ingen lokal Apple Intelligence-model aktiv (kræver iOS 26+). Taskeros skole-parser klarer den daglige udtrækning på under 50 ms helt uden LLM eller sky."
-        : "Ingen lokal Gemma/Mimir-model hentet endnu. Taskeros skole-parser klarer den daglige udtrækning på under 50 ms helt uden LLM eller sky.",
+        ? "Ingen lokal Apple Intelligence-model aktiv (kræver iOS 26+). Taskeros skole-parser klarer den daglige udtrækning på under 50 ms helt uden stor sprogmodel eller sky."
+        : "Ingen valgfri sprogmodel hentet endnu. Taskeros skole-parser klarer den daglige udtrækning på under 50 ms helt uden stor sprogmodel eller sky.",
     };
   }
 
@@ -158,8 +158,8 @@ export function LocalAiCompareCard({ bridge }: { bridge: TaskeroBridge }) {
       </div>
 
       <p class="text-xs leading-relaxed text-ink-muted">
-        Test Taskeros indbyggede skole-parser mod telefonens egen AI på en
-        eksempeltekst — alt beregnes lokalt på enheden.
+        Test Taskeros indbyggede tekstmotor mod telefonens egen AI på en
+        eksempeltekst - alt beregnes lokalt på enheden.
       </p>
 
       <textarea

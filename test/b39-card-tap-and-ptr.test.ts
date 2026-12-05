@@ -154,7 +154,7 @@ describe("Build 39 ActionCard whole-content tap & PullToRefreshBanner", () => {
     await tap(`“${ACT.quote}”`);
     expect(src).toHaveBeenCalledTimes(3);
     const sibs =
-      "Udført|MobilePay|1-klik SMS SU|Åbn link|Støj|Forkert barn|Forkert dato|Rapportér";
+      "Udført|MobilePay|Åbn SMS-svar|Åbn link|Støj|Forkert barn|Forkert dato|Rapportér";
     for (const lbl of sibs.split("|")) await tap(lbl);
     expect(chk).toHaveBeenCalledWith(ACT.id);
     expect(mp).toHaveBeenCalledWith("1234AB");

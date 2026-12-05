@@ -6,15 +6,26 @@ import {
   type ExtractedAction,
   extractHeuristicActions,
   isLlmNoiseAction,
+  isPlausibleDotTimeRange,
   normalizeLlmOutput,
-  resolveActionCompletionKind,
 } from "skole-parser";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type { CalendarUpsertItem, TaskeroAppState } from "../types.ts";
 import {
+  expandDualDateMilestones,
+  formatMilestoneShortTitle,
+  isMilestoneChecked,
+  resolveMilestoneCompletionKind,
+} from "./action-milestones.ts";
+import {
   getCopenhagenClockParts,
   resolveFocusDayIso,
 } from "./circadian-rhythm.ts";
+import {
+  isDueParentAction,
+  matchesActionDateWindow,
+  resolveHeroFocusSummary,
+} from "./hero-card-helpers.ts";
 import { filterActionsWithNoiseProfile } from "./noise-learning.ts";
 import { savePersistedState } from "./sync-state-persistence.ts";
 
@@ -29,9 +40,69 @@ export {
   stripDemoManualActions,
   todayInCopenhagen,
 } from "./sync-state-persistence.ts";
+export { resolveHeroFocusSummary };
 
 const LEADING_TIME_ONLY_RE =
   /^(?:heldags|kl\.?\s*\d{1,2}(?:[:.]\d{2})?(?:\s*(?:[-–—]|til)\s*(?:kl\.?\s*)?\d{1,2}(?:[:.]\d{2})?)?|\d{1,2}[:.]\d{2}(?:\s*(?:[-–—]|til)\s*\d{1,2}[:.]\d{2})?)/i;
+const EXPLICIT_MM_RANGE_RE =
+  /(?<![\p{L}\d.])(kl\.?\s*)?(2[0-3]|[01]?\d)([:.])(\d{2})\s*(?:[-–—]|til)\s*(?:kl\.?\s*)?(2[0-3]|[01]?\d)([:.])(\d{2})(?![\d./])/giu;
+const KL_HOUR_RANGE_RE =
+  /(?<![\p{L}\d.])kl\.?\s*(2[0-3]|[01]?\d)(?:[:.](\d{2}))?\s*(?:[-–—]|til)\s*(?:kl\.?\s*)?(2[0-3]|[01]?\d)(?:[:.](\d{2}))?(?![\d./:])/iu;
+
+function parseTimeRangeFromPlace(
+  timePlace: string | null | undefined,
+): { startHHMM: string; endHHMM: string } | null {
+  const raw = timePlace?.trim();
+  if (!raw) return null;
+  const toPair = (h1: string, m1: string, h2: string, m2: string) => {
+    const [aH, aM, bH, bM] = [Number(h1), Number(m1), Number(h2), Number(m2)];
+    if (
+      aH > 23 ||
+      bH > 23 ||
+      aM > 59 ||
+      bM > 59 ||
+      bH * 60 + bM <= aH * 60 + aM
+    )
+      return null;
+    const p = (n: number) => String(n).padStart(2, "0");
+    return { startHHMM: `${p(aH)}:${p(aM)}`, endHHMM: `${p(bH)}:${p(bM)}` };
+  };
+  EXPLICIT_MM_RANGE_RE.lastIndex = 0;
+  for (const m of raw.matchAll(EXPLICIT_MM_RANGE_RE)) {
+    const idx = m.index ?? 0;
+    const [, kl, h1 = "", s1, m1 = "", h2 = "", s2, m2 = ""] = m;
+    if (!kl && s1 === "." && s2 === ".") {
+      const bef = raw.slice(Math.max(0, idx - 12), idx);
+      const aft = raw.slice(idx + m[0].length, idx + m[0].length + 6);
+      if (!isPlausibleDotTimeRange(h1, m1, h2, m2, bef, aft)) continue;
+    }
+    const parsed = toPair(h1, m1, h2, m2);
+    if (parsed) return parsed;
+  }
+  const klM = KL_HOUR_RANGE_RE.exec(raw);
+  return klM
+    ? toPair(klM[1] ?? "", klM[2] ?? "00", klM[3] ?? "", klM[4] ?? "00")
+    : null;
+}
+
+function formatCopenhagenIso(dateIso: string, hhmm: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !/^\d{2}:\d{2}$/.test(hhmm))
+    return null;
+  const p = (n: number) => String(n).padStart(2, "0");
+  const [y = 2026, m = 1, d = 1] = dateIso.split("-").map(Number);
+  const [h = 0, min = 0] = hhmm.split(":").map(Number);
+  const targetMs = Date.UTC(y, m - 1, d, h, min);
+  const offAt = (ms: number) => {
+    const { todayIso, minutesOfDay } = getCopenhagenClockParts(ms);
+    const [cy = 2026, cm = 1, cd = 1] = todayIso.split("-").map(Number);
+    return Math.round(
+      (Date.UTC(cy, cm - 1, cd, 0, minutesOfDay) - ms) / 60_000,
+    );
+  };
+  const off = offAt(targetMs - offAt(targetMs) * 60_000);
+  const abs = Math.abs(off);
+  return `${dateIso}T${hhmm}:00${off >= 0 ? "+" : "-"}${p(Math.floor(abs / 60))}:${p(abs % 60)}`;
+}
 
 function sanitizeCalendarLocation(
   timePlace: string | null | undefined,
@@ -54,25 +125,34 @@ export function buildCalendarEventsFromState(
   );
   for (const action of visible) {
     const prefix = action.child ? `${action.child}: ` : "";
-    const descParts = [action.quote];
-    if (action.amountDkk !== null)
-      descParts.push(`Beløb: ${action.amountDkk} kr.`);
-    if (action.mobilePayBox)
-      descParts.push(`MobilePay: ${action.mobilePayBox}`);
-    if (action.rsvpPhone) descParts.push(`SU tlf: ${action.rsvpPhone}`);
-    if (action.url) descParts.push(`Link: ${action.url}`);
-    const description = descParts.join("\n");
+    const description = [
+      action.quote,
+      action.amountDkk !== null ? `Beløb: ${action.amountDkk} kr.` : "",
+      action.mobilePayBox ? `MobilePay: ${action.mobilePayBox}` : "",
+      action.rsvpPhone ? `SU tlf: ${action.rsvpPhone}` : "",
+      action.url ? `Link: ${action.url}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
     const safeLocation = sanitizeCalendarLocation(action.timePlace);
 
     if (action.date) {
+      const range = parseTimeRangeFromPlace(action.timePlace);
+      const startTimed = range
+        ? formatCopenhagenIso(action.date, range.startHHMM)
+        : null;
+      const endTimed = range
+        ? formatCopenhagenIso(action.date, range.endHHMM)
+        : null;
+      const isTimed = Boolean(startTimed && endTimed);
       items.push({
         externalId: `taskero:${action.id}`,
         title: `${prefix}${action.title}`,
         description,
         location: safeLocation,
-        startIso: action.date,
-        endIso: null,
-        allDay: true,
+        startIso: startTimed ?? action.date,
+        endIso: endTimed ?? null,
+        allDay: !isTimed,
         reminderDaysBefore: action.prepLeadDays,
       });
     }
@@ -106,17 +186,19 @@ export function buildCalendarEventsFromState(
   return items;
 }
 
-const isDueParentType = (a: ExtractedAction) =>
-  a.type === "betaling" || a.type === "svarfrist" || a.type === "foedselsdag";
-
-function matchesDateWindow(
-  a: ExtractedAction,
+function selectWindowPending(
+  pending: ExtractedAction[],
   startIso: string,
   endIso: string,
-): boolean {
-  return (
-    (a.date !== null && a.date >= startIso && a.date <= endIso) ||
-    (a.deadline !== null && a.deadline >= startIso && a.deadline <= endIso)
+  todayIso: string,
+  includeFutureParent: boolean,
+): ExtractedAction[] {
+  return pending.filter(
+    (a) =>
+      matchesActionDateWindow(a, startIso, endIso) ||
+      (includeFutureParent &&
+        isDueParentAction(a) &&
+        matchesActionDateWindow(a, todayIso, endIso)),
   );
 }
 
@@ -131,7 +213,8 @@ export async function syncWidgetAndNotifications(
     state.actions,
     state.noiseProfile,
   );
-  const pending = visible.filter((a) => !checked.has(a.id));
+  const expanded = expandDualDateMilestones(visible, todayIso);
+  const pending = expanded.filter((a) => !isMilestoneChecked(a, checked));
   const hour = Math.floor(getCopenhagenClockParts().minutesOfDay / 60);
   const focusIso = resolveFocusDayIso(todayIso, hour, {
     eveningWindowEnabled: state.eveningWindowEnabled,
@@ -140,29 +223,27 @@ export async function syncWidgetAndNotifications(
   const isFutureFocus = focusIso > todayIso;
   const isMultiDayFocus = focusIso > tomorrowIso;
   const focusStartIso = isFutureFocus ? tomorrowIso : todayIso;
-  const focusPending = pending.filter(
-    (a) =>
-      matchesDateWindow(a, focusStartIso, focusIso) ||
-      (isFutureFocus &&
-        isDueParentType(a) &&
-        matchesDateWindow(a, todayIso, focusIso)),
-  );
+  const pickWin = (start: string, end: string) =>
+    selectWindowPending(pending, start, end, todayIso, isFutureFocus);
+  const focusPending = pickWin(focusStartIso, focusIso);
   const widgetItems = (focusPending.length > 0 ? focusPending : pending)
     .slice(0, 4)
     .map((a) => ({
       id: a.id,
-      label: `${a.child ? `${a.child}: ` : ""}${a.title}`,
-      done: checked.has(a.id),
+      label: `${a.child ? `${a.child}: ` : ""}${formatMilestoneShortTitle(a)}`,
+      done: isMilestoneChecked(a, checked),
     }));
 
   const presenceLine =
     state.presence
-      .filter((p) => p.statusCode !== 0 && p.statusCode !== 2)
+      .filter(
+        (p) => p.statusCode !== 0 && p.statusCode !== 2 && p.statusCode !== 9,
+      )
       .map((p) => `${p.childName}: ${p.statusLabel}`)
       .join(" · ") || "Klar til skoletaske";
   const onlyNonPackingVisible =
-    visible.length > 0 &&
-    visible.every((a) => resolveActionCompletionKind(a) !== "pakket");
+    expanded.length > 0 &&
+    expanded.every((a) => resolveMilestoneCompletionKind(a) !== "pakket");
   const rawSubline = buildTomorrowSummary(
     pending,
     isMultiDayFocus ? addDaysIso(focusIso, -1) : todayIso,
@@ -198,19 +279,14 @@ export async function syncWidgetAndNotifications(
     ? focusIso
     : resolveFocusDayIso(todayIso, 20, { eveningWindowEnabled: true });
   const notifyStartIso = isFutureFocus ? tomorrowIso : notifyTargetIso;
-  const notifyPending = pending.filter(
-    (a) =>
-      matchesDateWindow(a, notifyStartIso, notifyTargetIso) ||
-      (isFutureFocus &&
-        isDueParentType(a) &&
-        matchesDateWindow(a, todayIso, notifyTargetIso)),
-  );
+  const notifyPending = pickWin(notifyStartIso, notifyTargetIso);
   const daySuffix = notifyTargetIso > tomorrowIso ? "mandag" : "i morgen";
   const notified = new Set(state.notifiedActionKeys);
   for (const item of notifyPending.slice(0, 2)) {
     const nKey = `${notifyTargetIso}|${item.id}`;
     if (notified.has(nKey)) continue;
-    const kind = resolveActionCompletionKind(item);
+    const kind = resolveMilestoneCompletionKind(item);
+    const shortTitle = formatMilestoneShortTitle(item);
     const childTag = item.child ? ` (${item.child})` : "";
     const title =
       kind === "pakket"
@@ -220,8 +296,8 @@ export async function syncWidgetAndNotifications(
           : `📋 Husk inden ${daySuffix}${childTag}`;
     const body =
       kind === "pakket" && item.child
-        ? `${item.title} i ${item.child}s taske`
-        : item.title;
+        ? `${shortTitle} i ${item.child}s taske`
+        : shortTitle;
     await bridge.postPackNotification({
       id: item.id,
       title,
@@ -291,7 +367,6 @@ export async function processManualIntake(params: {
       ].slice(0, 20),
     },
   };
-
   nextState.notifiedActionKeys = await syncWidgetAndNotifications(
     nextState,
     params.bridge,
@@ -312,79 +387,6 @@ export function applyUiThemePreference(isDark: boolean): void {
       .getElementById("taskero-color-scheme")
       ?.setAttribute("content", mode);
   }
-  if (typeof localStorage !== "undefined") {
+  if (typeof localStorage !== "undefined")
     localStorage.setItem("taskero-mobile-theme-v2", mode);
-  }
-}
-
-const PARENT_HERO_LABELS = {
-  betaling: ["betaling", "betalinger"],
-  svarfrist: ["svarfrist", "svarfrister"],
-  foedselsdag: ["fødselsdag", "fødselsdage"],
-} as const;
-
-/** Combines focus preview items with due parent tasks in `[todayIso..focusIso]` and formats Hero headline. */
-export function resolveHeroFocusSummary({
-  baseItems,
-  pendingActions,
-  doneActions,
-  doneBaseCount,
-  todayIso,
-  focusIso,
-  dayLabel,
-}: {
-  baseItems: ExtractedAction[];
-  pendingActions: ExtractedAction[];
-  doneActions?: ExtractedAction[];
-  doneBaseCount: number;
-  todayIso: string;
-  focusIso: string;
-  dayLabel: string;
-}) {
-  const isFuture = focusIso > todayIso;
-  const baseIds = new Set(baseItems.map((a) => a.id));
-  const isDueInWin = (a: ExtractedAction) =>
-    isDueParentType(a) && matchesDateWindow(a, todayIso, focusIso);
-  const combined = isFuture
-    ? [
-        ...baseItems,
-        ...pendingActions.filter((a) => !baseIds.has(a.id) && isDueInWin(a)),
-      ]
-    : baseItems;
-  const dueParents = combined.filter(isDueParentType);
-  const doneForFocus =
-    doneBaseCount > 0 || !isFuture
-      ? doneBaseCount
-      : (doneActions ?? []).filter(isDueInWin).length;
-  const first = combined[0]?.type;
-  const parentKey =
-    first &&
-    first in PARENT_HERO_LABELS &&
-    combined.every((a) => a.type === first)
-      ? (first as keyof typeof PARENT_HERO_LABELS)
-      : null;
-  const headline =
-    combined.length === 0
-      ? doneForFocus === 0
-        ? `Intet særligt ${dayLabel}`
-        : !isFuture
-          ? "Alt til i dag er klaret 🎉"
-          : focusIso === addDaysIso(todayIso, 1)
-            ? "Alt er parat til i morgen 🎉"
-            : "Alt er parat til næste skoledag 🎉"
-      : dueParents.length === combined.length
-        ? parentKey
-          ? `${combined.length} ${combined.length === 1 ? PARENT_HERO_LABELS[parentKey][0] : PARENT_HERO_LABELS[parentKey][1]} ${dayLabel}`
-          : `${combined.length} betaling / svarfrist ${dayLabel}`
-        : `${combined.length} ${combined.length === 1 ? "vigtig" : "vigtige"} ${dayLabel}`;
-  const mixedParentNote =
-    dueParents.length > 0 && dueParents.length < combined.length
-      ? ` · ${dueParents.length} betaling / svarfrist`
-      : "";
-  return {
-    visible: combined.slice(0, 3),
-    overflow: combined.slice(3),
-    headline,
-    mixedParentNote,
-  };
 }

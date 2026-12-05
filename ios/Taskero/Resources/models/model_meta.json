@@ -1,16 +1,17 @@
 {
-  "modelId": "skole-gate-da-v2",
+  "modelId": "skole-gate-da-v7",
   "baseModel": "Maltehb/aelaectra-danish-electra-small-cased",
-  "version": 2,
+  "version": 7,
   "modelFile": "skole-gate-da-fp16.onnx",
-  "iosModelName": "SkoleGateV2",
-  "iosReleaseTag": "skole-gate-v2-assets",
-  "fp32Asset": "skole-gate-v2-fp32.onnx",
-  "fp32Sha256": "695bb3c558220f6e9b4753d7f8f9558c45bf3ddb138264aacdaa17138ba18b1d",
-  "sha256": "673871304efe3af14e97b8924df537a5a045c16c26a5ccf3aa3958226138fd02",
-  "sizeBytes": 27762431,
+  "fp16Asset": "skole-gate-v7-fp16.onnx",
+  "iosModelName": "SkoleGateV7",
+  "iosReleaseTag": "skole-gate-v7-assets",
+  "fp32Asset": "skole-gate-v7-fp16.onnx",
+  "fp32Sha256": "3db5377f3caa9bf9ac68717efe2b14feb635b0a167ff8502be23057286cdc239",
+  "sha256": "3db5377f3caa9bf9ac68717efe2b14feb635b0a167ff8502be23057286cdc239",
+  "sizeBytes": 27777267,
   "maxLength": 96,
   "labels": ["stoej", "pakke", "opgave", "aendring"],
-  "noiseThreshold": 0.65,
-  "rescueThreshold": 0.85
+  "noiseThreshold": 0.8,
+  "rescueThreshold": 0.99
 }

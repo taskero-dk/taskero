@@ -38,6 +38,8 @@ export interface SchoolHighlightsStripProps {
   variant: "hero" | "week";
   label?: string;
   isDaycareOnly?: boolean;
+  embedded?: boolean;
+  showTopDivider?: boolean;
   onOpenHighlight?: (highlight: SchoolDayHighlight) => void;
 }
 
@@ -50,6 +52,8 @@ export function SchoolHighlightsStrip({
   variant,
   label,
   isDaycareOnly,
+  embedded = false,
+  showTopDivider = false,
   onOpenHighlight,
 }: SchoolHighlightsStripProps) {
   if (highlights.length === 0) return null;
@@ -98,15 +102,33 @@ export function SchoolHighlightsStrip({
     );
   }
 
+  const containerClass = embedded
+    ? `${showTopDivider ? "border-t border-hairline " : ""}bg-tinted px-3.5 py-2.5`
+    : "rounded-[18px] border border-hairline bg-tinted/80 px-3 py-2.5";
+
   return (
-    <div class="rounded-[18px] border border-hairline bg-tinted/80 px-3 py-2.5">
+    <div class={containerClass}>
       <p class="inline-flex items-center gap-1.5 font-display text-[12.5px] font-semibold tracking-[-0.012em] text-ink">
         <SparklesIcon class="h-3.5 w-3.5 shrink-0 text-pine dark:text-ok" />
         <span>{heading}</span>
       </p>
       <ul class="mt-1.5 space-y-1">
         {highlights.map((h) => {
-          const inner = (
+          const inner = embedded ? (
+            <>
+              <span class="shrink-0 text-[11px] font-semibold text-ink-muted tnum">
+                {formatHighlightDayTag(h.date)}
+              </span>
+              {h.child && (
+                <span class="shrink-0 font-semibold text-pine-soft-ink">
+                  {h.child}
+                </span>
+              )}
+              <span class="min-w-0 flex-1 break-words font-medium text-ink">
+                {h.title}
+              </span>
+            </>
+          ) : (
             <>
               <span class="shrink-0 rounded-md border border-hairline bg-card px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted tnum">
                 {formatHighlightDayTag(h.date)}

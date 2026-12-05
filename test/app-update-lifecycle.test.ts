@@ -146,11 +146,16 @@ describe("taskero-mobile OTA lifecycle, modal throttle & legal footer", () => {
         String(APP_VERSION_CODE + 1),
       );
 
-      const privacyNorm = readFileSync(
+      const privacyTabSrc = readFileSync(
         join(MOBILE_ROOT, "src/components/PrivacyAndEngineTab.tsx"),
         "utf8",
+      );
+      expect(privacyTabSrc).toContain("<PrivacyAgplFooter");
+      const footerNorm = readFileSync(
+        join(MOBILE_ROOT, "src/components/PrivacyAgplFooter.tsx"),
+        "utf8",
       ).replace(/\s+/g, " ");
-      expect(privacyNorm).toContain(
+      expect(footerNorm).toContain(
         "Taskero er et selvstændigt udviklet open source-forældreværktøj (AGPLv3 / MIT) og er hverken godkendt af, udviklet i samarbejde med eller tilknyttet KOMBIT A/S, Netcompany, Aula, MitID eller andre tredjepartstjenester.",
       );
       expect(readFileSync(join(MOBILE_ROOT, "src/App.tsx"), "utf8")).toContain(

@@ -78,7 +78,7 @@ class StubEl {
 }
 
 describe("Overblik collapsed Menuplan fold-out & celebratory ready states", () => {
-  it("filters lunch menus by selectedChild (keeping unassigned), dedupes, and caps at 2", () => {
+  it("filters lunch menus by selectedChild (keeping unassigned) and dedupes without dropping extra menus", () => {
     const menus: LunchMenuNote[] = [
       mkMenu({ childName: "Emil", title: "Emil mad", institution: "Nord" }),
       mkMenu({ childName: "Alma", title: "Uge 48", institution: "Syd SFO" }),
@@ -89,8 +89,9 @@ describe("Overblik collapsed Menuplan fold-out & celebratory ready states", () =
     expect(selectVisibleLunchMenus(menus, "Alma").map((m) => m.title)).toEqual([
       "Uge 48",
       "Fælles madordning",
+      "Ekstra",
     ]);
-    expect(selectVisibleLunchMenus(menus, "ALL")).toHaveLength(2);
+    expect(selectVisibleLunchMenus(menus, "ALL")).toHaveLength(4);
   });
 
   it("renders DoneAndMenusBar collapsed by default, omits Menuplan without menus, and toggles open/closed", async () => {
@@ -306,7 +307,8 @@ describe("Overblik collapsed Menuplan fold-out & celebratory ready states", () =
     expect(eveHtml).not.toContain("Vis alle");
     expect(eveHtml).not.toContain("Hele overblikket");
     expect(eveHtml).toContain("Ugens radar");
-    expect(eveHtml).toContain("Ons 2/12");
+    expect(eveHtml).toContain("1 punkt");
+    expect(eveHtml).toContain("Onsdag · 2/12");
     expect(eveHtml).toContain("1 pakket");
     expect(eveHtml).toContain("Menuplan");
     expect(eveHtml).not.toContain("Fiskefrikadeller");
@@ -319,7 +321,7 @@ describe("Overblik collapsed Menuplan fold-out & celebratory ready states", () =
     const nightHtml = renderToString(
       h(OverblikTab, { ...base, now: "2026-11-26T21:30:00+01:00" }),
     );
-    expect(nightHtml).not.toContain("Menuplan");
+    expect(nightHtml).toContain("Menuplan");
     expect(nightHtml).toContain("Nattero · Alt er klaret til i morgen");
 
     const nightDoneHtml = renderToString(
@@ -330,8 +332,8 @@ describe("Overblik collapsed Menuplan fold-out & celebratory ready states", () =
       }),
     );
     expect(nightDoneHtml).toContain("Alt er parat til i morgen — godnat 🎉");
-    expect(nightDoneHtml).toContain("Ons 2/12");
-    expect(nightDoneHtml).toContain('aria-label="Klaret"');
+    expect(nightDoneHtml).toContain("Ugens radar");
+    expect(nightDoneHtml).toContain("1 punkt");
 
     const emptyAllHtml = renderToString(
       h(OverblikTab, {

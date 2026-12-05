@@ -1,9 +1,15 @@
+import { useState } from "preact/hooks";
 import { doesChildFilterMatch } from "../aula/child-attribution.ts";
 import { normalizeSourceBodyText } from "../aula/source-message-lookup.ts";
 import type { LunchMenuNote } from "../types.ts";
-import { ChevronRightIcon, UtensilsIcon } from "./Icons.tsx";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  UtensilsIcon,
+} from "./Icons.tsx";
 
-/** Filters lunch menus by child attribution (keeping unassigned menus) and caps at 2 unique entries. */
+/** Filters lunch menus by child attribution (keeping unassigned menus) and deduplicates entries. */
 export function selectVisibleLunchMenus(
   lunchMenus: LunchMenuNote[],
   selectedChild = "ALL",
@@ -16,7 +22,6 @@ export function selectVisibleLunchMenus(
     if (seenInst.has(k)) continue;
     seenInst.add(k);
     visible.push(menu);
-    if (visible.length >= 2) break;
   }
   return visible;
 }
@@ -28,7 +33,11 @@ export function LunchMenusList({
   lunchMenus: LunchMenuNote[];
   onOpenMenu?: (menu: LunchMenuNote) => void;
 }) {
-  const visible = selectVisibleLunchMenus(lunchMenus);
+  const [showAllMenus, setShowAllMenus] = useState(false);
+  const allMenus = selectVisibleLunchMenus(lunchMenus);
+  const visible =
+    showAllMenus || allMenus.length <= 2 ? allMenus : allMenus.slice(0, 2);
+  const FoldIcon = showAllMenus ? ChevronUpIcon : ChevronDownIcon;
 
   return (
     <>
@@ -84,6 +93,21 @@ export function LunchMenusList({
           </section>
         );
       })}
+      {allMenus.length > 2 && (
+        <button
+          type="button"
+          aria-expanded={showAllMenus}
+          onClick={() => setShowAllMenus((v) => !v)}
+          class="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-[16px] border border-hairline bg-tinted px-3 py-1.5 text-xs font-semibold text-ink transition active:scale-[0.99] tnum"
+        >
+          <span>
+            {showAllMenus
+              ? "Vis færre menuplaner"
+              : `Vis alle ${allMenus.length} menuplaner`}
+          </span>
+          <FoldIcon class="h-3.5 w-3.5 shrink-0" />
+        </button>
+      )}
     </>
   );
 }

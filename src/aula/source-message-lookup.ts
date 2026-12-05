@@ -230,12 +230,20 @@ export function resolveActionSource(
     currentSelectedChild,
     focusQuote,
   );
+  const isDeadlineCard =
+    !action.date ||
+    action.type === "svarfrist" ||
+    action.type === "betaling" ||
+    (action as { milestoneRole?: string }).milestoneRole === "deadline";
+  const focusDate = isDeadlineCard
+    ? (action.deadline ?? action.date)
+    : (action.date ?? action.deadline);
   return view
     ? {
         ...view,
         focusQuote,
         focusTitle: action.title,
-        focusDate: action.date,
+        focusDate,
       }
     : null;
 }
@@ -247,42 +255,32 @@ function resolveActionSourceView(
   fallbackQuote: string | undefined,
 ): SourceMessageView | null {
   const srcKey = state.actionSourceMap?.[action.id];
+  const { children: kids, attachmentTextCache: attCache } = state;
+  const toPost = (
+    p: SourceLookupState["posts"][number],
+    by: "source_map" | "quote_match",
+  ) => buildPostView(p, kids, by, currentSelectedChild, attCache);
+  const toThread = (
+    t: SourceLookupState["threads"][number],
+    by: "source_map" | "quote_match",
+  ) =>
+    buildThreadView(t, kids, by, currentSelectedChild, fallbackQuote, attCache);
+  const toUge = (
+    u: SourceLookupState["ugeplaner"][number],
+    by: "source_map" | "quote_match",
+  ) => buildUgeplanView(u, kids, by, currentSelectedChild);
 
   if (srcKey?.startsWith("th:")) {
     const th = state.threads.find((t) => t.threadId === srcKey.slice(3));
-    if (th) {
-      return buildThreadView(
-        th,
-        state.children,
-        "source_map",
-        currentSelectedChild,
-        fallbackQuote,
-        state.attachmentTextCache,
-      );
-    }
+    if (th) return toThread(th, "source_map");
   }
   if (srcKey?.startsWith("post:")) {
     const post = state.posts.find((p) => p.postId === srcKey.slice(5));
-    if (post) {
-      return buildPostView(
-        post,
-        state.children,
-        "source_map",
-        currentSelectedChild,
-        state.attachmentTextCache,
-      );
-    }
+    if (post) return toPost(post, "source_map");
   }
   if (srcKey?.startsWith("uge:")) {
     const doc = state.ugeplaner.find((u) => u.id === srcKey.slice(4));
-    if (doc) {
-      return buildUgeplanView(
-        doc,
-        state.children,
-        "source_map",
-        currentSelectedChild,
-      );
-    }
+    if (doc) return toUge(doc, "source_map");
   }
 
   if (action.source === "timetable" || action.source === "calendar") {
@@ -291,47 +289,48 @@ function resolveActionSourceView(
 
   if (action.source === "photo") {
     const quoteNorm = normSourceText(action.quote);
-    if (quoteNorm.length < 12) return null;
-    const postFromOcr = state.posts.find((p) =>
-      p.attachments.some((att) => {
-        const ocr = att.ocrText ?? state.attachmentTextCache?.[att.id] ?? "";
-        return normSourceText(ocr).includes(quoteNorm.slice(0, 48));
-      }),
-    );
-    return postFromOcr
-      ? buildPostView(
-          postFromOcr,
-          state.children,
-          "quote_match",
-          currentSelectedChild,
-          state.attachmentTextCache,
-        )
-      : null;
+    const postFromOcr =
+      quoteNorm.length >= 12
+        ? state.posts.find((p) =>
+            p.attachments.some((att) =>
+              normSourceText(att.ocrText ?? attCache?.[att.id] ?? "").includes(
+                quoteNorm.slice(0, 48),
+              ),
+            ),
+          )
+        : undefined;
+    if (postFromOcr) return toPost(postFromOcr, "quote_match");
+    const savedBody = normalizeSourceBodyText(action.quote);
+    if (!savedBody) return null;
+    return {
+      kind: "post",
+      sourceKey: `photo:${action.id}`,
+      title: normalizeSourceBodyText(action.title) || action.title,
+      senderOrAuthor: "Indscannet papirseddel",
+      childName: action.child,
+      cohortBadges: ["Papirseddel"],
+      publishedAt: null,
+      bodyText: savedBody,
+      attachments: [],
+      googleDocLinks: extractGoogleDocLinks(savedBody),
+      aulaTarget: null,
+      matchedBy: "quote_match",
+    };
   }
 
   let best: { score: number; view: SourceMessageView } | null = null;
   if (action.source === "post") {
     for (const post of state.posts) {
-      const ocrJoined = post.attachments
-        .map((a) => a.ocrText ?? state.attachmentTextCache?.[a.id] ?? "")
+      const ocr = post.attachments
+        .map((a) => a.ocrText ?? attCache?.[a.id] ?? "")
         .join("\n");
       const score = scoreTextMatch(
-        `${post.title}\n${post.bodyText}\n${ocrJoined}`,
+        `${post.title}\n${post.bodyText}\n${ocr}`,
         post.childName,
         action,
       );
-      if (score > (best?.score ?? 0)) {
-        best = {
-          score,
-          view: buildPostView(
-            post,
-            state.children,
-            "quote_match",
-            currentSelectedChild,
-            state.attachmentTextCache,
-          ),
-        };
-      }
+      if (score > (best?.score ?? 0))
+        best = { score, view: toPost(post, "quote_match") };
     }
     return best?.view ?? null;
   }
@@ -342,33 +341,13 @@ function resolveActionSourceView(
       th.childName,
       action,
     );
-    if (score > (best?.score ?? 0)) {
-      best = {
-        score,
-        view: buildThreadView(
-          th,
-          state.children,
-          "quote_match",
-          currentSelectedChild,
-          fallbackQuote,
-          state.attachmentTextCache,
-        ),
-      };
-    }
+    if (score > (best?.score ?? 0))
+      best = { score, view: toThread(th, "quote_match") };
   }
   for (const doc of state.ugeplaner) {
     const score = scoreTextMatch(doc.plainText, doc.childName, action);
-    if (score > (best?.score ?? 0)) {
-      best = {
-        score,
-        view: buildUgeplanView(
-          doc,
-          state.children,
-          "quote_match",
-          currentSelectedChild,
-        ),
-      };
-    }
+    if (score > (best?.score ?? 0))
+      best = { score, view: toUge(doc, "quote_match") };
   }
   return best?.view ?? null;
 }

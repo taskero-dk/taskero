@@ -18,7 +18,7 @@ function expectTokens(text: string, tokens: string[]): void {
 }
 
 describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
-  it("aligns version 0.3.14 / build 46 across JS, Android Gradle, XcodeGen, Info.plists, and bridge", () => {
+  it("aligns version 0.3.14 / build 52 across JS, Android Gradle, XcodeGen, Info.plists, and bridge", () => {
     const pkg = JSON.parse(readMobile("package.json")) as { version?: string };
     expect(pkg.version).toBe("0.3.14");
 
@@ -26,22 +26,22 @@ describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
     const gradleCodeMatch = /\bversionCode\s*=\s*(\d+)/.exec(gradle);
     const gradleNameMatch = /\bversionName\s*=\s*"([^"]+)"/.exec(gradle);
     const gradleVersionCode = Number(gradleCodeMatch?.[1] ?? NaN);
-    expect(gradleVersionCode).toBe(46);
+    expect(gradleVersionCode).toBe(52);
     expect(gradleNameMatch?.[1]).toBe("0.3.14-beta");
 
     expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(46);
+    expect(APP_VERSION_CODE).toBe(52);
     expect(fbApi.APP_VERSION).toBe("0.3.14-beta");
-    expect(fbApi.APP_VERSION_CODE).toBe(46);
+    expect(fbApi.APP_VERSION_CODE).toBe(52);
 
     const projectYml = readMobile("ios/project.yml");
     const iosBuildMatch = /CURRENT_PROJECT_VERSION:\s*"(\d+)"/.exec(projectYml);
     const iosBuildVersion = iosBuildMatch?.[1] ?? "";
     expectTokens(projectYml, [
       'MARKETING_VERSION: "0.3.14"',
-      'CURRENT_PROJECT_VERSION: "46"',
+      'CURRENT_PROJECT_VERSION: "52"',
     ]);
-    expect(iosBuildVersion).toBe("46");
+    expect(iosBuildVersion).toBe("52");
 
     for (const plistPath of [
       "ios/Taskero/Info.plist",
@@ -63,11 +63,11 @@ describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
     const swiftVersionCode = Number(swiftCodeMatch?.[1] ?? NaN);
     expectTokens(dispatcherSwift, [
       '"0.3.14"',
-      "46",
+      "52",
       '"appVersion":',
       '"versionCode":',
     ]);
-    expect(swiftVersionCode).toBe(46);
+    expect(swiftVersionCode).toBe(52);
 
     // Cross-platform lockstep rule: Android versionCode === JS APP_VERSION_CODE === iOS CURRENT_PROJECT_VERSION
     expect(gradleVersionCode).toBe(APP_VERSION_CODE);
@@ -197,7 +197,7 @@ describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
         '"appVersion"',
         '"0.3.14"',
         '"versionCode"',
-        "46",
+        "52",
         "IosUrlAndImageHelper.normalizeExternalUrl",
         "IosUrlAndImageHelper.normalizeImageOrientationUp",
         "https://taskero.dk/mitid-return?ok=1",
@@ -239,7 +239,7 @@ describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
       "Bekræft oplysninger fra seddel",
       "Bekræft og tilføj til opgaver",
       "Trin 2 af 2",
-      "On-device motor",
+      "Lokal motor på din iPhone",
       "Apple Vision + PDFKit",
     ]);
 

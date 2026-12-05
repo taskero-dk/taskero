@@ -10,6 +10,7 @@ import { recordNoiseFlag } from "../src/aula/noise-learning.ts";
 import { buildCalendarPushProps } from "../src/components/CalendarAndPushTab.tsx";
 import { CalendarEventsTab } from "../src/components/CalendarEventsTab.tsx";
 import { PrivacyAndEngineTab } from "../src/components/PrivacyAndEngineTab.tsx";
+import { SkoleHjemMeetingsCard } from "../src/components/SkoleHjemMeetingsCard.tsx";
 import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
 
 const TODAY = "2026-11-30";
@@ -235,5 +236,37 @@ describe("Build 39 Calendar slim bars model, tab & Indstillinger foldout", () =>
     )) {
       expect(readFileSync(resolve(srcDir, rel), "utf8")).not.toMatch(banned);
     }
+  });
+
+  it("renders sync status bar and Copenhagen-local meeting times in CalendarEventsTab & SkoleHjemMeetingsCard", () => {
+    const mtg = {
+      id: "m1",
+      title: "Samtale",
+      childId: "c1",
+      childName: "Freja",
+      booked: true,
+      startIso: "2026-12-09T14:15:00Z",
+      endIso: "2026-12-09T14:30:00Z",
+      location: "Lok 4",
+      teacher: "Mette",
+    };
+    const offHtml = renderToString(
+      h(CalendarEventsTab, {
+        todayIso: "2026-12-04",
+        actions: [],
+        meetings: [mtg],
+        selectedChild: "ALL",
+        autoCalendarSync: false,
+        selectedCalendarId: "cal-1",
+      }),
+    );
+    expect(offHtml).toContain("Slået fra (kun manuel synk)");
+    expect(offHtml).toContain("15:15–15:30");
+
+    const cardHtml = renderToString(
+      h(SkoleHjemMeetingsCard, { meetings: [mtg] }),
+    );
+    expect(cardHtml).toContain("15:15-15:30");
+    expect(cardHtml).not.toContain("14:15");
   });
 });

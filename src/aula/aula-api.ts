@@ -1,7 +1,18 @@
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type { AulaChild, ChildPresence } from "../types.ts";
+import {
+  applyGroupContextsToChildren,
+  extractAulaAuthCode,
+  extractWidgetInstitutions,
+  formatBootstrapHttpError,
+} from "./aula-bootstrap-helpers.ts";
 import { normalizePresence } from "./aula-presence-bday-parser.ts";
-import { parseJsonObject } from "./aula-text-utils.ts";
+import { retryAulaRequest } from "./aula-retry.ts";
+import {
+  parseJsonObject,
+  toCopenhagenDateIso,
+  toCopenhagenTime,
+} from "./aula-text-utils.ts";
 import {
   AulaAuthExpiredError,
   inspectAulaHttpResponse,
@@ -23,23 +34,35 @@ export interface AulaBootstrapContext {
   institutionProfileIds: string[];
   institutionCodes: string[];
   widgets: Record<string, string>;
+  widgetInstitutions?: Record<string, string[]>;
   children: AulaChild[];
 }
 
 export async function discoverAndBootstrapAula(
   bridge: TaskeroBridge,
   startVersion = 25,
+  opts?: {
+    onStatusNote?: (msg: string) => void;
+    retryDelaysMs?: readonly number[];
+  },
 ): Promise<AulaBootstrapContext> {
   let apiVersion = Math.max(22, startVersion);
   let profilesData: Record<string, unknown> | null = null;
+  const reqRetry = (url: string) =>
+    retryAulaRequest(
+      () =>
+        bridge.aulaHttpRequest({ url, method: "GET", attachAulaToken: true }),
+      {
+        delaysMs: opts?.retryDelaysMs,
+        onRetry: (_, msg) => opts?.onStatusNote?.(msg),
+      },
+    );
 
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const candidate = `${AULA_API_BASE}${apiVersion}`;
-    const res = await bridge.aulaHttpRequest({
-      url: `${candidate}/?method=profiles.getProfilesByLogin`,
-      method: "GET",
-      attachAulaToken: true,
-    });
+    const res = await reqRetry(
+      `${candidate}/?method=profiles.getProfilesByLogin`,
+    );
     if (res.status === 410) {
       apiVersion += 1;
       continue;
@@ -48,7 +71,10 @@ export async function discoverAndBootstrapAula(
       throw new AulaAuthExpiredError();
     }
     if (res.status !== 200) {
-      throw new Error(`Aula svarede HTTP ${res.status} på v${apiVersion}.`);
+      throw formatBootstrapHttpError(
+        res.status,
+        `Aula svarede HTTP ${res.status} på v${apiVersion}.`,
+      );
     }
     const json = parseJsonObject(res.body);
     const stCode =
@@ -79,16 +105,17 @@ export async function discoverAndBootstrapAula(
   }
 
   const apiUrl = `${AULA_API_BASE}${apiVersion}`;
-  const ctxRes = await bridge.aulaHttpRequest({
-    url: `${apiUrl}/?method=profiles.getProfileContext&portalrole=guardian`,
-    method: "GET",
-    attachAulaToken: true,
-  });
+  const ctxRes = await reqRetry(
+    `${apiUrl}/?method=profiles.getProfileContext&portalrole=guardian`,
+  );
   if (ctxRes.status === 401 || ctxRes.status === 403) {
     throw new AulaAuthExpiredError();
   }
   if (ctxRes.status !== 200) {
-    throw new Error(`Aula svarede HTTP ${ctxRes.status} på profil-kontekst.`);
+    throw formatBootstrapHttpError(
+      ctxRes.status,
+      `Aula svarede HTTP ${ctxRes.status} på profil-kontekst.`,
+    );
   }
   const ctxJson = parseJsonObject(ctxRes.body);
   const ctxCode =
@@ -129,6 +156,7 @@ export async function discoverAndBootstrapAula(
   const seenIds = new Set<string>();
   const instProfileIds = new Set<string>();
   const instCodes = new Set<string>();
+  const profileIdToCode = new Map<string, string>();
 
   for (const profile of (profilesData.profiles as Array<
     Record<string, unknown>
@@ -138,6 +166,9 @@ export async function discoverAndBootstrapAula(
     >) ?? []) {
       if (ip.id) instProfileIds.add(String(ip.id));
       if (ip.institutionCode) instCodes.add(String(ip.institutionCode));
+      if (ip.id && ip.institutionCode) {
+        profileIdToCode.set(String(ip.id), String(ip.institutionCode));
+      }
     }
     for (const rawChild of (profile.children as Array<
       Record<string, unknown>
@@ -153,7 +184,10 @@ export async function discoverAndBootstrapAula(
           : {};
       const name = String(rawChild.name ?? "Barn");
       const code = String(ip.institutionCode ?? rawChild.institutionCode ?? "");
-      if (code) instCodes.add(code);
+      if (code) {
+        instCodes.add(code);
+        profileIdToCode.set(id, code);
+      }
       children.push({
         id,
         userId: String(rawChild.userId ?? ""),
@@ -169,8 +203,9 @@ export async function discoverAndBootstrapAula(
     }
   }
 
-  for (const inst of (ctxData.institutions as Array<Record<string, unknown>>) ??
-    []) {
+  const ctxInstitutions =
+    (ctxData.institutions as Array<Record<string, unknown>>) ?? [];
+  for (const inst of ctxInstitutions) {
     const instName = String(inst.name ?? "");
     for (const rawChild of (inst.children as Array<Record<string, unknown>>) ??
       []) {
@@ -182,7 +217,10 @@ export async function discoverAndBootstrapAula(
       const code = String(
         rawChild.institutionCode ?? inst.institutionCode ?? "",
       );
-      if (code) instCodes.add(code);
+      if (code) {
+        instCodes.add(code);
+        profileIdToCode.set(id, code);
+      }
       children.push({
         id,
         userId: String(rawChild.userId ?? ""),
@@ -201,44 +239,18 @@ export async function discoverAndBootstrapAula(
     const groupQuery = children
       .map((c) => `childInstitutionProfileIds[]=${encodeURIComponent(c.id)}`)
       .join("&");
-    const grpRes = await bridge.aulaHttpRequest({
-      url: `${apiUrl}/?method=groups.getGroupsByContext&${groupQuery}`,
-      method: "GET",
-      attachAulaToken: true,
-    });
+    const grpRes = await reqRetry(
+      `${apiUrl}/?method=groups.getGroupsByContext&${groupQuery}`,
+    );
     const grpCheck = inspectAulaHttpResponse(grpRes, "Grupper");
-    const grpJson = grpCheck.ok ? grpCheck.json : null;
-    const contexts = Array.isArray(grpJson?.data)
-      ? (grpJson.data as Array<Record<string, unknown>>)
-      : [];
-    for (const child of children) {
-      const ctx = contexts.find(
-        (c) =>
-          String(c.profileId ?? "") === child.profileId ||
-          String(c.institutionProfileId ?? "") === child.id,
-      );
-      const groups = Array.isArray(ctx?.groups)
-        ? (ctx.groups as Array<Record<string, unknown>>)
-        : [];
-      child.groupIds = groups.map((g) => String(g.id ?? "")).filter(Boolean);
-      child.groupNames = [
-        ...new Set(
-          groups
-            .flatMap((g) => [String(g.name ?? ""), String(g.shortName ?? "")])
-            .map((s) => s.trim())
-            .filter(Boolean),
-        ),
-      ];
-      const match =
-        (child.className
-          ? groups.find((g) => g.name === child.className)
-          : undefined) ?? groups.find((g) => g.mainGroup === true);
-      if (match?.id) child.classGroupId = String(match.id);
-      if (!child.className && typeof match?.name === "string" && match.name) {
-        child.className = match.name;
-      }
-    }
+    applyGroupContextsToChildren(children, grpCheck.ok ? grpCheck.json : null);
   }
+
+  const widgetInstitutions = extractWidgetInstitutions({
+    widgetConfigs,
+    institutions: ctxInstitutions,
+    profileIdToCode,
+  });
 
   return {
     apiUrl,
@@ -247,6 +259,9 @@ export async function discoverAndBootstrapAula(
     institutionProfileIds: [...instProfileIds],
     institutionCodes: [...instCodes],
     widgets,
+    ...(Object.keys(widgetInstitutions).length > 0
+      ? { widgetInstitutions }
+      : {}),
     children,
   };
 }
@@ -262,17 +277,45 @@ export async function fetchPresenceForChildrenWithStatus(
   bridge: TaskeroBridge,
   apiUrl: string,
   children: AulaChild[],
+  todayIso?: string,
+  nowTimeHHMM?: string,
+  opts?: {
+    onStatusNote?: (msg: string) => void;
+    retryDelaysMs?: readonly number[];
+  },
 ): Promise<PresenceFetchResult> {
+  const resolvedTodayIso =
+    todayIso ?? toCopenhagenDateIso(new Date().toISOString()) ?? undefined;
+  const resolvedNow =
+    nowTimeHHMM ?? toCopenhagenTime(new Date().toISOString()) ?? undefined;
   const items: ChildPresence[] = [];
   const failedChildIds: string[] = [];
   const warnings = new Set<string>();
   let degraded = false;
   for (const child of children) {
-    const res = await bridge.aulaHttpRequest({
-      url: `${apiUrl}/?method=presence.getDailyOverview&childIds[]=${encodeURIComponent(child.id)}`,
-      method: "GET",
-      attachAulaToken: true,
-    });
+    const res = await retryAulaRequest(
+      () =>
+        bridge.aulaHttpRequest({
+          url: `${apiUrl}/?method=presence.getDailyOverview&childIds[]=${encodeURIComponent(child.id)}`,
+          method: "GET",
+          attachAulaToken: true,
+        }),
+      {
+        delaysMs: opts?.retryDelaysMs,
+        onRetry: (_, msg) => opts?.onStatusNote?.(msg),
+      },
+    );
+    const authCode = extractAulaAuthCode(res);
+    if (authCode !== null) {
+      const sess = await bridge.getAulaSessionStatus().catch(() => null);
+      if (sess && !sess.connected) {
+        throw new AulaAuthExpiredError();
+      }
+      degraded = true;
+      failedChildIds.push(child.id);
+      warnings.add(`Tilstedeværelse: adgang afvist (HTTP ${authCode})`);
+      continue;
+    }
     const check = inspectAulaHttpResponse(res, "Tilstedeværelse");
     if (!check.ok) {
       degraded = true;
@@ -282,7 +325,12 @@ export async function fetchPresenceForChildrenWithStatus(
     }
     const first = Array.isArray(check.json?.data) ? check.json.data[0] : null;
     if (first && typeof first === "object") {
-      items.push(normalizePresence(first as Record<string, unknown>, child));
+      items.push(
+        normalizePresence(first as Record<string, unknown>, child, {
+          todayIso: resolvedTodayIso,
+          nowTimeHHMM: resolvedNow,
+        }),
+      );
     }
   }
   return { items, failedChildIds, degraded, warnings: [...warnings] };
@@ -292,11 +340,15 @@ export async function fetchPresenceForChildren(
   bridge: TaskeroBridge,
   apiUrl: string,
   children: AulaChild[],
+  todayIso?: string,
+  nowTimeHHMM?: string,
 ): Promise<ChildPresence[]> {
   const res = await fetchPresenceForChildrenWithStatus(
     bridge,
     apiUrl,
     children,
+    todayIso,
+    nowTimeHHMM,
   );
   return res.items;
 }
@@ -307,9 +359,25 @@ export function resolvePresenceFallback(params: {
   children: AulaChild[];
   presenceRes: PresenceFetchResult;
   prevPresence: ChildPresence[];
+  todayIso?: string;
+  prevLastSyncAt?: string | null;
 }): { presence: ChildPresence[]; preserved: boolean } {
-  const { canPreserveLive, children, presenceRes, prevPresence } = params;
+  const {
+    canPreserveLive,
+    children,
+    presenceRes,
+    prevPresence,
+    todayIso,
+    prevLastSyncAt,
+  } = params;
   if (!presenceRes.degraded || !canPreserveLive) {
+    return { presence: presenceRes.items, preserved: false };
+  }
+  if (
+    todayIso &&
+    prevLastSyncAt &&
+    toCopenhagenDateIso(prevLastSyncAt) !== todayIso
+  ) {
     return { presence: presenceRes.items, preserved: false };
   }
   const prevById = new Map(prevPresence.map((p) => [p.childId, p]));

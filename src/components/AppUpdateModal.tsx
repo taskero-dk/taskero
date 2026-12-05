@@ -57,11 +57,29 @@ export function AppUpdateModal({
             </code>{" "}
             i Chrome. Alle dine lokale MitID- og Aula-data bevares.
           </p>
-          <p class="text-[11px] text-ink-muted">
-            Åbn filen i Overførsler bagefter. Viser Play Protect en advarsel,
-            tryk &apos;Install anyway&apos; / &apos;Installer alligevel&apos;
-            (ikke OK).
-          </p>
+          <div class="space-y-1.5 rounded-xl border border-hairline bg-card/85 p-2.5 text-[11px] leading-relaxed text-ink-muted">
+            <p class="font-semibold text-ink">
+              Hvorfor spørger Android under opdatering?
+            </p>
+            <p>
+              I lukket beta hentes opdateringer direkte fra taskero.dk og ikke
+              via Google Play Butik. Derfor kan telefonen vise to standardtrin,
+              når du åbner filen i Overførsler / Filer:
+            </p>
+            <ul class="space-y-1 pl-2">
+              <li>
+                • <strong>Tillad fra denne kilde:</strong> Slå til for din
+                browser/filhåndtering, hvis Android beder om lov første gang.
+              </li>
+              <li>
+                • <strong>Play Protect-advarsel:</strong> Tryk{" "}
+                <strong>Flere oplysninger</strong> -&gt;{" "}
+                <strong>Install anyway</strong> /{" "}
+                <strong>Installer alligevel</strong> (tryk ikke OK, da det
+                afbryder installationen).
+              </li>
+            </ul>
+          </div>
         </div>
 
         <div class="flex flex-col gap-2 pt-0.5">

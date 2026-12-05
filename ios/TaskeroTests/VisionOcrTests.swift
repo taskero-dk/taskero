@@ -68,4 +68,33 @@ final class VisionOcrTests: XCTestCase {
         let scannedText = (scannedRes["text"] as? String ?? "").lowercased()
         XCTAssertTrue(scannedText.contains("drikkedunk"), "Expected drikkedunk in scanned PDF OCR: \(scannedText)")
     }
+
+    func testOrderNormalizedBlocksColumnAwareSortsTwoColumnFlyerAndSingleColumn() {
+        let twoCol = OcrAndPdfBridge.orderNormalizedBlocksColumnAware([
+            OcrTextBlock(top: 0.04, left: 0.10, right: 0.90, text: "UGEBREV 2.A"),
+            OcrTextBlock(top: 0.20, left: 0.05, right: 0.42, text: "Mandag: Tur i skoven"),
+            OcrTextBlock(top: 0.21, left: 0.55, right: 0.92, text: "Torsdag: Juleklip"),
+            OcrTextBlock(top: 0.32, left: 0.05, right: 0.42, text: "Husk gummistøvler"),
+            OcrTextBlock(top: 0.33, left: 0.55, right: 0.92, text: "Medbring saks"),
+            OcrTextBlock(top: 0.45, left: 0.05, right: 0.42, text: "Madpakke med"),
+            OcrTextBlock(top: 0.46, left: 0.55, right: 0.92, text: "Kl. 14:00-16:00"),
+            OcrTextBlock(top: 0.72, left: 0.10, right: 0.90, text: "Mvh Lærerteamet")
+        ])
+        XCTAssertEqual(twoCol, [
+            "UGEBREV 2.A",
+            "Mandag: Tur i skoven",
+            "Husk gummistøvler",
+            "Madpakke med",
+            "Torsdag: Juleklip",
+            "Medbring saks",
+            "Kl. 14:00-16:00",
+            "Mvh Lærerteamet"
+        ].joined(separator: "\n"))
+
+        let singleCol = OcrAndPdfBridge.orderNormalizedBlocksColumnAware([
+            OcrTextBlock(top: 0.30, left: 0.08, right: 0.85, text: "Husk drikkedunk"),
+            OcrTextBlock(top: 0.10, left: 0.08, right: 0.85, text: "Kære forældre")
+        ])
+        XCTAssertEqual(singleCol, "Kære forældre\nHusk drikkedunk")
+    }
 }

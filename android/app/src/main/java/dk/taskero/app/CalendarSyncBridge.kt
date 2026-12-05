@@ -158,7 +158,7 @@ class CalendarSyncBridge(private val context: Context) {
                 val insertedUri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, cv)
                 val newEventId = insertedUri?.let { ContentUris.parseId(it) }
                 if (newEventId != null && leadDays > 0) {
-                    insertReminder(newEventId, leadDays)
+                    insertReminder(newEventId, leadDays, allDay)
                 }
             }
             upserted += 1
@@ -186,11 +186,15 @@ class CalendarSyncBridge(private val context: Context) {
         return map
     }
 
-    private fun insertReminder(eventId: Long, leadDays: Int) {
-        val minutes = (leadDays * 24 * 60) - (18 * 60)
+    private fun insertReminder(eventId: Long, leadDays: Int, allDay: Boolean) {
+        val minutes = if (allDay) {
+            ((leadDays * 24 * 60) - (18 * 60)).coerceAtLeast(30)
+        } else {
+            60
+        }
         val rv = ContentValues().apply {
             put(CalendarContract.Reminders.EVENT_ID, eventId)
-            put(CalendarContract.Reminders.MINUTES, minutes.coerceAtLeast(30))
+            put(CalendarContract.Reminders.MINUTES, minutes)
             put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
         }
         context.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, rv)

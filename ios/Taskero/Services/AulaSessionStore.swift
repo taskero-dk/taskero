@@ -231,11 +231,11 @@ public final class AulaSessionStore {
         return renewAccessToken() ?? current
     }
 
-    public func renewAccessToken() -> String? {
+    public func renewAccessToken(force: Bool = false) -> String? {
         refreshLock.lock()
         defer { refreshLock.unlock() }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        if let currentTok = getAccessToken(), !currentTok.isEmpty, getExpiresAtMs() - nowMs > 300_000 {
+        if !force, let currentTok = getAccessToken(), !currentTok.isEmpty, getExpiresAtMs() - nowMs > 300_000 {
             return currentTok
         }
         guard let refresh = getRefreshToken(), !refresh.isEmpty,

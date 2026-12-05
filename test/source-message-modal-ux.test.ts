@@ -1,9 +1,11 @@
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
 import { describe, expect, it, vi } from "vitest";
+import { buildDemoState } from "../src/aula/demo-fixtures.ts";
 import {
   formatAttachmentLabel,
   normalizeSourceBodyText,
+  resolveActionSource,
   resolveLunchMenuSource,
   type SourceMessageView,
 } from "../src/aula/source-message-lookup.ts";
@@ -241,5 +243,72 @@ describe("SourceMessageModal & Menu UX readability and tap cards", () => {
     expect(threadView.googleDocLinks).toEqual([
       "https://docs.google.com/document/d/abc123/edit",
     ]);
+  });
+
+  it("opens saved photo slip sources, focuses deadline ?? date, and surfaces child-filter notice", () => {
+    const state = buildDemoState("2026-12-04");
+    const baseAct = {
+      child: "Freja",
+      source: "photo" as const,
+      timePlace: null,
+      rsvpPhone: null,
+      mobilePayBox: null,
+      amountDkk: null,
+      url: null,
+      title: "Tur",
+      prepLeadDays: 1,
+      smsRsvpHref: null,
+    };
+    const photoSrc = resolveActionSource(
+      state,
+      {
+        ...baseAct,
+        id: "ph-9",
+        date: "2026-12-09",
+        deadline: null,
+        type: "husk",
+        quote: "Husk regntøj.",
+      },
+      "ALL",
+    );
+    expect(photoSrc?.sourceKey).toBe("photo:ph-9");
+    expect(photoSrc?.senderOrAuthor).toBe("Indscannet papirseddel");
+
+    const dlSrc = resolveActionSource(
+      state,
+      {
+        ...baseAct,
+        id: "dl-9",
+        date: "2026-12-12",
+        deadline: "2026-12-05",
+        type: "svarfrist",
+        quote: "Svar",
+      },
+      "ALL",
+    );
+    expect(dlSrc?.focusDate).toBe("2026-12-05");
+
+    const noop = () => undefined;
+    const html = renderToString(
+      h(SourceMessageModal, {
+        source: makeSource({
+          aulaTarget: {
+            subTab: "indbakke",
+            focusKey: "post:p1",
+            includeAllInInbox: false,
+            includeSharedInInbox: false,
+            nextSelectedChild: "ALL",
+          },
+        }),
+        bridge: createFakeAulaBridge().bridge,
+        mode: "demo",
+        sessionConnected: false,
+        apiVersion: 25,
+        onClose: noop,
+        onJumpToAula: noop,
+        onOpenUrl: noop,
+      }),
+    );
+    expect(html).toContain("Skifter børnefilter til Alle børn");
   });
 });

@@ -133,7 +133,7 @@ export type ProviderName =
 
 export interface ProviderRouteAttempt {
   route: string;
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "DELETE";
   status: number;
   ok: boolean;
 }

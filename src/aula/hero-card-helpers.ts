@@ -1,16 +1,17 @@
 import {
+  addDaysIso,
   type ExtractedAction,
   type ItemType,
   parseIsoParts,
-  resolveActionCompletionKind,
 } from "skole-parser";
 import type { ChildPresence } from "../types.ts";
+import { resolveMilestoneCompletionKind } from "./action-milestones.ts";
 
 const ORDER = "aendring svarfrist betaling tur foedselsdag husk".split(" ");
 const DAYS = "Søndag Mandag Tirsdag Onsdag Torsdag Fredag Lørdag".split(" ");
 const LEGACY_RE =
   /^(?:Pak til i morgen|Mandag \/ næste skoledag|Sidste tjek inden afgang|Forældreopgaver i dagtimerne)$/;
-const DEAD_RE = /^(?:ikke[_ ]kommet|unknown|unavailable)$/i;
+const DEAD_RE = /^(?:ikke[_ ]kommet|ikke[_ ]mødt|unknown|unavailable)$/i;
 
 /** Selects, deduplicates, and ranks hero preview actions matching `focusIso` (or `[startIso..focusIso]`). */
 export function selectHeroPreviewItems(
@@ -65,7 +66,7 @@ export function formatDoneActionsSummary(
   if (doneActions.length === 0) return "0 klaret";
   let [p, u, s] = [0, 0, 0];
   for (const a of doneActions) {
-    const k = resolveActionCompletionKind(a);
+    const k = resolveMilestoneCompletionKind(a);
     if (k === "pakket") p += 1;
     else if (k === "udfoert") u += 1;
     else s += 1;
@@ -85,24 +86,34 @@ export function filterActivePresencePills(
     !!(p.selfDeciderStartTime || p.spareTimeActivity || p.sleepSummary);
   return presence.filter(
     (p) =>
-      (p.statusCode !== 0 && !DEAD_RE.test(p.statusLabel.trim())) ||
+      (p.statusCode !== 0 &&
+        p.statusCode !== 9 &&
+        !DEAD_RE.test(p.statusLabel.trim())) ||
       (!isFutureFocus && hasSched(p)),
   );
 }
 
 /** Formats concise single-line summary for a hero child presence pill. */
 export function formatPresencePillText(p: ChildPresence): string {
+  if (p.statusCode === 1 || p.statusCode === 2) {
+    return `${p.childName}: ${p.statusLabel}`;
+  }
+  const isUnarrived = p.statusCode === 0 || p.statusCode === 9;
   const parts = [
-    `${p.childName}: ${p.statusLabel}${p.location ? ` (${p.location})` : ""}`,
+    `${p.childName}: ${p.statusLabel}${!isUnarrived && p.location ? ` (${p.location})` : ""}`,
   ];
-  if (p.checkInTime && !p.isPickedUp) parts.push(`Ind ${p.checkInTime}`);
-  if (p.checkOutTime)
+  if (!isUnarrived && p.checkInTime && !p.isPickedUp) {
+    parts.push(`Ind ${p.checkInTime}`);
+  }
+  if (!isUnarrived && p.checkOutTime) {
     parts.push(`${p.checkOutTime}${p.exitWith ? ` ${p.exitWith}` : ""}`);
-  else if (p.exitTime)
+  } else if (p.exitTime) {
     parts.push(`Hentes ${p.exitTime}${p.exitWith ? ` (${p.exitWith})` : ""}`);
-  else if (p.exitWith) parts.push(`Henter: ${p.exitWith}`);
+  } else if (p.exitWith) {
+    parts.push(`Henter: ${p.exitWith}`);
+  }
   if (p.spareTimeActivity) parts.push(p.spareTimeActivity);
-  if (p.sleepSummary) parts.push(`Lur ${p.sleepSummary}`);
+  if (!isUnarrived && p.sleepSummary) parts.push(`Lur ${p.sleepSummary}`);
   if (p.selfDeciderStartTime) parts.push(`Gå-selv ${p.selfDeciderStartTime}`);
   return parts.join(" · ");
 }
@@ -123,4 +134,90 @@ export function resolveHeroEyebrow(
     : -1;
   const pre = isTom ? "Forbered i morgen" : "Forbered næste skoledag";
   return dow >= 0 && DAYS[dow] ? `${pre} · ${DAYS[dow]}` : pre;
+}
+
+const PARENT_HERO_LABELS = {
+  betaling: ["betaling", "betalinger"],
+  svarfrist: ["svarfrist", "svarfrister"],
+  foedselsdag: ["fødselsdag", "fødselsdage"],
+} as const;
+
+export const isDueParentAction = (a: ExtractedAction): boolean =>
+  a.type === "betaling" || a.type === "svarfrist" || a.type === "foedselsdag";
+
+export function matchesActionDateWindow(
+  a: ExtractedAction,
+  startIso: string,
+  endIso: string,
+): boolean {
+  return (
+    (a.date !== null && a.date >= startIso && a.date <= endIso) ||
+    (a.deadline !== null && a.deadline >= startIso && a.deadline <= endIso)
+  );
+}
+
+/** Combines focus preview items with due parent tasks in `[todayIso..focusIso]` and formats Hero headline. */
+export function resolveHeroFocusSummary({
+  baseItems,
+  pendingActions,
+  doneActions,
+  doneBaseCount,
+  todayIso,
+  focusIso,
+  dayLabel,
+}: {
+  baseItems: ExtractedAction[];
+  pendingActions: ExtractedAction[];
+  doneActions?: ExtractedAction[];
+  doneBaseCount: number;
+  todayIso: string;
+  focusIso: string;
+  dayLabel: string;
+}) {
+  const isFuture = focusIso > todayIso;
+  const baseIds = new Set(baseItems.map((a) => a.id));
+  const isDueInWin = (a: ExtractedAction) =>
+    isDueParentAction(a) && matchesActionDateWindow(a, todayIso, focusIso);
+  const combined = isFuture
+    ? [
+        ...baseItems,
+        ...pendingActions.filter((a) => !baseIds.has(a.id) && isDueInWin(a)),
+      ]
+    : baseItems;
+  const dueParents = combined.filter(isDueParentAction);
+  const doneForFocus =
+    doneBaseCount > 0 || !isFuture
+      ? doneBaseCount
+      : (doneActions ?? []).filter(isDueInWin).length;
+  const first = combined[0]?.type;
+  const parentKey =
+    first &&
+    first in PARENT_HERO_LABELS &&
+    combined.every((a) => a.type === first)
+      ? (first as keyof typeof PARENT_HERO_LABELS)
+      : null;
+  const headline =
+    combined.length === 0
+      ? doneForFocus === 0
+        ? `Intet særligt ${dayLabel}`
+        : !isFuture
+          ? "Alt til i dag er klaret 🎉"
+          : focusIso === addDaysIso(todayIso, 1)
+            ? "Alt er parat til i morgen 🎉"
+            : "Alt er parat til næste skoledag 🎉"
+      : dueParents.length === combined.length
+        ? parentKey
+          ? `${combined.length} ${combined.length === 1 ? PARENT_HERO_LABELS[parentKey][0] : PARENT_HERO_LABELS[parentKey][1]} ${dayLabel}`
+          : `${combined.length} betaling / svarfrist ${dayLabel}`
+        : `${combined.length} ${combined.length === 1 ? "vigtig" : "vigtige"} ${dayLabel}`;
+  const mixedParentNote =
+    dueParents.length > 0 && dueParents.length < combined.length
+      ? ` · ${dueParents.length} betaling / svarfrist`
+      : "";
+  return {
+    visible: combined.slice(0, 3),
+    overflow: combined.slice(3),
+    headline,
+    mixedParentNote,
+  };
 }

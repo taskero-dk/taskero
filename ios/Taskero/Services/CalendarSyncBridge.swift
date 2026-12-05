@@ -30,7 +30,9 @@ public enum CalendarEventMapper {
             return nil
         }
         let alarmOffset: TimeInterval? = leadDays > 0
-            ? -TimeInterval(max(30, (leadDays * 24 * 60) - (18 * 60)) * 60)
+            ? (allDay
+                ? -TimeInterval(max(30, (leadDays * 24 * 60) - (18 * 60)) * 60)
+                : -3600)
             : nil
         return MappedCalendarEvent(
             externalId: extId,

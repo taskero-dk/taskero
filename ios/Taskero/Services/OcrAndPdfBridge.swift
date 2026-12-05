@@ -4,6 +4,20 @@ import PDFKit
 import UIKit
 import Vision
 
+public struct OcrTextBlock {
+    public let top: Double
+    public let left: Double
+    public let right: Double
+    public let text: String
+
+    public init(top: Double, left: Double, right: Double, text: String) {
+        self.top = top
+        self.left = left
+        self.right = right
+        self.text = text
+    }
+}
+
 public final class OcrAndPdfBridge {
     private let httpBridge: AulaHttpBridge
 
@@ -145,8 +159,55 @@ public final class OcrAndPdfBridge {
         }
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try handler.perform([request])
-        let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-        return lines.joined(separator: "\n")
+        let blocks: [OcrTextBlock] = (request.results ?? []).compactMap { obs in
+            guard let candidate = obs.topCandidates(1).first?.string else { return nil }
+            let box = obs.boundingBox
+            return OcrTextBlock(
+                top: 1.0 - Double(box.maxY),
+                left: Double(box.minX),
+                right: Double(box.maxX),
+                text: candidate
+            )
+        }
+        return Self.orderNormalizedBlocksColumnAware(blocks)
+    }
+
+    public static func orderNormalizedBlocksColumnAware(_ blocks: [OcrTextBlock]) -> String {
+        let cleaned = blocks.compactMap { b -> OcrTextBlock? in
+            let trimmed = b.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : OcrTextBlock(top: b.top, left: b.left, right: b.right, text: trimmed)
+        }
+        if cleaned.isEmpty { return "" }
+        let byBandAndLeft: (OcrTextBlock, OcrTextBlock) -> Bool = { a, b in
+            let bandA = Int(max(0.0, a.top) * 30.0)
+            let bandB = Int(max(0.0, b.top) * 30.0)
+            return bandA != bandB ? bandA < bandB : a.left < b.left
+        }
+        if cleaned.count < 6 {
+            return cleaned.sorted(by: byBandAndLeft).map(\.text).joined(separator: "\n")
+        }
+        let mid = 0.48
+        let margin = 0.025
+        var leftBlocks: [OcrTextBlock] = []
+        var rightBlocks: [OcrTextBlock] = []
+        var spanning: [OcrTextBlock] = []
+        for b in cleaned {
+            let centerX = (b.left + b.right) / 2.0
+            if b.right <= mid + margin && centerX < mid {
+                leftBlocks.append(b)
+            } else if b.left >= mid - margin && centerX >= mid {
+                rightBlocks.append(b)
+            } else {
+                spanning.append(b)
+            }
+        }
+        if leftBlocks.count >= 3 && rightBlocks.count >= 3 {
+            let topSpan = spanning.filter { $0.top < 0.14 }.sorted(by: byBandAndLeft)
+            let botSpan = spanning.filter { $0.top >= 0.14 }.sorted(by: byBandAndLeft)
+            let ordered = topSpan + leftBlocks.sorted(by: byBandAndLeft) + rightBlocks.sorted(by: byBandAndLeft) + botSpan
+            return ordered.map(\.text).joined(separator: "\n")
+        }
+        return cleaned.sorted(by: byBandAndLeft).map(\.text).joined(separator: "\n")
     }
 
     private func errorDict(_ message: String) -> [String: Any] {

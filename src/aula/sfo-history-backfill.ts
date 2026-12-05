@@ -6,10 +6,10 @@ import type {
   SfoTimelineEntry,
 } from "../types.ts";
 import {
-  parseJsonObject,
-  toCopenhagenDateIso,
-  toCopenhagenTime,
-} from "./aula-text-utils.ts";
+  isAbsentPresenceStatus,
+  parsePresenceClock,
+} from "./aula-presence-bday-parser.ts";
+import { parseJsonObject, toCopenhagenDateIso } from "./aula-text-utils.ts";
 import {
   getSfoWeekWindows,
   mergeSfoHistoryMaps,
@@ -78,17 +78,23 @@ export async function fetchAndBackfillPresenceRegistrations(params: {
     }
 
     for (const rec of records) {
+      if (
+        (rec.status !== undefined &&
+          rec.status !== null &&
+          String(rec.status).trim() !== "" &&
+          isAbsentPresenceStatus(Number(rec.status))) ||
+        rec.isSick === true ||
+        rec.sick === true
+      ) {
+        continue;
+      }
       const childId = String(
         rec.institutionProfileId ?? rec.childId ?? "",
       ).trim();
       const dateIso = toCopenhagenDateIso(String(rec.date ?? ""));
       if (!childId || !dateIso) continue;
-      const checkIn = toCopenhagenTime(
-        typeof rec.checkInTime === "string" ? rec.checkInTime : null,
-      );
-      const checkOut = toCopenhagenTime(
-        typeof rec.checkOutTime === "string" ? rec.checkOutTime : null,
-      );
+      const checkIn = parsePresenceClock(rec.checkInTime, dateIso);
+      const checkOut = parsePresenceClock(rec.checkOutTime, dateIso);
       const exitWith =
         typeof rec.exitWith === "string" && rec.exitWith.trim()
           ? rec.exitWith.trim()

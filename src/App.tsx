@@ -12,13 +12,14 @@ import { CalendarEventsTab } from "./components/CalendarEventsTab.tsx";
 import {
   AlertTriangleIcon,
   CheckCircleIcon,
-  RefreshIcon,
   XIcon,
 } from "./components/Icons.tsx";
 import { OverblikTab } from "./components/OverblikTab.tsx";
 import { PrivacyAndEngineTab } from "./components/PrivacyAndEngineTab.tsx";
 import { PullToRefreshBanner } from "./components/PullToRefreshBanner.tsx";
+import { SyncProgressBanner } from "./components/SyncProgressBanner.tsx";
 import { TopHeader } from "./components/TopHeader.tsx";
+import { sendTestPackNotification } from "./controller-action-helpers.ts";
 import { useAppUpdate } from "./useAppUpdate.ts";
 import { useBetaFeedbackPrompt } from "./useBetaFeedbackPrompt.ts";
 import { useTaskeroController } from "./useTaskeroController.ts";
@@ -66,7 +67,14 @@ export function App() {
         onOpenDemoPreview={() => acct.setDemoPreview(true)}
         onRequestPasswordReset={acct.requestPasswordReset}
         onConfirmPasswordReset={acct.confirmPasswordReset}
+        onRequestLoginCode={acct.requestLoginCode}
+        onConfirmLoginCode={acct.confirmLoginCode}
         onChangePassword={acct.changePassword}
+        onDeleteAccount={async () => {
+          const deleted = await acct.deleteAccount();
+          if (deleted) await c.handleWipeAll();
+          return deleted;
+        }}
         onClearError={acct.clearError}
       />
     );
@@ -180,14 +188,14 @@ export function App() {
           </div>
         )}
 
-        {c.syncing && (
-          <div class="mb-3 flex items-center gap-2 rounded-2xl border border-pine-border bg-pine-soft px-3.5 py-2 text-xs font-semibold text-pine-soft-ink">
-            <RefreshIcon class="h-4 w-4 shrink-0 animate-spin" />
-            <span>Synkroniserer Aula og analyserer lokalt…</span>
-          </div>
-        )}
+        <SyncProgressBanner
+          syncing={c.syncing}
+          isFirstSync={state.mode === "demo"}
+          syncStep={c.syncStep}
+          syncStatusText={c.syncStatusText}
+        />
 
-        {c.bannerError && (
+        {c.bannerError && !c.needsReauth && (
           <div class="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-clay-border bg-clay-tint px-3.5 py-2.5 text-xs font-medium text-clay-ink">
             <span class="min-w-0">{c.bannerError}</span>
             <button
@@ -209,6 +217,7 @@ export function App() {
             presence={state.presence}
             lessons={state.lessons}
             ugeplaner={state.ugeplaner}
+            posts={state.posts}
             lunchMenus={state.lunchMenus}
             selectedChild={c.selectedChild}
             showTomorrow={c.showTomorrow}
@@ -240,7 +249,7 @@ export function App() {
             onDismissNoiseToast={c.dismissNoiseToast}
             onRestoreSuppressed={c.handleRestoreSuppressed}
             mode={state.mode}
-            isEntitled={acct.isEntitled}
+            isEntitled={acct.isEntitled && !c.syncing}
             onConnectMitId={() => c.setTab("privatliv")}
             schoolPioneer={acct.account?.schoolPioneer ?? null}
             onSendWeeklyPioneerFeedback={c.handleSendWeeklyPioneerFeedback}
@@ -278,6 +287,10 @@ export function App() {
             onReportUgeplan={c.openUgeplanReport}
             onReportThread={c.openThreadReport}
             onReportPost={c.openPostReport}
+            actions={state.actions}
+            attachmentTextCache={state.attachmentTextCache}
+            actionSourceMap={state.actionSourceMap}
+            onOpenSource={c.openChannelSource}
           />
         )}
 
@@ -290,6 +303,9 @@ export function App() {
             birthdays={state.birthdays}
             noiseProfile={state.noiseProfile}
             selectedChild={c.selectedChild}
+            autoCalendarSync={state.autoCalendarSync}
+            selectedCalendarId={state.selectedCalendarId}
+            lastCalendarSyncResult={state.lastCalendarSyncResult}
             onOpenActionSource={c.openActionSource}
             canOpenActionSource={c.canOpenActionSource}
             onOpenCalendarSettings={openCalendarSettings}
@@ -309,10 +325,16 @@ export function App() {
             diagnostics={state.diagnostics}
             noiseProfile={state.noiseProfile}
             appUpdate={appUpdate}
+            accountError={acct.error}
             onRefreshAccount={async () => {
               await acct.refresh();
             }}
             onLogoutAccount={acct.logout}
+            onDeleteAccount={async () => {
+              const deleted = await acct.deleteAccount();
+              if (deleted) await c.handleWipeAll();
+              return deleted;
+            }}
             onOpenAccountGate={() => acct.setDemoPreview(false)}
             onLoginMitId={c.handleLoginMitId}
             onSyncNow={() => void c.handleSyncNow()}
@@ -346,7 +368,11 @@ export function App() {
             onOpenBetaSnapshotPrompt={betaPrompt.openPrompt}
             onSendBenchmarkBundle={c.handleSendBenchmarkBundle}
             onSendWeeklyPioneerFeedback={c.handleSendWeeklyPioneerFeedback}
-            calendarPush={buildCalendarPushProps(c, nativeBridge)}
+            calendarPush={{
+              ...buildCalendarPushProps(c, nativeBridge),
+              onSendTestPush: () =>
+                sendTestPackNotification(nativeBridge, state),
+            }}
           />
         )}
       </main>

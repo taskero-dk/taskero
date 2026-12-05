@@ -26,6 +26,7 @@ import type {
   UgeplanDocument,
 } from "../types.ts";
 import {
+  DaycareMeetingsAndBirthdaysSection,
   ScheduleMeetingsSection,
   SilentInboxSection,
 } from "./AulaInboxAndSchedule.tsx";
@@ -33,9 +34,8 @@ import {
   AulaLocalSearchBar,
   resolveHitSourceAndFocus,
 } from "./AulaLocalSearchBar.tsx";
-import { FlagIcon } from "./Icons.tsx";
+import { AulaUgeplanerSection } from "./AulaUgeplanerSection.tsx";
 import { SfoWeekCard } from "./SfoWeekCard.tsx";
-import { HighlightedText } from "./SourceHighlightedBody.tsx";
 
 export type AulaSubTabId = "ugeplaner" | "indbakke" | "sfo" | "skema";
 
@@ -71,12 +71,20 @@ interface AulaChannelsTabProps {
   onReportPost?: (post: AulaPostItem) => void;
 }
 
+function dayOfWeekFromIso(iso: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return new Date().getDay();
+  return new Date(
+    Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])),
+  ).getUTCDay();
+}
+
 export function AulaChannelsTab(p: AulaChannelsTabProps) {
   const { ugeplaner, threads, posts, selectedChild, activeSubTab } = p;
   const focusRequest = p.focusRequest;
   const [searchQuery, setSearchQuery] = useState("");
+  const [includeSharedInSearch, setIncludeSharedInSearch] = useState(false);
   const [manualSubTab, setManualSubTab] = useState<AulaSubTabId | null>(null);
-  const [externalUgeplanSet, setExternalUgeplanSet] = useState(false);
   const [searchFocus, setSearchFocus] = useState<AulaFocusRequest | null>(null);
   const searchFocusSeqRef = useRef(0);
   const prevActiveSubTabRef = useRef(activeSubTab);
@@ -86,16 +94,12 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
     prevActiveSubTabRef.current = activeSubTab;
     if (!activeSubTab || activeSubTab === prev) return;
     if (activeSubTab !== manualSubTab) setManualSubTab(null);
-    setExternalUgeplanSet(
-      Boolean(prev && prev !== "ugeplaner" && activeSubTab === "ugeplaner"),
-    );
   }, [activeSubTab]);
 
   useEffect(() => {
     if (focusRequest?.seq) {
       setManualSubTab(null);
       setSearchFocus(null);
-      setExternalUgeplanSet(false);
     }
   }, [focusRequest?.seq]);
 
@@ -116,14 +120,25 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
   const presenceLabel = presenceScope === "school" ? "SFO" : "Komme & Gå";
 
   const effectiveFocus = searchFocus ?? focusRequest ?? null;
-  const subTab: AulaSubTabId =
+  const rawSubTab: AulaSubTabId =
     manualSubTab ??
     effectiveFocus?.subTab ??
-    (activeSubTab && (activeSubTab !== "ugeplaner" || externalUgeplanSet)
-      ? activeSubTab
-      : isDaycareOnly
-        ? "indbakke"
-        : (activeSubTab ?? "ugeplaner"));
+    activeSubTab ??
+    (isDaycareOnly ? "indbakke" : "ugeplaner");
+  const subTab: AulaSubTabId =
+    isDaycareOnly && (rawSubTab === "ugeplaner" || rawSubTab === "skema")
+      ? "indbakke"
+      : rawSubTab;
+
+  useEffect(() => {
+    if (!isDaycareOnly) return;
+    if (manualSubTab === "ugeplaner" || manualSubTab === "skema") {
+      setManualSubTab(null);
+    }
+    if (activeSubTab === "ugeplaner" || activeSubTab === "skema") {
+      p.onChangeSubTab?.("indbakke");
+    }
+  }, [isDaycareOnly, manualSubTab, activeSubTab]);
 
   const setSubTab = (next: AulaSubTabId) => {
     setManualSubTab(next);
@@ -134,7 +149,7 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
   const [planWeek, setPlanWeek] = useState<"denne_uge" | "naeste_uge">(() =>
     focusRequest?.subTab === "ugeplaner" && focusRequest.weekKey
       ? focusRequest.weekKey
-      : resolveDefaultPlanWeek(new Date().getDay()),
+      : resolveDefaultPlanWeek(dayOfWeekFromIso(p.todayIso)),
   );
   const ugeRefs = useRef<Record<string, HTMLElement | null>>({});
   const activeUgeFocusKey =
@@ -167,8 +182,15 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
     ],
   );
   const searchHits = useMemo(
-    () => searchLocalAulaState(searchState, searchQuery, selectedChild),
-    [searchState, searchQuery, selectedChild],
+    () =>
+      searchLocalAulaState(
+        searchState,
+        searchQuery,
+        selectedChild,
+        20,
+        includeSharedInSearch,
+      ),
+    [searchState, searchQuery, selectedChild, includeSharedInSearch],
   );
 
   function handleSelectSearchHit(hit: LocalSearchHit) {
@@ -178,6 +200,7 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
       hit,
       selectedChild,
       searchFocusSeqRef.current,
+      searchQuery,
     );
     if (p.onOpenSource && ((hit.sourceKind && hit.sourceId) || src)) {
       p.onOpenSource(hit, src);
@@ -200,8 +223,7 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
     (u) => u.weekKey === otherWeek && matchesChild(u.childName),
   ).length;
 
-  const hideSchool =
-    isDaycareOnly && subTab !== "ugeplaner" && subTab !== "skema";
+  const hideSchool = isDaycareOnly;
   const allTabs: ReadonlyArray<readonly [AulaSubTabId, string]> = [
     ["ugeplaner", "Ugeplaner"],
     ["indbakke", "Indbakke"],
@@ -218,6 +240,8 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
         onChangeQuery={setSearchQuery}
         onSelectHit={handleSelectSearchHit}
         selectedChild={selectedChild}
+        includeShared={includeSharedInSearch}
+        onToggleIncludeShared={() => setIncludeSharedInSearch((v) => !v)}
       />
 
       <div
@@ -240,107 +264,20 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
       </div>
 
       {subTab === "ugeplaner" && (
-        <section class="space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex gap-1.5">
-              {(["denne_uge", "naeste_uge"] as const).map((wk) => (
-                <button
-                  key={wk}
-                  type="button"
-                  onClick={() => setPlanWeek(wk)}
-                  class={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                    planWeek === wk
-                      ? "bg-ink text-canvas"
-                      : "border border-hairline bg-card text-ink-muted"
-                  }`}
-                >
-                  {wk === "denne_uge" ? "Denne uge" : "Næste uge"}
-                </button>
-              ))}
-            </div>
-            <span class="tnum text-[11px] font-semibold text-ink-subtle">
-              {visiblePlans.length} ugeplan
-              {visiblePlans.length === 1 ? "" : "er"}
-            </span>
-          </div>
-
-          {visiblePlans.length === 0 ? (
-            <div class="paper-card space-y-2.5 rounded-[20px] border border-hairline bg-card p-4 text-xs text-ink-muted">
-              <p>Ingen ugeplan fundet for denne periode endnu.</p>
-              {otherWeekCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setPlanWeek(otherWeek)}
-                  class="rounded-[13px] bg-pine px-3.5 py-2 text-xs font-semibold text-pine-ink"
-                >
-                  {otherWeek === "naeste_uge"
-                    ? `Se ${otherWeekCount} ugeplan${otherWeekCount === 1 ? "" : "er"} for næste uge`
-                    : `Se ${otherWeekCount} ugeplan${otherWeekCount === 1 ? "" : "er"} for denne uge`}
-                </button>
-              )}
-            </div>
-          ) : (
-            visiblePlans.map((doc) => {
-              const ugeKey = `uge:${doc.id}`;
-              const focused = ugeKey === activeUgeFocusKey;
-              const hq = focused ? effectiveFocus?.highlightQuery : undefined;
-              return (
-                <article
-                  key={doc.id}
-                  ref={(el) => {
-                    ugeRefs.current[ugeKey] = el;
-                  }}
-                  data-focus-key={ugeKey}
-                  class={`paper-card rounded-[20px] border bg-card p-4 transition ${
-                    focused
-                      ? "border-pine ring-2 ring-pine/20 dark:border-ok dark:ring-ok/25"
-                      : "border-hairline"
-                  }`}
-                >
-                  <div class="flex items-center justify-between gap-2">
-                    <h3 class="tnum font-display text-base font-semibold tracking-[-0.012em] text-ink">
-                      {doc.childName} · {doc.isoWeek}
-                    </h3>
-                    <div class="flex shrink-0 items-center gap-1.5">
-                      {p.onReportUgeplan && (
-                        <button
-                          type="button"
-                          onClick={() => p.onReportUgeplan?.(doc)}
-                          class="inline-flex items-center gap-1 rounded-lg border border-clay-border bg-clay-tint px-2 py-0.5 text-[10px] font-semibold text-clay-ink"
-                        >
-                          <FlagIcon class="h-3 w-3 shrink-0" />
-                          <span>Rapportér</span>
-                        </button>
-                      )}
-                      <span class="rounded-md border border-hairline bg-tinted px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
-                        {doc.provider}
-                      </span>
-                    </div>
-                  </div>
-                  <div class="mt-2.5 space-y-2">
-                    {doc.sections.map((sec, idx) => (
-                      <div
-                        key={`${doc.id}-${idx}`}
-                        class="rounded-xl bg-tinted p-3 text-xs"
-                      >
-                        {sec.heading && (
-                          <p class="font-semibold text-ink">{sec.heading}</p>
-                        )}
-                        <p class="mt-1 whitespace-pre-line leading-relaxed text-ink-muted">
-                          {hq ? (
-                            <HighlightedText text={sec.body} focusQuote={hq} />
-                          ) : (
-                            sec.body
-                          )}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </article>
-              );
-            })
-          )}
-        </section>
+        <AulaUgeplanerSection
+          planWeek={planWeek}
+          onSelectPlanWeek={setPlanWeek}
+          otherWeek={otherWeek}
+          otherWeekCount={otherWeekCount}
+          visiblePlans={visiblePlans}
+          childOrder={p.childrenList.map((c) => c.firstName)}
+          activeUgeFocusKey={activeUgeFocusKey}
+          highlightQuery={effectiveFocus?.highlightQuery}
+          setCardRef={(key, el) => {
+            ugeRefs.current[key] = el;
+          }}
+          onReportUgeplan={p.onReportUgeplan}
+        />
       )}
 
       {subTab === "indbakke" && (
@@ -360,16 +297,25 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
       )}
 
       {subTab === "sfo" && (
-        <SfoWeekCard
-          todayIso={p.todayIso}
-          childrenList={p.childrenList}
-          presence={p.presence}
-          sfoHistory={p.sfoHistory}
-          selectedChild={selectedChild}
-          lessons={p.lessons}
-          ugeplaner={ugeplaner}
-          hasScopePostsOrThreads={hasFilteredDaycareContent}
-        />
+        <div class="space-y-3">
+          <SfoWeekCard
+            todayIso={p.todayIso}
+            childrenList={p.childrenList}
+            presence={p.presence}
+            sfoHistory={p.sfoHistory}
+            selectedChild={selectedChild}
+            lessons={p.lessons}
+            ugeplaner={ugeplaner}
+            hasScopePostsOrThreads={hasFilteredDaycareContent}
+          />
+          {isDaycareOnly && (
+            <DaycareMeetingsAndBirthdaysSection
+              meetings={p.meetings}
+              birthdays={p.birthdays}
+              matchesChild={matchesChild}
+            />
+          )}
+        </div>
       )}
 
       {subTab === "skema" && (

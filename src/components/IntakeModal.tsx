@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
+  capturePhotoOcr,
+  type OcrOutcome,
+  pickFileOcr,
+  resolveIntakeInitialBanner,
+} from "../aula/share-intake.ts";
+import {
   createBlankSlipDraft,
   type ExtractSlipDraftsResult,
   type SlipDraftItem,
@@ -14,6 +20,7 @@ export interface IntakeModalProps {
   childrenList: AulaChild[];
   bridge: TaskeroBridge;
   initialText: string;
+  initialError?: string;
   sourceLabel?: string;
   defaultChild?: string;
   autoExtract?: boolean;
@@ -26,24 +33,12 @@ export interface IntakeModalProps {
   onConfirmDrafts: (drafts: SlipDraftItem[]) => Promise<number>;
 }
 
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const raw = typeof reader.result === "string" ? reader.result : "";
-      const comma = raw.indexOf(",");
-      resolve(comma >= 0 ? raw.slice(comma + 1) : raw);
-    };
-    reader.onerror = () => reject(new Error("Kunne ikke læse fil"));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function IntakeModal({
   open,
   childrenList,
   bridge,
   initialText,
+  initialError,
   sourceLabel,
   defaultChild,
   autoExtract,
@@ -56,12 +51,10 @@ export function IntakeModal({
   const [text, setText] = useState(initialText);
   const [selectedChild, setSelectedChild] = useState(defaultChild ?? "");
   const [drafts, setDrafts] = useState<SlipDraftItem[]>([]);
-  const [normalizedOcr, setNormalizedOcr] = useState("");
-  const [engineLabel, setEngineLabel] = useState("");
-  const [fallbackBlankUsed, setFallbackBlankUsed] = useState(false);
-  const [busyOcr, setBusyOcr] = useState(false);
-  const [busyExtract, setBusyExtract] = useState(false);
-  const [busySave, setBusySave] = useState(false);
+  const [meta, setMeta] = useState({ ocr: "", engine: "", blank: false });
+  const [hasEditedDrafts, setHasEditedDrafts] = useState(false);
+  const [confirmReextract, setConfirmReextract] = useState(false);
+  const [busy, setBusy] = useState<"ocr" | "extract" | "save" | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -76,7 +69,7 @@ export function IntakeModal({
       return;
     }
     const seq = ++seqRef.current;
-    setBusyExtract(true);
+    setBusy("extract");
     setError(null);
     try {
       const res = await extractFnRef.current(trimmed, childName || undefined);
@@ -86,15 +79,19 @@ export function IntakeModal({
         return;
       }
       setDrafts(res.drafts);
-      setNormalizedOcr(res.normalizedOcrText || trimmed);
-      setEngineLabel(res.engineLabel);
-      setFallbackBlankUsed(res.fallbackBlankUsed);
+      setMeta({
+        ocr: res.normalizedOcrText || trimmed,
+        engine: res.engineLabel,
+        blank: res.fallbackBlankUsed,
+      });
+      setHasEditedDrafts(false);
+      setConfirmReextract(false);
       setStep("review");
     } catch (err) {
-      if (seq !== seqRef.current) return;
-      setError(err instanceof Error ? err.message : "Analyse fejlede");
+      if (seq === seqRef.current)
+        setError(err instanceof Error ? err.message : "Analyse fejlede");
     } finally {
-      if (seq === seqRef.current) setBusyExtract(false);
+      if (seq === seqRef.current) setBusy((b) => (b === "extract" ? null : b));
     }
   }
 
@@ -103,105 +100,84 @@ export function IntakeModal({
       seqRef.current += 1;
       return;
     }
-    const seq = ++seqRef.current;
     const childInit = defaultChild ?? "";
+    const banner = resolveIntakeInitialBanner(
+      initialText,
+      sourceLabel,
+      initialError,
+    );
     setStep("capture");
     setText(initialText);
     setSelectedChild(childInit);
     setDrafts([]);
-    setNormalizedOcr("");
-    setEngineLabel("");
-    setFallbackBlankUsed(false);
-    setBusyOcr(false);
-    setBusyExtract(false);
-    setBusySave(false);
-    setError(null);
-    setStatusMsg(sourceLabel ? `${sourceLabel} · Klar til gennemgang` : null);
-
-    if (autoExtract && initialText.trim()) {
+    setMeta({ ocr: "", engine: "", blank: false });
+    setHasEditedDrafts(false);
+    setConfirmReextract(false);
+    setBusy(null);
+    setError(banner.error);
+    setStatusMsg(banner.statusMsg);
+    if (autoExtract && initialText.trim())
       void runExtractAndReview(initialText, childInit);
-    } else if (seq !== seqRef.current) {
-      return;
-    }
-  }, [open, requestNonce, initialText, sourceLabel, defaultChild, autoExtract]);
+  }, [
+    open,
+    requestNonce,
+    initialText,
+    initialError,
+    sourceLabel,
+    defaultChild,
+    autoExtract,
+  ]);
 
   if (!open) return null;
   const canTakePhoto = typeof bridge.capturePhotoFromCamera === "function";
+  const [busyOcr, busyExtract, busySave] = [
+    busy === "ocr",
+    busy === "extract",
+    busy === "save",
+  ];
 
-  async function handleCapturePhoto() {
-    if (!bridge.capturePhotoFromCamera) return;
-    setBusyOcr(true);
+  async function runOcrOutcome(fn: () => Promise<OcrOutcome>) {
+    setBusy("ocr");
     setError(null);
     setStatusMsg(null);
     try {
-      const shot = await bridge.capturePhotoFromCamera();
-      if (!shot.ok || shot.cancelled || !shot.uri) {
-        if (!shot.cancelled) {
-          setError(shot.error ?? "Kamera kunne ikke åbnes");
-        }
-        return;
-      }
-      const res = await bridge.extractImageOrPdfText({
-        sourceUri: shot.uri,
-        mimeType: shot.mimeType ?? "image/jpeg",
-        fileName: shot.fileName ?? "seddel.jpg",
-      });
-      if (!res.ok || !res.text.trim()) {
-        setError(res.error ?? "Ingen læsbar tekst fundet på billedet");
+      const res = await fn();
+      if (!res.ok) {
+        if (!res.cancelled) setError(res.error);
         return;
       }
       setText(res.text);
-      setStatusMsg(`Foto scannet med ${res.engine}`);
+      setStatusMsg(res.statusMsg);
       await runExtractAndReview(res.text, selectedChild);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Foto-OCR fejlede");
     } finally {
-      setBusyOcr(false);
+      setBusy((b) => (b === "ocr" ? null : b));
     }
   }
 
-  async function handleFilePick(file: File | undefined) {
-    if (!file) return;
-    setBusyOcr(true);
-    setError(null);
-    setStatusMsg(null);
-    try {
-      const base64Data = await readFileAsBase64(file);
-      const res = await bridge.extractImageOrPdfText({
-        base64Data,
-        mimeType: file.type || "image/jpeg",
-        fileName: file.name,
-      });
-      if (!res.ok || !res.text.trim()) {
-        setError(res.error ?? "Kunne ikke udtrække tekst fra filen");
-        return;
-      }
-      setText(res.text);
-      setStatusMsg(`Scannet med ${res.engine} (${res.pages} side)`);
-      await runExtractAndReview(res.text, selectedChild);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "OCR fejlede");
-    } finally {
-      setBusyOcr(false);
-    }
-  }
+  const handleCapturePhoto = () =>
+    canTakePhoto && runOcrOutcome(() => capturePhotoOcr(bridge));
+  const handleFilePick = (file: File | undefined) =>
+    file && runOcrOutcome(() => pickFileOcr(bridge, file));
 
   async function handleConfirm() {
-    setBusySave(true);
+    setBusy("save");
     setError(null);
     try {
       const added = await onConfirmDrafts(drafts);
-      if (added > 0) {
-        onClose();
-      } else {
+      if (added > 0) onClose();
+      else
         setError("Tilføj en overskrift på mindst én opgave før bekræftelse.");
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kunne ikke gemme opgaver");
     } finally {
-      setBusySave(false);
+      setBusy(null);
     }
   }
+
+  const editDrafts = (fn: (prev: SlipDraftItem[]) => SlipDraftItem[]) => {
+    setHasEditedDrafts(true);
+    setDrafts(fn);
+  };
 
   return (
     <div
@@ -267,7 +243,7 @@ export function IntakeModal({
                 accept="image/*,application/pdf"
                 class="hidden"
                 onChange={(e) =>
-                  handleFilePick((e.target as HTMLInputElement).files?.[0])
+                  void handleFilePick((e.target as HTMLInputElement).files?.[0])
                 }
               />
               {childrenList.length > 0 && (
@@ -302,17 +278,48 @@ export function IntakeModal({
               {error && (
                 <p class="text-xs font-medium text-clay-ink">{error}</p>
               )}
+              {hasEditedDrafts && drafts.length > 0 && (
+                <div class="space-y-1.5 rounded-xl border border-ochre-border bg-ochre-tint px-3 py-2 text-xs text-ochre-ink">
+                  <p class="font-medium">
+                    {confirmReextract
+                      ? "Tryk igen for at nulstille dine manuelle rettelser og udtrække på ny."
+                      : "Du har rettet i felterne. Ny udtrækning overskriver dine ændringer."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmReextract(false);
+                      setStep("review");
+                    }}
+                    class="font-semibold underline"
+                  >
+                    Tilbage til dine rettelser
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 disabled={busyOcr || busyExtract || !text.trim()}
-                onClick={() => runExtractAndReview(text, selectedChild)}
+                onClick={() => {
+                  if (
+                    hasEditedDrafts &&
+                    drafts.length > 0 &&
+                    !confirmReextract
+                  ) {
+                    setConfirmReextract(true);
+                    return;
+                  }
+                  void runExtractAndReview(text, selectedChild);
+                }}
                 class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[13px] bg-pine px-4 text-sm font-semibold text-pine-ink disabled:opacity-40"
               >
                 <SparklesIcon class="h-4 w-4 shrink-0" />
                 <span>
                   {busyExtract
                     ? "Analyserer seddel…"
-                    : "Gennemgå udtrukne felter"}
+                    : confirmReextract
+                      ? "Overskriv rettelser & gennemgå igen"
+                      : "Gennemgå udtrukne felter"}
                 </span>
               </button>
             </>
@@ -323,32 +330,32 @@ export function IntakeModal({
               )}
               <SlipDraftReviewPanel
                 drafts={drafts}
-                ocrText={normalizedOcr}
-                engineLabel={engineLabel}
-                fallbackBlankUsed={fallbackBlankUsed}
+                ocrText={meta.ocr}
+                engineLabel={meta.engine}
+                fallbackBlankUsed={meta.blank}
+                hasEditedDrafts={hasEditedDrafts}
                 childrenList={childrenList}
                 saving={busySave}
-                onChangeDraft={(draftId, patch) =>
-                  setDrafts((prev) =>
-                    prev.map((d) =>
-                      d.draftId === draftId ? { ...d, ...patch } : d,
-                    ),
+                onChangeDraft={(id, patch) =>
+                  editDrafts((p) =>
+                    p.map((d) => (d.draftId === id ? { ...d, ...patch } : d)),
                   )
                 }
-                onRemoveDraft={(draftId) =>
-                  setDrafts((prev) => prev.filter((d) => d.draftId !== draftId))
+                onRemoveDraft={(id) =>
+                  editDrafts((p) => p.filter((d) => d.draftId !== id))
                 }
                 onAddDraft={() =>
-                  setDrafts((prev) => [
-                    ...prev,
+                  editDrafts((p) => [
+                    ...p,
                     createBlankSlipDraft({
                       child: selectedChild || undefined,
-                      text: normalizedOcr || text,
+                      text: meta.ocr || text,
                     }),
                   ])
                 }
                 onBackToSource={() => {
                   setError(null);
+                  setConfirmReextract(false);
                   setStep("capture");
                 }}
                 onConfirm={handleConfirm}

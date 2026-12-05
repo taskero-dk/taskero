@@ -31,6 +31,7 @@ export interface LearnedNoiseRule {
 
 export interface UserNoiseProfile {
   dismissedIds: string[];
+  restoredIds?: string[];
   flagEvents: NoiseFlagEvent[];
   learnedRules: LearnedNoiseRule[];
 }
@@ -65,6 +66,9 @@ export interface TaskeroAccountState {
   isBetaFounder?: boolean;
   isLifetime?: boolean;
   mustChangePassword?: boolean;
+  householdRole?: "owner" | "partner" | null;
+  householdOwnerEmail?: string | null;
+  canInvitePartner?: boolean;
   schoolPioneer?: SchoolPioneerAccountStatus | null;
 }
 
@@ -124,7 +128,8 @@ export type SfoTimelineKind =
   | "location"
   | "activity"
   | "sleep"
-  | "checkout";
+  | "checkout"
+  | "status";
 
 export interface SfoTimelineEntry {
   time: string;
@@ -248,9 +253,12 @@ export interface DeviceInfo {
   osVersion?: string;
   hasCalendarPerm: boolean;
   hasNotificationPerm: boolean;
+  ignoringBatteryOptimizations?: boolean;
   availMemMb?: number;
   lowMemory?: boolean;
   backgroundSyncRunning?: boolean;
+  otaEnabled?: boolean;
+  distributionChannel?: "beta" | "play" | "ios" | "web";
 }
 
 export interface BackgroundSyncReport {
@@ -295,6 +303,7 @@ export interface AppUpdateStatus {
   uploadedAt: string | null;
   canInstallPackages: boolean;
   hasDownloadedApk: boolean;
+  otaEnabled?: boolean;
   error: string | null;
 }
 

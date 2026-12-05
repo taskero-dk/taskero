@@ -14,6 +14,7 @@ export interface SlipDraftReviewPanelProps {
   ocrText: string;
   engineLabel: string;
   fallbackBlankUsed: boolean;
+  hasEditedDrafts?: boolean;
   childrenList: AulaChild[];
   saving: boolean;
   onChangeDraft: (draftId: string, patch: Partial<SlipDraftItem>) => void;
@@ -28,6 +29,7 @@ export function SlipDraftReviewPanel({
   ocrText,
   engineLabel,
   fallbackBlankUsed,
+  hasEditedDrafts = false,
   childrenList,
   saving,
   onChangeDraft,
@@ -37,6 +39,20 @@ export function SlipDraftReviewPanel({
   onConfirm,
 }: SlipDraftReviewPanelProps) {
   const [showRawOcr, setShowRawOcr] = useState(false);
+  const [localEdited, setLocalEdited] = useState(false);
+  const isEdited = hasEditedDrafts || localEdited;
+  const markChange = (draftId: string, patch: Partial<SlipDraftItem>) => {
+    setLocalEdited(true);
+    onChangeDraft(draftId, patch);
+  };
+  const markRemove = (draftId: string) => {
+    setLocalEdited(true);
+    onRemoveDraft(draftId);
+  };
+  const markAdd = () => {
+    setLocalEdited(true);
+    onAddDraft();
+  };
   const allHaveTitles =
     drafts.length > 0 && drafts.every((d) => d.title.trim().length > 0);
   const confirmLabel =
@@ -96,7 +112,7 @@ export function SlipDraftReviewPanel({
           </p>
           <button
             type="button"
-            onClick={onAddDraft}
+            onClick={markAdd}
             class="rounded-[13px] bg-brand px-3 py-2 text-xs font-semibold text-brand-ink"
           >
             + Tilføj opgave manuelt
@@ -111,18 +127,26 @@ export function SlipDraftReviewPanel({
               index={idx}
               totalCount={drafts.length}
               childrenList={childrenList}
-              onChange={onChangeDraft}
-              onRemove={onRemoveDraft}
+              onChange={markChange}
+              onRemove={markRemove}
             />
           ))}
           <button
             type="button"
-            onClick={onAddDraft}
+            onClick={markAdd}
             class="w-full rounded-xl border border-dashed border-hairline py-2 text-xs font-semibold text-ink-muted transition hover:bg-tinted"
           >
             + Tilføj ekstra opgave fra sedlen
           </button>
         </div>
+      )}
+
+      {isEdited && (
+        <p class="rounded-xl border border-ochre-border bg-ochre-tint px-3 py-2 text-xs font-medium text-ochre-ink">
+          Du har rettet i felterne - kører du &quot;Gennemgå udtrukne
+          felter&quot; igen efter &quot;Ret tekst&quot;, overskrives dine
+          rettelser.
+        </p>
       )}
 
       <div class="flex items-center gap-2 pt-1">

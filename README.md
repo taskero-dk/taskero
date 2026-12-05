@@ -36,7 +36,7 @@ I kildekoden er `AccountGateScreen` slået til som standard og verificerer adgan
   npm run build
   ```
 - **Byg Android-app lokalt (`android/`):**
-  Kør `npm run build` først (genererer `android/app/src/main/assets/www`). Derefter kan `./gradlew testDebugUnitTest` og `./gradlew assembleDebug` køres uden release-keystore (debug bruger standard Android-debugnøgle), mens `./gradlew assembleRelease` kræver din egen PKCS12-keystore i `android/keystore/taskero-mvp.p12` + miljøvariablen `TASKERO_KEYSTORE_PASS` (fejler eksplicit, hvis den mangler).  
+  Kør `npm run build` først (genererer `android/app/src/main/assets/www`). Derefter kan `./gradlew testDebugUnitTest` og `./gradlew assembleDebug` køres uden release-keystore (debug bruger standard Android-debugnøgle), mens `./gradlew assembleBetaRelease` eller `./gradlew bundlePlayRelease` (Google Play uden beta-OTA) kræver din egen PKCS12-keystore i `android/keystore/taskero-mvp.p12` + miljøvariablen `TASKERO_KEYSTORE_PASS` (fejler eksplicit, hvis den mangler).  
   *Bemærk:* Valgfri lokal `.gguf`-inferens bruger C++ JNI-broen i `android/app/src/main/cpp/` (`CMakeLists.txt` + `taskero_llama_jni.cpp`) kompileret mod `llama.cpp`; `.litertlm`-modeller og offline ML Kit OCR virker uden eget C++-byg.
 - **Byg iOS-app lokalt (`ios/`, kræver macOS + Xcode 16 + XcodeGen):**
   Kør `npm run build` (spejler også til `ios/Taskero/Resources/www`), kør `xcodegen generate` i `ios/`, og byg `Taskero.xcodeproj` i Xcode eller via `xcodebuild`.

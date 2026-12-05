@@ -225,24 +225,29 @@ describe("Circadian Overblik 4-phase resolver & overnight immunity", () => {
       ["today-bag"],
     );
 
-    const headerHtml = renderToString(
-      h(OverblikCircadianHeader, {
-        circadian,
-        selectedChild: "ALL",
-        upcomingWeekActions: actions,
-        checkedIds: ["today-bag", "fri-tur"],
-      }),
+    const radarProps = {
+      circadian,
+      selectedChild: "ALL",
+      upcomingWeekActions: actions,
+      checkedIds: ["today-bag", "fri-tur"],
+    };
+    const headerCollapsed = renderToString(
+      h(OverblikCircadianHeader, radarProps),
     );
-    expect(headerHtml).toContain("Ugens radar");
-    expect(headerHtml).toContain("Fre 27/11");
-    expect(headerHtml).toContain("Skovtur med madpakke");
-    expect(headerHtml).toContain('aria-label="Klaret"');
-    expect(headerHtml).toContain("text-ink-muted");
-    expect(headerHtml).toContain("+2 pakke-punkter senere på ugen");
-    expect(headerHtml).not.toContain("<button");
-    expect(headerHtml).not.toContain("Vis alle");
-    expect(headerHtml).not.toContain("Hele overblikket");
-    expect(headerHtml).not.toContain("Ingen ture eller frister resten af ugen");
+    expect(headerCollapsed).toContain("Ugens radar");
+    expect(headerCollapsed).toContain('aria-expanded="false"');
+
+    const headerHtml = renderToString(
+      h(OverblikCircadianHeader, { ...radarProps, defaultOpen: true }),
+    );
+    for (const s of 'Ugens radar|Fre 27/11|Skovtur med madpakke|aria-label="Klaret"|text-ink-muted|+2 pakke-punkter senere på ugen'.split(
+      "|",
+    ))
+      expect(headerHtml).toContain(s);
+    expect(headerHtml.match(/<button\b/g) ?? []).toHaveLength(1);
+    expect(headerHtml).not.toMatch(
+      /Vis alle|Hele overblikket|Ingen ture eller frister resten af ugen/,
+    );
 
     expect(
       renderToString(
@@ -266,35 +271,45 @@ describe("Circadian Overblik 4-phase resolver & overnight immunity", () => {
       onOpenIntake: vi.fn(),
     };
     const pendingPayHtml = renderToString(h(OverblikTab, baseProps));
-    expect(pendingPayHtml).toContain(
-      "Nattero · 1 betaling / svarfrist mangler",
+    for (const s of "Nattero · 1 betaling / svarfrist mangler|1 betaling til i morgen|Betal klassekasse|Husk biblioteksbøger|Alle (2)".split(
+      "|",
+    ))
+      expect(pendingPayHtml).toContain(s);
+    expect(pendingPayHtml).not.toMatch(
+      /Vis alle|Hele overblikket|Alt er parat til i morgen 🎉/,
     );
-    expect(pendingPayHtml).toContain("1 betaling til i morgen");
-    expect(pendingPayHtml).toContain("Betal klassekasse");
-    expect(pendingPayHtml).toContain("Husk biblioteksbøger");
-    expect(pendingPayHtml).toContain("Alle (2)");
-    expect(pendingPayHtml).not.toContain("Vis alle");
-    expect(pendingPayHtml).not.toContain("Hele overblikket");
-    expect(pendingPayHtml).not.toContain("Alt er parat til i morgen 🎉");
 
     const monTrip = mkAction("mon-tur", "Julemarked på skolen", MON, "tur");
+    const calmIds = ["fri-bag", "fri-tur", "today-pay", "mon-tur"];
     const calmWithPackHtml = renderToString(
       h(OverblikTab, {
         ...baseProps,
         actions: [...actions, monTrip],
-        checkedIds: ["fri-bag", "fri-tur", "today-pay", "mon-tur"],
+        checkedIds: calmIds,
       }),
     );
-    expect(calmWithPackHtml).toContain("Nattero · Alt er klaret til i morgen");
-    expect(calmWithPackHtml).toContain("Ugens radar");
-    expect(calmWithPackHtml).toContain("Man 30/11");
-    expect(calmWithPackHtml).toContain("Julemarked på skolen");
-    expect(calmWithPackHtml).toContain('aria-label="Klaret"');
-    expect(calmWithPackHtml).toContain("+1 pakke-punkter senere på ugen");
-    expect(calmWithPackHtml).not.toContain(
-      "Ingen ture eller frister resten af ugen",
+    for (const s of "Nattero · Alt er klaret til i morgen|Ugens radar|1 på vej · +1 pak".split(
+      "|",
+    ))
+      expect(calmWithPackHtml).toContain(s);
+    expect(calmWithPackHtml.split("</section>")[0]).not.toContain(
+      "Julemarked på skolen",
     );
-    expect(calmWithPackHtml).not.toContain("Vis alle");
+    expect(calmWithPackHtml).not.toMatch(
+      /Ingen ture eller frister resten af ugen|Vis alle/,
+    );
+    const openCalmRadar = renderToString(
+      h(OverblikCircadianHeader, {
+        circadian: run("2026-11-26T21:30:00+01:00", [basePresence], calmIds),
+        upcomingWeekActions: [...actions, monTrip],
+        checkedIds: calmIds,
+        defaultOpen: true,
+      }),
+    );
+    for (const s of 'Man 30/11|Julemarked på skolen|aria-label="Klaret"|+1 pakke-punkter senere på ugen'.split(
+      "|",
+    ))
+      expect(openCalmRadar).toContain(s);
 
     const allDoneHtml = renderToString(
       h(OverblikTab, {
@@ -304,8 +319,8 @@ describe("Circadian Overblik 4-phase resolver & overnight immunity", () => {
       }),
     );
     expect(allDoneHtml).toContain("Alt er parat til i morgen — godnat 🎉");
-    expect(allDoneHtml).toContain("Julemarked på skolen");
-    expect(allDoneHtml).toContain('aria-label="Klaret"');
+    expect(allDoneHtml).toContain("Ugens radar");
+    expect(allDoneHtml).toContain("1 punkt");
     expect(allDoneHtml).not.toContain("pakke-punkter senere på ugen");
   });
 

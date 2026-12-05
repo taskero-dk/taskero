@@ -3,6 +3,7 @@ import {
   type ExtractedAction,
   extractOnnxRescueCandidates,
   type HeuristicOptions,
+  isHardAnchoredOnnxAction,
   type OnnxGateScore,
 } from "skole-parser";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
@@ -43,7 +44,7 @@ export async function applyOnnxGateToChunk(params: {
   for (let i = 0; i < params.heuristicActions.length; i += 1) {
     const a = params.heuristicActions[i];
     if (!a || (a.source !== "prose" && a.source !== "post")) continue;
-    if (a.mobilePayBox || a.rsvpPhone || a.url || a.deadline) continue;
+    if (isHardAnchoredOnnxAction(a)) continue;
     if (texts.length >= MAX_ONNX_BATCH) break;
     unanchoredIndices.push(i);
     texts.push((a.quote || a.title).trim());

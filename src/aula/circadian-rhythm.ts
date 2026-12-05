@@ -8,6 +8,7 @@ import {
   type TimetableLesson,
 } from "skole-parser";
 import type { ChildPresence } from "../types.ts";
+import { isMilestoneChecked } from "./action-milestones.ts";
 
 export type CircadianPhaseId =
   | "morning_rush"
@@ -230,7 +231,7 @@ export function resolveCircadianPhase(
   const isDueParent = (a: ExtractedAction) =>
     isParent(a) && inRange(a, todayIso, focusIso);
 
-  const pending = input.actions.filter((a) => !doneSet.has(a.id));
+  const pending = input.actions.filter((a) => !isMilestoneChecked(a, doneSet));
   const done = input.actions.filter((a) => doneSet.has(a.id));
   const activePending = sortActionsByPriority(
     pending.filter((a) => {

@@ -5,6 +5,7 @@ import type { ExtractedAction } from "skole-parser";
 import { describe, expect, it } from "vitest";
 import {
   AulaAuthExpiredError,
+  discoverAndBootstrapAula,
   fetchPresenceForChildrenWithStatus,
 } from "../src/aula/aula-api.ts";
 import {
@@ -12,6 +13,7 @@ import {
   fetchCalendarData,
 } from "../src/aula/aula-calendar-api.ts";
 import { fetchSilentInboxAndPosts } from "../src/aula/aula-inbox-api.ts";
+import { createResilientSubChannelBridge } from "../src/aula/aula-retry.ts";
 import { buildDemoState } from "../src/aula/demo-fixtures.ts";
 import { extractSchoolDayHighlights } from "../src/aula/school-highlights.ts";
 import {
@@ -134,37 +136,46 @@ describe("Sync resilience, race-free merge & Unicode boundaries", () => {
     );
   });
 
-  it("throws AulaAuthExpiredError on 401/403 across presence, calendar, and inbox while keeping birthday cache on 503", async () => {
+  it("throws AulaAuthExpiredError on bootstrap/disconnected OAuth while degrading sub-channel 401/403 and keeping birthday cache on 503", async () => {
     const { bridge } = createFakeAulaBridge();
-    const expiredBridge: TaskeroBridge = {
+    const denied: TaskeroBridge = {
       ...bridge,
       aulaHttpRequest: async () => ({ status: 401, body: "" }),
     };
+    const disconnected: TaskeroBridge = {
+      ...denied,
+      getAulaSessionStatus: async () => ({
+        ...(await bridge.getAulaSessionStatus()),
+        connected: false,
+      }),
+    };
     const kids = buildDemoState(TODAY).children;
+    const api = "https://www.aula.dk/api/v26";
+    await expect(discoverAndBootstrapAula(denied)).rejects.toThrow(
+      AulaAuthExpiredError,
+    );
     await expect(
-      fetchPresenceForChildrenWithStatus(
-        expiredBridge,
-        "https://www.aula.dk/api/v26",
-        kids,
-      ),
+      fetchPresenceForChildrenWithStatus(disconnected, api, kids),
     ).rejects.toThrow(AulaAuthExpiredError);
-    await expect(
-      fetchCalendarData({
-        bridge: expiredBridge,
-        apiUrl: "https://www.aula.dk/api/v26",
-        children: kids,
-        todayIso: TODAY,
-      }),
-    ).rejects.toThrow(AulaAuthExpiredError);
-    await expect(
-      fetchSilentInboxAndPosts({
-        bridge: expiredBridge,
-        apiUrl: "https://www.aula.dk/api/v26",
-        children: kids,
-        institutionProfileIds: ["1001"],
-        todayIso: TODAY,
-      }),
-    ).rejects.toThrow(AulaAuthExpiredError);
+    expect(
+      (await fetchPresenceForChildrenWithStatus(denied, api, kids)).items,
+    ).toEqual([]);
+    const sub = createResilientSubChannelBridge(denied);
+    const cal = await fetchCalendarData({
+      bridge: sub,
+      apiUrl: api,
+      children: kids,
+      todayIso: TODAY,
+    });
+    const inbox = await fetchSilentInboxAndPosts({
+      bridge: sub,
+      apiUrl: api,
+      children: kids,
+      institutionProfileIds: ["1001"],
+      todayIso: TODAY,
+    });
+    expect(cal.lessons).toEqual([]);
+    expect(inbox.threads).toEqual([]);
 
     const bdayOutageBridge: TaskeroBridge = {
       ...bridge,
@@ -322,9 +333,9 @@ describe("Sync resilience, race-free merge & Unicode boundaries", () => {
     ).toContain("notif-pack-3");
   });
 
-  it("handles Unicode \\b near æ/ø/å cleanly, forbids ASCII \\b next to æøå in src/aula/*.ts, and sets build 46", () => {
+  it("handles Unicode \\b near æ/ø/å cleanly, forbids ASCII \\b next to æøå in src/aula/*.ts, and sets build 52", () => {
     expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(46);
+    expect(APP_VERSION_CODE).toBe(52);
 
     expect(
       shouldSkipMenuAttachmentOcr({

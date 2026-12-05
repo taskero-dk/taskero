@@ -1,9 +1,6 @@
 import type { ExtractedAction } from "skole-parser";
 import { useEffect, useRef, useState } from "preact/hooks";
-import {
-  type buildMissedActionSubmission,
-  dispatchMissedActionSubmission,
-} from "./aula/missed-action-helper.ts";
+import { dispatchMissedActionSubmission } from "./aula/missed-action-helper.ts";
 import {
   clearNoiseProfile,
   recordNoiseFlag,
@@ -11,40 +8,27 @@ import {
   undoNoiseFlag,
 } from "./aula/noise-learning.ts";
 import { syncWidgetAndNotifications } from "./aula/sync-helpers.ts";
-import type { BetaReportReasonCode } from "./aula/telemetry-types.ts";
-import {
-  buildBenchmarkBundlePayloadAsync,
-  sanitizeSyncSnapshotItemData,
-} from "./auth/benchmark-bundle.ts";
-import {
-  APP_VERSION,
-  buildActionReportTarget,
-  buildPostReportTarget,
-  buildSyncSnapshotTarget,
-  buildThreadReportTarget,
-  buildUgeplanReportTarget,
-  submitBetaFeedback,
-  submitQuickActionFlag,
-} from "./auth/beta-feedback-api.ts";
 import {
   readAutoShareNoisePref,
   writeAutoShareNoisePref,
 } from "./auth/beta-report-telemetry.ts";
-import {
-  recordBetaFeedbackSubmittedSafe,
-  type TaskeroBetaPromptBridge,
-} from "./bridge/native-bridge.ts";
+import { setBetaWelcomeActive } from "./beta-welcome-gate.ts";
+import type { TaskeroBetaPromptBridge } from "./bridge/native-bridge.ts";
 import {
   markBetaWelcomeSeen,
   shouldAutoShowBetaWelcome,
 } from "./components/BetaWelcomeModal.tsx";
+import { REMOVE_NOISE_RULE_EVENT } from "./components/OverblikSuppressedAndMenus.tsx";
+import { registerLiveBackupHooks } from "./local-backup-helper.ts";
+import {
+  buildFeedbackTargetGetters,
+  dispatchQuickActionFlag,
+  sendBetaBundleReport,
+} from "./noise-feedback-reports.ts";
 import type {
-  AulaPostItem,
-  AulaThreadItem,
   BetaReportTarget,
   TaskeroAccountState,
   TaskeroAppState,
-  UgeplanDocument,
 } from "./types.ts";
 
 export interface NoiseToastInfo {
@@ -77,9 +61,10 @@ export function useNoiseAndFeedback({
   setBannerError: (msg: string | null) => void;
   onRefreshAccount?: () => Promise<unknown>;
 }) {
-  const [reportTarget, setReportTarget] = useState<BetaReportTarget | null>(
-    null,
-  );
+  const [reportTarget, setReportTargetState] =
+    useState<BetaReportTarget | null>(null);
+  const reportTargetRef = useRef<BetaReportTarget | null>(null);
+  reportTargetRef.current = reportTarget;
   const [missedModalOpen, setMissedModalOpen] = useState(false);
   const [betaWelcomeOpen, setBetaWelcomeOpen] = useState(false);
   const [excludePrivateThreads, setExcludePrivateThreads] = useState(true);
@@ -91,6 +76,7 @@ export function useNoiseAndFeedback({
   const [quickFlaggedIds, setQuickFlaggedIds] = useState<string[]>([]);
   const [noiseToast, setNoiseToast] = useState<NoiseToastInfo | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingModalToastRef = useRef<NoiseToastInfo | null>(null);
   const lastNoiseRef = useRef<{
     action: ExtractedAction;
     learnedRuleLabel: string | null;
@@ -98,6 +84,10 @@ export function useNoiseAndFeedback({
     sharedToBeta: boolean;
   } | null>(null);
   const autoWelcomeEmailRef = useRef<string | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const updateStateRef = useRef(updateState);
+  updateStateRef.current = updateState;
 
   useEffect(() => {
     if (!account || demoPreview) {
@@ -111,12 +101,26 @@ export function useNoiseAndFeedback({
     }
   }, [account, demoPreview]);
 
+  useEffect(() => {
+    setBetaWelcomeActive(betaWelcomeOpen);
+    return () => setBetaWelcomeActive(false);
+  }, [betaWelcomeOpen]);
+
+  useEffect(() => {
+    return registerLiveBackupHooks({
+      getState: () => stateRef.current,
+      updateState: (updater) => updateStateRef.current(updater),
+      setAutoShareNoise: (next) => {
+        autoShareNoiseRef.current = next;
+        setAutoShareNoiseState(next);
+      },
+    });
+  }, []);
+
   function showToast(info: NoiseToastInfo) {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setNoiseToast(info);
-    toastTimerRef.current = setTimeout(() => {
-      setNoiseToast(null);
-    }, 6500);
+    toastTimerRef.current = setTimeout(() => setNoiseToast(null), 6500);
   }
 
   function updateNoiseProfile(
@@ -133,6 +137,22 @@ export function useNoiseAndFeedback({
       return next;
     });
   }
+
+  const removeRuleRef = useRef<(ruleId: string) => void>(() => undefined);
+  removeRuleRef.current = (ruleId: string) => {
+    updateNoiseProfile((prev) => removeLearnedNoiseRule(prev, ruleId));
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onRemoveRule = (evt: Event) => {
+      const ruleId = (evt as CustomEvent<unknown>).detail;
+      if (typeof ruleId === "string" && ruleId) removeRuleRef.current(ruleId);
+    };
+    window.addEventListener?.(REMOVE_NOISE_RULE_EVENT, onRemoveRule);
+    return () =>
+      window.removeEventListener?.(REMOVE_NOISE_RULE_EVENT, onRemoveRule);
+  }, []);
 
   function applyLocalNoiseMark(action: ExtractedAction) {
     const nowIso = new Date().toISOString();
@@ -151,39 +171,36 @@ export function useNoiseAndFeedback({
     writeAutoShareNoisePref(next);
   }
 
-  async function submitQuickFlagAndRecord(
+  function setReportTarget(target: BetaReportTarget | null) {
+    setReportTargetState(target);
+    if (!target && pendingModalToastRef.current) {
+      const queued = pendingModalToastRef.current;
+      pendingModalToastRef.current = null;
+      showToast(queued);
+    }
+  }
+
+  const submitQuickFlagAndRecord = (
     action: ExtractedAction,
     reasonCode: "noise" | "wrong_child",
     reportState: TaskeroAppState,
     silentError = false,
-  ): Promise<boolean> {
-    if (!accountToken) {
-      if (!silentError) {
-        setBannerError("Log ind med din Taskero-konto for at sende feedback.");
-      }
-      return false;
-    }
-    if (quickFlaggedIds.includes(action.id)) return true;
-    const res = await submitQuickActionFlag({
+  ) =>
+    dispatchQuickActionFlag({
       bridge,
-      token: accountToken,
-      state: reportState,
+      accountToken,
+      quickFlaggedIds,
       action,
       reasonCode,
-      anonymize: true,
+      reportState,
       excludePrivateThreads,
+      silentError,
+      setBannerError,
+      markQuickFlagged: (id) =>
+        setQuickFlaggedIds((prev) =>
+          prev.includes(id) ? prev : [...prev, id],
+        ),
     });
-    if (res.ok) {
-      setQuickFlaggedIds((prev) =>
-        prev.includes(action.id) ? prev : [...prev, action.id],
-      );
-      return true;
-    }
-    if (!silentError) {
-      setBannerError(res.error ?? "Kunne ikke sende hurtig-rapport.");
-    }
-    return false;
-  }
 
   async function handleQuickFlagAction(
     action: ExtractedAction,
@@ -202,21 +219,31 @@ export function useNoiseAndFeedback({
       action,
       learnedRuleLabel,
       nextProfile,
-      sharedToBeta: canAutoShare,
+      sharedToBeta: false,
     };
     showToast({
       actionId: action.id,
       title: action.title,
       learnedRuleLabel,
-      sharedToBeta: canAutoShare,
+      sharedToBeta: false,
     });
     if (canAutoShare) {
-      void submitQuickFlagAndRecord(
+      const ok = await submitQuickFlagAndRecord(
         action,
         "noise",
         { ...state, noiseProfile: nextProfile },
-        true,
+        false,
       );
+      if (ok) {
+        if (lastNoiseRef.current?.action.id === action.id) {
+          lastNoiseRef.current.sharedToBeta = true;
+        }
+        setNoiseToast((prev) =>
+          prev && prev.actionId === action.id
+            ? { ...prev, sharedToBeta: true }
+            : prev,
+        );
+      }
     }
   }
 
@@ -240,70 +267,31 @@ export function useNoiseAndFeedback({
 
   function handleRestoreSuppressed(actionId: string) {
     if (noiseToast?.actionId === actionId) setNoiseToast(null);
-    if (lastNoiseRef.current?.action.id === actionId)
+    if (pendingModalToastRef.current?.actionId === actionId) {
+      pendingModalToastRef.current = null;
+    }
+    if (lastNoiseRef.current?.action.id === actionId) {
       lastNoiseRef.current = null;
+    }
     updateNoiseProfile((prev) => undoNoiseFlag(prev, actionId));
   }
 
-  function handleRemoveNoiseRule(ruleId: string) {
+  const handleRemoveNoiseRule = (ruleId: string) =>
     updateNoiseProfile((prev) => removeLearnedNoiseRule(prev, ruleId));
-  }
 
   function handleResetNoiseFilter() {
     setNoiseToast(null);
+    pendingModalToastRef.current = null;
     lastNoiseRef.current = null;
     updateNoiseProfile(() => clearNoiseProfile());
   }
 
-  async function sendBundleReport(
-    anonymize: boolean,
-    reasonCode: "benchmark_capture" | "weekly_pioneer_feedback",
-    excludePrivate: boolean,
-    note?: string,
+  async function handleSubmitMissedAction(
+    submission: Parameters<
+      typeof dispatchMissedActionSubmission
+    >[0]["submission"],
   ) {
-    if (!accountToken) {
-      const msg =
-        reasonCode === "weekly_pioneer_feedback"
-          ? "Log ind med din Taskero-konto for at sende beta-feedback."
-          : "Log ind med din Taskero-konto for at sende benchmark-pakke.";
-      return { ok: false, error: msg };
-    }
-    const trimmedNote = note?.trim().slice(0, 240) || undefined;
-    const payload = await buildBenchmarkBundlePayloadAsync({
-      state,
-      bridge,
-      todayIso,
-      anonymize,
-      excludePrivateThreads: excludePrivate,
-      note: trimmedNote,
-    });
-    const itemData = payload.itemData as { userNote?: string } | undefined;
-    const safeNote = trimmedNote ? (itemData?.userNote ?? trimmedNote) : "";
-    const noteParts = [
-      `anonymized=${anonymize}`,
-      `excludePrivateThreads=${excludePrivate}`,
-      ...(safeNote ? [safeNote] : []),
-    ];
-    const res = await submitBetaFeedback(bridge, accountToken, {
-      appVersion: APP_VERSION,
-      itemKind: "sync_snapshot",
-      reasonCode,
-      assignedChild: null,
-      expectedChild: null,
-      note: noteParts.join(" | "),
-      payload,
-    });
-    if (res.ok) {
-      await recordBetaFeedbackSubmittedSafe(bridge);
-      void onRefreshAccount?.();
-    }
-    return res;
-  }
-
-  function handleSubmitMissedAction(
-    submission: ReturnType<typeof buildMissedActionSubmission>,
-  ) {
-    return dispatchMissedActionSubmission({
+    const res = await dispatchMissedActionSubmission({
       bridge,
       state,
       todayIso,
@@ -313,6 +301,10 @@ export function useNoiseAndFeedback({
       updateState,
       submission,
     });
+    if (res.ok && submission.sendToBeta !== false && accountToken) {
+      void onRefreshAccount?.();
+    }
+    return res;
   }
 
   return {
@@ -349,42 +341,52 @@ export function useNoiseAndFeedback({
       if (!action) return;
       const { learnedRuleLabel } = applyLocalNoiseMark(action);
       lastNoiseRef.current = null;
-      showToast({
+      const toastInfo: NoiseToastInfo = {
         actionId: action.id,
         title: action.title,
         learnedRuleLabel,
         sharedToBeta: true,
-      });
+      };
+      if (reportTargetRef.current) pendingModalToastRef.current = toastInfo;
+      showToast(toastInfo);
     },
     handleSendBenchmarkBundle: (
       anonymize: boolean,
       excludePrivate = excludePrivateThreads,
       note?: string,
-    ) => sendBundleReport(anonymize, "benchmark_capture", excludePrivate, note),
+    ) =>
+      sendBetaBundleReport({
+        bridge,
+        state,
+        todayIso,
+        accountToken,
+        anonymize,
+        reasonCode: "benchmark_capture",
+        excludePrivate,
+        note,
+        onRefreshAccount,
+      }),
     handleSendWeeklyPioneerFeedback: (
       _anonymize: boolean,
       note?: string,
       _excludePrivate = true,
-    ) => sendBundleReport(true, "weekly_pioneer_feedback", true, note),
-    openActionReport: (
-      a: ExtractedAction,
-      initialReasonCode?: BetaReportReasonCode,
     ) =>
-      setReportTarget(
-        buildActionReportTarget(state, a, { bridge, initialReasonCode }),
-      ),
-    openThreadReport: (th: AulaThreadItem) =>
-      setReportTarget(buildThreadReportTarget(th, { state, bridge })),
-    openPostReport: (p: AulaPostItem) =>
-      setReportTarget(buildPostReportTarget(p, { state, bridge })),
-    openUgeplanReport: (d: UgeplanDocument) =>
-      setReportTarget(buildUgeplanReportTarget(d, { state, bridge })),
-    openSyncReport: (excludePrivate = excludePrivateThreads) => {
-      const target = buildSyncSnapshotTarget(state, { bridge });
-      setReportTarget({
-        ...target,
-        itemData: sanitizeSyncSnapshotItemData(target.itemData, excludePrivate),
-      });
-    },
+      sendBetaBundleReport({
+        bridge,
+        state,
+        todayIso,
+        accountToken,
+        anonymize: true,
+        reasonCode: "weekly_pioneer_feedback",
+        excludePrivate: true,
+        note,
+        onRefreshAccount,
+      }),
+    ...buildFeedbackTargetGetters({
+      state,
+      bridge,
+      excludePrivateThreads,
+      setReportTarget,
+    }),
   };
 }

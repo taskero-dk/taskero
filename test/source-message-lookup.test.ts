@@ -142,7 +142,22 @@ describe("source-message-lookup for Menu & Overblik cards", () => {
       title: "Fødselsdag hos Maja",
       quote: "Invitation til min 7 års fødselsdag",
     });
-    expect(resolveActionSource(state, manualPhoto, "Emil")).toBeNull();
+    const manualPhotoView = resolveActionSource(state, manualPhoto, "Emil");
+    expect(manualPhotoView).toMatchObject({
+      kind: "post",
+      sourceKey: "photo:manual-1",
+      senderOrAuthor: "Indscannet papirseddel",
+      bodyText: "Invitation til min 7 års fødselsdag",
+      aulaTarget: null,
+    });
+    const emptyPhoto = makeAction({
+      id: "manual-empty",
+      source: "photo",
+      child: "Emil",
+      title: "Tom seddel",
+      quote: "   ",
+    });
+    expect(resolveActionSource(state, emptyPhoto, "Emil")).toBeNull();
   });
 
   it("hydrates OCR attachment text, chunk quote fallback, and ugeplan week targeting", () => {

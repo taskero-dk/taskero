@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import type { TaskeroAccountState } from "../types.ts";
+import { DeleteAccountButtonAndModal } from "./DeleteAccountButtonAndModal.tsx";
 import {
   ArrowRightIcon,
   ExternalLinkIcon,
@@ -7,6 +8,7 @@ import {
   RefreshIcon,
   TaskeroMarkIcon,
 } from "./Icons.tsx";
+import { MobileLoginCodeCard } from "./MobileLoginCodeCard.tsx";
 import { MobilePasswordResetCard } from "./MobilePasswordResetCard.tsx";
 
 interface AccountGateScreenProps {
@@ -26,10 +28,13 @@ interface AccountGateScreenProps {
     code: string,
     newPassword: string,
   ) => Promise<boolean>;
+  onRequestLoginCode?: (email: string) => Promise<string | null>;
+  onConfirmLoginCode?: (email: string, code: string) => Promise<boolean>;
   onChangePassword?: (
     currentPassword: string,
     newPassword: string,
   ) => Promise<boolean>;
+  onDeleteAccount?: () => Promise<boolean>;
   onClearError?: () => void;
 }
 
@@ -46,12 +51,16 @@ export function AccountGateScreen({
   onOpenDemoPreview,
   onRequestPasswordReset = async () => null,
   onConfirmPasswordReset = async () => false,
+  onRequestLoginCode = async () => null,
+  onConfirmLoginCode = async () => false,
   onChangePassword = async () => false,
+  onDeleteAccount,
   onClearError,
 }: AccountGateScreenProps) {
   const [email, setEmail] = useState(account?.email ?? "");
   const [password, setPassword] = useState("");
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [showLoginCode, setShowLoginCode] = useState(false);
   const mustChangePassword = Boolean(account?.mustChangePassword);
   const isExpired = Boolean(account && !isEntitled && !mustChangePassword);
 
@@ -106,7 +115,7 @@ export function AccountGateScreen({
               </h2>
               <p class="mt-1 text-xs leading-relaxed text-ink-muted">
                 {isIos
-                  ? `Din adgang udløb den ${account.expiresAt.slice(0, 10)}. Når din konto er aktiv igen, tryk 'Tjek adgang igen' — eller udforsk Demo-tilstand nedenfor.`
+                  ? `Din adgang udløb den ${account.expiresAt.slice(0, 10)}. Aula-synkronisering er sat på pause, indtil kontoen er aktiv igen. Tryk 'Tjek adgang igen' bagefter, eller udforsk Demo-tilstand nedenfor.`
                   : `Din adgang udløb den ${account.expiresAt.slice(0, 10)}. Forny adgangen på taskero.dk for at fortsætte Aula-synkronisering, eller prøv Demo-tilstand.`}
               </p>
             </div>
@@ -152,8 +161,30 @@ export function AccountGateScreen({
               >
                 Log ud / skift konto
               </button>
+
+              <div class="flex justify-center pt-1">
+                <DeleteAccountButtonAndModal
+                  email={account.email}
+                  busy={busy}
+                  error={error}
+                  onDeleteAccount={onDeleteAccount ?? (async () => false)}
+                />
+              </div>
             </div>
           </section>
+        ) : showLoginCode ? (
+          <MobileLoginCodeCard
+            initialEmail={email}
+            busy={busy}
+            error={error}
+            onClearError={onClearError}
+            onRequestCode={onRequestLoginCode}
+            onConfirmCode={onConfirmLoginCode}
+            onBackToPassword={() => {
+              onClearError?.();
+              setShowLoginCode(false);
+            }}
+          />
         ) : showForgotPassword ? (
           <MobilePasswordResetCard
             mode="forgot"
@@ -247,12 +278,45 @@ export function AccountGateScreen({
                 <span>{busy ? "Logger ind…" : "Log ind i Taskero"}</span>
                 {!busy && <ArrowRightIcon class="h-4 w-4 shrink-0" />}
               </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onClearError?.();
+                  setShowForgotPassword(false);
+                  setShowLoginCode(true);
+                }}
+                class="flex min-h-[40px] w-full items-center justify-center rounded-[13px] border border-hairline bg-tinted px-4 py-2 text-xs font-semibold text-ink transition active:scale-[0.99] disabled:opacity-50"
+              >
+                Log ind med 6-cifret kode på mail
+              </button>
             </form>
 
             {error && (
-              <p class="rounded-xl border border-clay-border bg-clay-tint px-3 py-2 text-xs font-medium text-clay-ink">
-                {error}
-              </p>
+              <div class="space-y-2 rounded-xl border border-clay-border bg-clay-tint px-3 py-2.5 text-xs text-clay-ink">
+                <p class="font-medium">{error}</p>
+                {isIos ? (
+                  <p class="text-[11px] leading-relaxed text-ink-muted">
+                    Første gang med invitation? Aktivér adgangskode via
+                    invitations-e-mailen i Safari - eller brug "Log ind med
+                    6-cifret kode på mail" nedenfor.
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenExternalUrl("https://taskero.dk/beta-velkommen")
+                    }
+                    class="inline-flex items-center gap-1 font-semibold text-brand-tint-ink underline underline-offset-2"
+                  >
+                    <span>
+                      Har du en invitation? Aktivér adgangskode på taskero.dk
+                    </span>
+                    <ExternalLinkIcon class="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                )}
+              </div>
             )}
 
             <div class="space-y-2.5 border-t border-hairline pt-3">
@@ -270,7 +334,9 @@ export function AccountGateScreen({
               {!isIos && (
                 <button
                   type="button"
-                  onClick={() => onOpenExternalUrl("https://taskero.dk/#pris")}
+                  onClick={() =>
+                    onOpenExternalUrl("https://taskero.dk/beta-velkommen")
+                  }
                   class="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[13px] border border-brand-border bg-brand-tint px-4 py-2.5 text-xs font-semibold text-brand-tint-ink transition active:scale-[0.99]"
                 >
                   <span>

@@ -69,6 +69,7 @@ const STRIP_RAW_KEYS = new Set([
   "title",
   "subject",
   "text",
+  "timePlace",
 ]);
 
 function stemNoiseWord(lower: string): string {
@@ -274,6 +275,7 @@ export function stripRawTextFields(
     if (!val || typeof val !== "object") return val;
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (k === "debugMeta") continue;
       out[k] = STRIP_RAW_KEYS.has(k) ? "[redigeret af bruger]" : walk(v);
     }
     return out;

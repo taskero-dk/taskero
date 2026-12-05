@@ -95,7 +95,8 @@ describe("Build 39 BetaSnapshotPromptModal interaction & PrivacyAndEngineTab car
       );
       await flush();
       const [noteInput, ...checks] = root.find((x) => x.tagName === "INPUT");
-      expect(checks.map((c) => c.checked)).toEqual([true, true]);
+      expect(checks).toHaveLength(0);
+      expect(root.txt()).toContain("Anonymisering er altid slået til:");
       if (noteInput) {
         noteInput.value = "Manglende Skovbunden";
         noteInput.dispatch("input");

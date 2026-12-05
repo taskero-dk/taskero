@@ -3,6 +3,7 @@ import {
   toCopenhagenDateIso,
   toCopenhagenTime,
 } from "../aula/aula-text-utils.ts";
+import { resolveFocusDayIso } from "../aula/circadian-rhythm.ts";
 import type { AulaChild, AulaSessionStatus, ChildPresence } from "../types.ts";
 import type { DockTabId } from "./BottomDockNav.tsx";
 import {
@@ -28,6 +29,7 @@ interface TopHeaderProps {
   isDark: boolean;
   activeTab?: DockTabId;
   todayIso?: string;
+  focusIso?: string;
   isOnline?: boolean;
   accountSubtitle?: string;
   onSelectChild: (firstName: string) => void;
@@ -95,6 +97,7 @@ export function TopHeader({
   isDark,
   activeTab = "overblik",
   todayIso,
+  focusIso,
   isOnline,
   onSelectChild,
   onToggleTomorrow,
@@ -106,6 +109,15 @@ export function TopHeader({
     todayIso && /^\d{4}-\d{2}-\d{2}$/.test(todayIso)
       ? todayIso
       : (toCopenhagenDateIso(new Date().toISOString()) ?? "2026-11-30");
+  const nextSchoolDayIso = resolveFocusDayIso(resolvedTodayIso, 12, {
+    showTomorrowOverride: true,
+  });
+  const resolvedFocusIso =
+    focusIso ?? (showTomorrow ? nextSchoolDayIso : resolvedTodayIso);
+  const tomorrowIso = addDaysIso(resolvedTodayIso, 1);
+  const isBeyondTomorrow =
+    (showTomorrow ? resolvedFocusIso : nextSchoolDayIso) > tomorrowIso;
+  const futureLabel = isBeyondTomorrow ? "Næste dag" : "I morgen";
   const isConnectedHealthy =
     mode === "live" && session.connected && !needsReauth;
   const syncClock = isConnectedHealthy
@@ -227,7 +239,11 @@ export function TopHeader({
                 type="button"
                 aria-pressed={showTomorrow}
                 aria-label={
-                  showTomorrow ? "Skift til i dag" : "Skift til i morgen"
+                  showTomorrow
+                    ? "Skift til i dag"
+                    : isBeyondTomorrow
+                      ? "Skift til næste dag"
+                      : "Skift til i morgen"
                 }
                 onClick={onToggleTomorrow}
                 class={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13.5px] font-semibold transition active:scale-95 ${
@@ -236,7 +252,7 @@ export function TopHeader({
                     : "border-hairline bg-tinted text-ink"
                 }`}
               >
-                <span>{showTomorrow ? "I morgen" : "I dag"}</span>
+                <span>{showTomorrow ? futureLabel : "I dag"}</span>
                 {showTomorrow ? (
                   <MoonIcon class="h-3.5 w-3.5 shrink-0" />
                 ) : (

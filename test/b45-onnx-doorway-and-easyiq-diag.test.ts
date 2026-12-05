@@ -254,7 +254,7 @@ describe("Build 45 ONNX/Core ML doorway & EasyIQ 401 hardening", () => {
           return {
             status: 200,
             body: JSON.stringify({
-              data: jwtIssued === 1 ? staleJwt : freshJwt,
+              data: jwtIssued <= 3 ? staleJwt : freshJwt,
             }),
           };
         }

@@ -97,66 +97,42 @@ describe("Phase 2: True zero-bytes noise default & on-device engine proof", () =
 
   it("renders honest ActionCard Støj button, NoiseToastBanner share states, retention copy & persisted opt-in", async () => {
     const act = makePiiTestAction();
-    const closedCardHtml = renderToString(
-      h(ActionCard, {
-        action: act,
-        copiedBox: null,
-        quickFlagged: true,
-        onCheck: vi.fn(),
-        onCopyMobilePay: vi.fn(),
-        onOpenUrl: vi.fn(),
-        onQuickFlag: vi.fn(),
-        onReport: vi.fn(),
-      }),
-    );
+    const actProps = {
+      action: act,
+      copiedBox: null,
+      quickFlagged: true,
+      onCheck: vi.fn(),
+      onCopyMobilePay: vi.fn(),
+      onOpenUrl: vi.fn(),
+      onQuickFlag: vi.fn(),
+      onReport: vi.fn(),
+    };
+    const closedCardHtml = renderToString(h(ActionCard, actProps));
     expect(closedCardHtml).toContain('aria-label="Flere handlinger"');
     expect(closedCardHtml).not.toContain(">Støj<");
 
     const cardHtml = renderToString(
-      h(ActionCard, {
-        action: act,
-        copiedBox: null,
-        quickFlagged: true,
-        defaultMenuOpen: true,
-        onCheck: vi.fn(),
-        onCopyMobilePay: vi.fn(),
-        onOpenUrl: vi.fn(),
-        onQuickFlag: vi.fn(),
-        onReport: vi.fn(),
-      }),
+      h(ActionCard, { ...actProps, defaultMenuOpen: true }),
     );
     expect(cardHtml).toContain("Støj");
     expect(cardHtml).not.toContain("Støj sendt");
 
+    const toastBase = { canShare: true, onShare: vi.fn(), onUndo: vi.fn() };
+    const mkToast = (sharedToBeta: boolean) => ({
+      actionId: act.id,
+      title: "Ugebrev 48",
+      learnedRuleLabel: "ugebrev",
+      sharedToBeta,
+    });
     const beforeShareToast = renderToString(
-      h(NoiseToastBanner, {
-        toast: {
-          actionId: act.id,
-          title: "Ugebrev 48",
-          learnedRuleLabel: "ugebrev",
-          sharedToBeta: false,
-        },
-        canShare: true,
-        onShare: vi.fn(),
-        onUndo: vi.fn(),
-      }),
+      h(NoiseToastBanner, { ...toastBase, toast: mkToast(false) }),
     );
     expect(beforeShareToast).toContain("Del anonymt");
     expect(beforeShareToast).toContain("Fortryd");
     expect(beforeShareToast).not.toContain("Sendt anonymt");
 
     const afterShareToast = renderToString(
-      h(NoiseToastBanner, {
-        toast: {
-          actionId: act.id,
-          title: "Ugebrev 48",
-          learnedRuleLabel: "ugebrev",
-          sharedToBeta: true,
-        },
-        canShare: true,
-        onShare: vi.fn(),
-        onUndo: vi.fn(),
-      }),
+      h(NoiseToastBanner, { ...toastBase, toast: mkToast(true) }),
     );
     expect(afterShareToast).toContain("Sendt anonymt");
     expect(afterShareToast).not.toContain(">Del anonymt<");
@@ -178,7 +154,12 @@ describe("Phase 2: True zero-bytes noise default & on-device engine proof", () =
     expect(cardDefaultHtml).toContain(
       "Del automatisk anonymiserede støjmønstre med Taskero Beta",
     );
-    expect(cardDefaultHtml.match(/type="checkbox"[^>]*checked/g)).toBeNull();
+    expect(cardDefaultHtml).not.toMatch(
+      /checked[^>]*><span>Del automatisk anonymiserede/,
+    );
+    expect(cardDefaultHtml.match(/type="checkbox"[^>]*checked/g)?.length).toBe(
+      1,
+    );
 
     const cardEnabledHtml = renderToString(
       h(NoiseLearningCard, {
@@ -188,7 +169,7 @@ describe("Phase 2: True zero-bytes noise default & on-device engine proof", () =
       }),
     );
     expect(cardEnabledHtml.match(/type="checkbox"[^>]*checked/g)?.length).toBe(
-      1,
+      2,
     );
 
     const state = makeIosLearningState();
@@ -271,7 +252,11 @@ describe("Phase 2: True zero-bytes noise default & on-device engine proof", () =
     expect(tabHtml).toContain(
       "Del automatisk anonymiserede støjmønstre med Taskero Beta",
     );
-    expect(tabHtml.match(/type="checkbox"[^>]*checked/g)?.length).toBe(2);
+    expect(tabHtml).toContain("Anonymisering er altid slået til:");
+    expect(tabHtml).not.toMatch(
+      /checked[^>]*><span>Del automatisk anonymiserede/,
+    );
+    expect(tabHtml.match(/type="checkbox"[^>]*checked/g)?.length).toBe(1);
 
     const origFetch = globalThis.fetch;
     const fetchSpy = vi.fn<typeof fetch>(() =>
@@ -304,19 +289,23 @@ describe("Phase 2: True zero-bytes noise default & on-device engine proof", () =
       expect(noModelRes.llmUnavailableReason).toContain("skole-parser");
       expect(llmSpy).toHaveBeenCalledTimes(0);
 
-      const androidLlmSpy = vi.fn(async () => ({
-        available: true,
-        modelName: "Gemma 4 E2B",
-        output: JSON.stringify({
-          actions: [
-            {
-              title: "Husk badetøj til svømning",
-              type: "husk",
-              date: "2026-12-01",
-            },
-          ],
-        }),
-      }));
+      const mkLlmSpy = (
+        modelName: string,
+        title: string,
+        type: string,
+        date: string,
+      ) =>
+        vi.fn(async () => ({
+          available: true,
+          modelName,
+          output: JSON.stringify({ actions: [{ title, type, date }] }),
+        }));
+      const androidLlmSpy = mkLlmSpy(
+        "Gemma 4 E2B",
+        "Husk badetøj til svømning",
+        "husk",
+        "2026-12-01",
+      );
       const androidWithModel = {
         ...androidNoModel,
         getDeviceInfo: async () => ({
@@ -336,19 +325,12 @@ describe("Phase 2: True zero-bytes noise default & on-device engine proof", () =
       expect(androidLlmRes.llmMs).toBeGreaterThanOrEqual(0);
       expect(androidLlmSpy).toHaveBeenCalledTimes(1);
 
-      const iosLlmSpy = vi.fn(async () => ({
-        available: true,
-        modelName: "Apple FoundationModels",
-        output: JSON.stringify({
-          actions: [
-            {
-              title: "Svar på juleklip",
-              type: "svarfrist",
-              date: "2026-12-04",
-            },
-          ],
-        }),
-      }));
+      const iosLlmSpy = mkLlmSpy(
+        "Apple FoundationModels",
+        "Svar på juleklip",
+        "svarfrist",
+        "2026-12-04",
+      );
       const iosWithModel = {
         ...makeIosBridge(baseBridge),
         getDeviceInfo: async () => ({

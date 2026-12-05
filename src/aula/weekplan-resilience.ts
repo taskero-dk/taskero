@@ -1,9 +1,11 @@
 import { hashContent } from "skole-parser";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type { AulaChild, UgeplanDocument } from "../types.ts";
-import { parseJsonObject } from "./aula-text-utils.ts";
+import { decodeJwtTtlSec, parseJsonObject } from "./aula-text-utils.ts";
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MIN_WIDGET_JWT_TTL_SEC = 60;
+let jwtSessionNonce = 0;
 
 export const KNOWN_WEEKPLAN_WIDGET_IDS = new Set([
   "0001",
@@ -216,32 +218,118 @@ export async function authenticateEasyIqWithBootstrap(params: {
   };
 }
 
-export async function fetchWidgetJwtWithWarning(params: {
+function isFreshWidgetJwt(token: string): boolean {
+  if (!token) return false;
+  const ttl = decodeJwtTtlSec(token);
+  return ttl === null || ttl > MIN_WIDGET_JWT_TTL_SEC;
+}
+
+async function requestWidgetJwtAttempt(params: {
   bridge: TaskeroBridge;
   apiUrl: string;
   widgetId: string;
-  providerLabel: string;
-  onWarning?: (warning: string) => void;
-}): Promise<string | null> {
+  sessionKey?: string;
+  forceRefreshAulaToken?: boolean;
+}): Promise<{ status: number; token: string }> {
+  if (params.sessionKey) {
+    await params.bridge.aulaHttpRequest({
+      url: `${params.apiUrl}/?method=profiles.getProfilesByLogin`,
+      method: "GET",
+      attachAulaToken: true,
+      sessionKey: params.sessionKey,
+      ...(params.forceRefreshAulaToken ? { forceRefreshAulaToken: true } : {}),
+    });
+  }
   const res = await params.bridge.aulaHttpRequest({
     url: `${params.apiUrl}/?method=aulaToken.getAulaToken&widgetId=${encodeURIComponent(params.widgetId)}`,
     method: "GET",
     attachAulaToken: true,
+    ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),
   });
   if (res.status !== 200) {
-    params.onWarning?.(`${params.providerLabel}: token HTTP ${res.status}`);
-    return null;
+    return { status: res.status, token: "" };
   }
   const json = parseJsonObject(res.body);
   const token =
     typeof json?.data === "string"
       ? json.data.replace(/^Bearer\s+/i, "").trim()
       : "";
-  if (!token) {
+  return { status: res.status, token };
+}
+
+export async function fetchWidgetJwtWithWarning(params: {
+  bridge: TaskeroBridge;
+  apiUrl: string;
+  widgetId: string;
+  providerLabel: string;
+  forceFreshSession?: boolean;
+  onWarning?: (warning: string) => void;
+}): Promise<string | null> {
+  if (params.forceFreshSession) {
+    jwtSessionNonce += 1;
+    const freshRes = await requestWidgetJwtAttempt({
+      bridge: params.bridge,
+      apiUrl: params.apiUrl,
+      widgetId: params.widgetId,
+      sessionKey: `aula-jwt-oauth:${params.widgetId}:${jwtSessionNonce}`,
+      forceRefreshAulaToken: true,
+    });
+    if (freshRes.status !== 200) {
+      params.onWarning?.(
+        `${params.providerLabel}: token HTTP ${freshRes.status}`,
+      );
+      return null;
+    }
+    if (!freshRes.token) {
+      params.onWarning?.(`${params.providerLabel}: token manglede JWT`);
+      return null;
+    }
+    return freshRes.token;
+  }
+
+  const first = await requestWidgetJwtAttempt({
+    bridge: params.bridge,
+    apiUrl: params.apiUrl,
+    widgetId: params.widgetId,
+  });
+  if (first.status !== 200) {
+    params.onWarning?.(`${params.providerLabel}: token HTTP ${first.status}`);
+    return null;
+  }
+  if (!first.token) {
     params.onWarning?.(`${params.providerLabel}: token manglede JWT`);
     return null;
   }
-  return token;
+  if (isFreshWidgetJwt(first.token)) {
+    return first.token;
+  }
+
+  // Aula occasionally returns a stale expired widget JWT when an old PHPSESSID
+  // or cached OAuth access_token is reused; retry on an isolated cookie jar first.
+  jwtSessionNonce += 1;
+  const freshJar = await requestWidgetJwtAttempt({
+    bridge: params.bridge,
+    apiUrl: params.apiUrl,
+    widgetId: params.widgetId,
+    sessionKey: `aula-jwt-fresh:${params.widgetId}:${jwtSessionNonce}`,
+    forceRefreshAulaToken: false,
+  });
+  if (isFreshWidgetJwt(freshJar.token)) {
+    return freshJar.token;
+  }
+
+  jwtSessionNonce += 1;
+  const oauthRefresh = await requestWidgetJwtAttempt({
+    bridge: params.bridge,
+    apiUrl: params.apiUrl,
+    widgetId: params.widgetId,
+    sessionKey: `aula-jwt-oauth:${params.widgetId}:${jwtSessionNonce}`,
+    forceRefreshAulaToken: true,
+  });
+  if (oauthRefresh.token) {
+    return oauthRefresh.token;
+  }
+  return freshJar.token || first.token;
 }
 
 export function resolveWeekplanFallback(params: {

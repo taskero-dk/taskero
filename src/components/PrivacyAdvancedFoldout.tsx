@@ -36,10 +36,6 @@ export function PrivacyAdvancedFoldout({
   const excludePrivateBench = true;
   const [benchBusy, setBenchBusy] = useState(false);
   const [benchMsg, setBenchMsg] = useState<string | null>(null);
-  const benchToggles: Array<[boolean, string]> = [
-    [anonymizeBench, "Anonymisér børne-/forældrenavne & telefonnumre"],
-    [excludePrivateBench, "Udelad private 1:1-beskeder / kontaktbøger"],
-  ];
 
   return (
     <details class="group rounded-2xl border border-hairline bg-tinted p-3 text-ink">
@@ -48,7 +44,7 @@ export function PrivacyAdvancedFoldout({
           Avanceret &amp; Beta-værktøjer
         </span>
         <span class="tnum text-[11px] font-medium text-ink-subtle">
-          Lokal AI · Log · Benchmark
+          Ekstra motorer · Log · Test
         </span>
       </summary>
 
@@ -95,20 +91,12 @@ export function PrivacyAdvancedFoldout({
                       : "Send fuld benchmark-pakke (1 klik)"}
                   </span>
                 </button>
-                {benchToggles.map(([checked, label]) => (
-                  <label
-                    key={label}
-                    class="flex items-center gap-2 text-[11px] font-medium text-ink"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled
-                      class="h-4 w-4 rounded accent-pine opacity-75 dark:accent-ok"
-                    />
-                    <span>{label}</span>
-                  </label>
-                ))}
+                <p class="rounded-xl border border-hairline bg-card/70 px-2.5 py-2 text-[11px] leading-relaxed text-ink-muted">
+                  <strong>Anonymisering er altid slået til:</strong>{" "}
+                  Børne-/forældrenavne og telefonnumre fjernes automatisk på
+                  telefonen før afsendelse, og private 1:1-beskeder /
+                  kontaktbøger udelades altid.
+                </p>
                 {benchMsg && (
                   <p class="tnum text-[11px] font-semibold text-ok-ink">
                     {benchMsg}

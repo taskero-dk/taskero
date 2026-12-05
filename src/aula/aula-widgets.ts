@@ -1,9 +1,13 @@
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type { AulaChild, UgeplanDocument } from "../types.ts";
 import {
-  createProviderDiagnosticsCollector,
-  isExpectedEasyIqProbeWarning,
-} from "./provider-diagnostics.ts";
+  createEasyJwtManager,
+  filterChildrenForWidgets,
+  finalizeWidgetSyncDiagnostics,
+  scopeInstCodes,
+  shouldSkipEasyWidgetForChild,
+} from "./aula-bootstrap-helpers.ts";
+import { createProviderDiagnosticsCollector } from "./provider-diagnostics.ts";
 import type { ProviderDiagnostics, ProviderName } from "./telemetry-types.ts";
 import { fetchWidgetJwtWithWarning } from "./weekplan-resilience.ts";
 import { fetchDocendo, fetchEasyIqForChild } from "./widget-easyiq-docendo.ts";
@@ -16,10 +20,6 @@ import {
 const MU_UGE_WIDGETS = ["0029", "0023"];
 const MU_OPG_WIDGETS = ["0030", "0023"];
 const EASYIQ_WIDGETS = ["0142", "00142", "0001", "0128"];
-
-function isEasyTokenProbeWarning(warning: string): boolean {
-  return /^EasyIQ: token HTTP (?:401|404)$/.test(warning.trim());
-}
 
 export async function fetchWidgetJwt(
   bridge: TaskeroBridge,
@@ -38,6 +38,7 @@ export async function fetchAllProviderWeekplans(params: {
   bridge: TaskeroBridge;
   apiUrl: string;
   widgets: Record<string, string>;
+  widgetInstitutions?: Record<string, string[]>;
   guardianUserId: string;
   institutionCodes: string[];
   children: AulaChild[];
@@ -84,50 +85,32 @@ export async function fetchAllProviderWeekplans(params: {
   let easyAnyRouteSucceeded = false;
   const easyPendingWarnings: string[] = [];
   const skippedWidgetChildPairs = new Set<string>();
+  const skippedWidgetInstPairs = new Set<string>();
   const workingWidgetByChild = new Map<string, string>();
-  const easyJwtCache = new Map<string, Promise<string | null>>();
-  const refreshedEasyWidgets = new Set<string>();
-
-  const getEasyJwt = (widgetId: string): Promise<string | null> => {
-    const cached = easyJwtCache.get(widgetId);
-    if (cached) return cached;
-    const pending = fetchWidgetJwtWithWarning({
-      bridge: easyBridge,
-      apiUrl: params.apiUrl,
-      widgetId,
-      providerLabel: "EasyIQ",
-      onWarning: (w) => {
-        easyPendingWarnings.push(w);
-      },
-    });
-    easyJwtCache.set(widgetId, pending);
-    return pending;
-  };
-
-  const refreshEasyJwt = async (widgetId: string): Promise<string | null> => {
-    if (refreshedEasyWidgets.has(widgetId)) return null;
-    refreshedEasyWidgets.add(widgetId);
-    easyJwtCache.delete(widgetId);
-    const fresh = await fetchWidgetJwtWithWarning({
-      bridge: easyBridge,
-      apiUrl: params.apiUrl,
-      widgetId,
-      providerLabel: "EasyIQ",
-      onWarning: (w) => {
-        easyPendingWarnings.push(w);
-      },
-    });
-    if (fresh) easyJwtCache.set(widgetId, Promise.resolve(fresh));
-    return fresh;
-  };
+  const workingWidgetByInst = new Map<string, string>();
+  const scopeKids = (wids: Array<string | undefined>) =>
+    filterChildrenForWidgets(wids, params.children, params.widgetInstitutions);
+  const easyChildren = scopeKids(easyIqIds);
+  const muChildren = scopeKids([muUgeId, muOpgId]);
+  const docendoChildren = scopeKids(["0057"]);
+  const meebookChildren = scopeKids(["0004"]);
+  const momoChildren = scopeKids(["0062"]);
+  const { getEasyJwt, refreshEasyJwt } = createEasyJwtManager({
+    easyBridge,
+    apiUrl: params.apiUrl,
+    onWarning: (w) => {
+      easyPendingWarnings.push(w);
+    },
+  });
 
   const getJwt = (
     provider: ProviderName,
     providerBridge: TaskeroBridge,
     widgetId: string | undefined,
     providerLabel: string,
+    hasKids = true,
   ) =>
-    widgetId
+    widgetId && hasKids
       ? fetchWidgetJwtWithWarning({
           bridge: providerBridge,
           apiUrl: params.apiUrl,
@@ -139,26 +122,48 @@ export async function fetchAllProviderWeekplans(params: {
 
   const [, muUgeJwt, muOpgJwt, docendoJwt, meebookJwt, momoJwt] =
     await Promise.all([
-      easyIqIds[0] ? getEasyJwt(easyIqIds[0]) : Promise.resolve(null),
-      getJwt("MinUddannelse", muBridge, muUgeId, "MinUddannelse (ugebrev)"),
-      getJwt("MinUddannelse", muBridge, muOpgId, "MinUddannelse (opgaver)"),
+      easyChildren.length > 0 && easyIqIds[0]
+        ? getEasyJwt(easyIqIds[0])
+        : Promise.resolve(null),
+      getJwt(
+        "MinUddannelse",
+        muBridge,
+        muUgeId,
+        "MinUddannelse (ugebrev)",
+        muChildren.length > 0,
+      ),
+      getJwt(
+        "MinUddannelse",
+        muBridge,
+        muOpgId,
+        "MinUddannelse (opgaver)",
+        muChildren.length > 0,
+      ),
       getJwt(
         "Docendo",
         docendoBridge,
         hasDocendo ? "0057" : undefined,
         "Docendo",
+        docendoChildren.length > 0,
       ),
       getJwt(
         "Meebook",
         meebookBridge,
         hasMeebook ? "0004" : undefined,
         "Meebook",
+        meebookChildren.length > 0,
       ),
-      getJwt("Momo", momoBridge, hasMomo ? "0062" : undefined, "Huskelisten"),
+      getJwt(
+        "Momo",
+        momoBridge,
+        hasMomo ? "0062" : undefined,
+        "Huskelisten",
+        momoChildren.length > 0,
+      ),
     ]);
 
   for (const w of weeks) {
-    if (easyIqIds.length > 0) {
+    if (easyIqIds.length > 0 && easyChildren.length > 0) {
       let sawEasy401 = false;
       const runEasyIqChildPass = async (
         child: AulaChild,
@@ -185,28 +190,43 @@ export async function fetchAllProviderWeekplans(params: {
               easyAnyRouteSucceeded = true;
               if (w.key === "denne_uge") {
                 workingWidgetByChild.set(child.id, widgetId);
+                if (child.institutionCode) {
+                  workingWidgetByInst.set(child.institutionCode, widgetId);
+                }
               }
             }
             if (w.key === "denne_uge" && info.probeFailed401And404) {
               skippedWidgetChildPairs.add(pairKey);
+              if (child.institutionCode) {
+                skippedWidgetInstPairs.add(
+                  `${widgetId}|${child.institutionCode}`,
+                );
+              }
             }
             if (
               info.warnings.some((m) => m.startsWith("EasyIQ: auth HTTP 401"))
             ) {
               sawEasy401 = true;
             }
-            for (const msg of info.warnings) {
-              easyPendingWarnings.push(msg);
-            }
+            for (const msg of info.warnings) easyPendingWarnings.push(msg);
           },
         });
         return { doc, callRouteSucceeded };
       };
 
-      for (const child of params.children) {
+      for (const child of easyChildren) {
         for (const widgetId of easyIqIds) {
-          const pairKey = `${widgetId}|${child.id}`;
-          if (w.key === "naeste_uge" && skippedWidgetChildPairs.has(pairKey)) {
+          if (
+            shouldSkipEasyWidgetForChild({
+              widgetId,
+              child,
+              weekKey: w.key,
+              widgetInstitutions: params.widgetInstitutions,
+              skippedWidgetChildPairs,
+              skippedWidgetInstPairs,
+              workingWidgetByInst,
+            })
+          ) {
             continue;
           }
           const easyJwt = await getEasyJwt(widgetId);
@@ -245,9 +265,20 @@ export async function fetchAllProviderWeekplans(params: {
           const prev = prevJwts.get(wid);
           const fresh = await refreshEasyJwt(wid);
           if (!fresh || fresh === prev) continue;
-          for (const child of params.children) {
+          for (const child of easyChildren) {
             if (rescuedChildren.has(child.id)) continue;
+            const allowed = params.widgetInstitutions?.[wid];
+            if (
+              allowed?.length &&
+              child.institutionCode &&
+              !allowed.includes(child.institutionCode)
+            ) {
+              continue;
+            }
             skippedWidgetChildPairs.delete(`${wid}|${child.id}`);
+            if (child.institutionCode) {
+              skippedWidgetInstPairs.delete(`${wid}|${child.institutionCode}`);
+            }
             const { doc } = await runEasyIqChildPass(child, wid, fresh);
             if (doc) {
               rescuedChildren.add(child.id);
@@ -260,7 +291,7 @@ export async function fetchAllProviderWeekplans(params: {
       }
     }
 
-    if (muUgeJwt || muOpgJwt) {
+    if ((muUgeJwt || muOpgJwt) && muChildren.length > 0) {
       const muDocs = await fetchMinUddannelse({
         bridge: muBridge,
         apiUrl: params.apiUrl,
@@ -268,7 +299,7 @@ export async function fetchAllProviderWeekplans(params: {
         ugeJwt: muUgeJwt,
         opgJwt: muOpgJwt,
         guardianUserId: params.guardianUserId,
-        children: params.children,
+        children: muChildren,
         isoWeek: w.iso,
         weekKey: w.key,
         onWarning: (msg) => addWarning("MinUddannelse", msg),
@@ -280,11 +311,11 @@ export async function fetchAllProviderWeekplans(params: {
       }
     }
 
-    if (docendoJwt) {
+    if (docendoJwt && docendoChildren.length > 0) {
       const docendoDocs = await fetchDocendo({
         bridge: docendoBridge,
         jwt: docendoJwt,
-        children: params.children,
+        children: docendoChildren,
         isoWeek: w.iso,
         weekKey: w.key,
         onWarning: (msg) => addWarning("Docendo", msg),
@@ -296,13 +327,16 @@ export async function fetchAllProviderWeekplans(params: {
       }
     }
 
-    if (meebookJwt) {
+    if (meebookJwt && meebookChildren.length > 0) {
       const mbDocs = await fetchMeebook({
         bridge: meebookBridge,
         jwt: meebookJwt,
         guardianUserId: params.guardianUserId,
-        institutionCodes: params.institutionCodes,
-        children: params.children,
+        institutionCodes: scopeInstCodes(
+          meebookChildren,
+          params.institutionCodes,
+        ),
+        children: meebookChildren,
         isoWeek: w.iso,
         weekKey: w.key,
         onWarning: (msg) => addWarning("Meebook", msg),
@@ -314,13 +348,13 @@ export async function fetchAllProviderWeekplans(params: {
       }
     }
 
-    if (momoJwt && w.key === "denne_uge") {
+    if (momoJwt && momoChildren.length > 0 && w.key === "denne_uge") {
       const momoDocs = await fetchSystematicMomo({
         bridge: momoBridge,
         jwt: momoJwt,
         guardianUserId: params.guardianUserId,
-        institutionCodes: params.institutionCodes,
-        children: params.children,
+        institutionCodes: scopeInstCodes(momoChildren, params.institutionCodes),
+        children: momoChildren,
         isoWeek: w.iso,
         onWarning: (msg) => addWarning("Momo", msg),
       });
@@ -332,44 +366,26 @@ export async function fetchAllProviderWeekplans(params: {
     }
   }
 
-  const easySucceeded = easyCount > 0 || easyAnyRouteSucceeded;
-  for (const ew of easyPendingWarnings) {
-    if (
-      easySucceeded &&
-      (isExpectedEasyIqProbeWarning(ew) || isEasyTokenProbeWarning(ew))
-    ) {
-      continue;
-    }
-    collector.recordWarning("EasyIQ", ew);
-    warnings.add(ew);
-  }
-
-  if (easyIqIds.length > 0 && easyCount === 0) {
-    addWarning("EasyIQ", "EasyIQ: 0 ugeplaner returneret");
-  }
-  if ((muUgeId || muOpgId) && muCount === 0) {
-    addWarning("MinUddannelse", "MinUddannelse: 0 ugeplaner returneret");
-  }
-  if (hasDocendo && docendoCount === 0) {
-    addWarning("Docendo", "Docendo: 0 ugeplaner returneret");
-  }
-  if (hasMeebook && meebookCount === 0) {
-    addWarning("Meebook", "Meebook: 0 ugeplaner returneret");
-  }
-  if (hasMomo && momoCount === 0) {
-    addWarning("Momo", "Huskelisten: 0 ugeplaner returneret");
-  }
-
-  collector.setDocCount("EasyIQ", easyCount);
-  collector.setDocCount("MinUddannelse", muCount);
-  collector.setDocCount("Docendo", docendoCount);
-  collector.setDocCount("Meebook", meebookCount);
-  collector.setDocCount("Momo", momoCount);
+  const providerDiagnostics = finalizeWidgetSyncDiagnostics({
+    collector,
+    warnings,
+    addWarning,
+    easyPendingWarnings,
+    easySucceeded: easyCount > 0 || easyAnyRouteSucceeded,
+    counts: { easyCount, muCount, docendoCount, meebookCount, momoCount },
+    flags: {
+      hasEasy: easyIqIds.length > 0 && easyChildren.length > 0,
+      hasMu: Boolean(muUgeId || muOpgId) && muChildren.length > 0,
+      hasDocendo: hasDocendo && docendoChildren.length > 0,
+      hasMeebook: hasMeebook && meebookChildren.length > 0,
+      hasMomo: hasMomo && momoChildren.length > 0,
+    },
+  });
 
   return {
     docs,
     providers: [...providers],
     warnings: [...warnings],
-    providerDiagnostics: collector.build(),
+    providerDiagnostics,
   };
 }

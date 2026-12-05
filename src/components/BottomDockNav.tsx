@@ -29,7 +29,7 @@ export function BottomDockNav({
   onClearAulaFocus,
 }: BottomDockNavProps) {
   return (
-    <nav class="floating-dock fixed inset-x-3.5 bottom-3 z-30 mx-auto max-w-xl rounded-[22px] sm:max-w-2xl">
+    <nav class="floating-dock safe-bottom fixed inset-x-3.5 bottom-3 z-30 mx-auto max-w-xl rounded-[22px] sm:max-w-2xl">
       <div class="grid grid-cols-4 px-2 pt-1 pb-1.5">
         {DOCK_ITEMS.map(([id, Icon, label]) => {
           const active = activeTab === id;

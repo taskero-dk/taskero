@@ -183,6 +183,10 @@ class TaskeroJsInterface(
                         onBackgroundReport?.invoke(args)
                         true
                     }
+                    "pollSfoPresenceNow" ->
+                        SfoPresenceWorker.pollNow(appContext, minIntervalMs = 3L * 60_000L)
+                    "openBatteryOptimizationSettings" ->
+                        SfoAlarmScheduler.openBatteryOptimizationSettings(appContext)
                     "getAppUpdateStatus" ->
                         otaUpdater?.getStatusJson() ?: JSONObject().put("state", "idle")
                     "checkAppUpdate" ->
@@ -249,6 +253,9 @@ class TaskeroJsInterface(
             put("sdkInt", Build.VERSION.SDK_INT)
             put("hasCalendarPerm", services.calendarBridge.hasCalendarPermission())
             put("hasNotificationPerm", services.notifyBridge.hasNotificationPermission())
+            put("ignoringBatteryOptimizations", SfoAlarmScheduler.isIgnoringBatteryOptimizations(appContext))
+            put("otaEnabled", BuildConfig.ENABLE_BETA_OTA)
+            put("distributionChannel", BuildConfig.DISTRIBUTION_CHANNEL)
         }
     }
 

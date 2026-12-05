@@ -57,7 +57,7 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
         llmInfo: info,
       }),
     );
-    expect(badgeHtml).toContain("Lokal dansk ONNX-filter aktiv");
+    expect(badgeHtml).toContain("Lokalt dansk tekstfilter aktivt");
     expect(badgeHtml).toContain("26 MB CPU");
     expect(badgeHtml).toContain("sidst 18 ms");
   });
@@ -182,7 +182,7 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
       totalMemMb: 6144,
       availMemMb: 2800,
       lowMemory: false,
-      activeModelKey: "SkoleGateV2",
+      activeModelKey: "SkoleGateV7",
       modelFormat: "onnx-gate",
       backend: "CoreML",
       gpuInitFailed: false,
@@ -209,10 +209,10 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
       classifySentencesOnnx: vi.fn(async (texts: string[]) => ({
         available: true,
         backend: "CoreML" as const,
-        modelId: "skole-gate-da-v2",
+        modelId: "skole-gate-da-v7",
         latencyMs: 9,
-        noiseThreshold: 0.65,
-        rescueThreshold: 0.85,
+        noiseThreshold: 0.8,
+        rescueThreshold: 0.99,
         results: texts.map(() =>
           mkScore("pakke", {
             stoej: 0.03,
@@ -245,16 +245,16 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
         status: {
           available: true,
           ready: true,
-          modelId: "skole-gate-da-v2",
-          version: 2,
-          sizeBytes: 27762431,
+          modelId: "skole-gate-da-v7",
+          version: 7,
+          sizeBytes: 27777267,
           backend: "CoreML",
           lastLatencyMs: 9,
         },
         llmInfo: info,
       }),
     );
-    expect(badgeHtml).toContain("Lokal dansk Core ML-filter aktiv");
+    expect(badgeHtml).toContain("Lokalt dansk tekstfilter aktivt");
     expect(badgeHtml).toContain("~26 MB Core ML (ANE/CPU)");
     expect(badgeHtml).toContain("sidst 9 ms");
 
@@ -284,7 +284,7 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
     expect(iosHtml).toContain("Apple Vision + Dansk Hybrid");
   });
 
-  it("ships v2-fp16 model metadata and iOS Core ML gate files without committed weights", () => {
+  it("ships v7-fp16 model metadata and iOS Core ML gate files without committed weights", () => {
     const mobileRoot = resolve(import.meta.dirname, "..");
     const modelsDir = resolve(mobileRoot, "android/app/src/main/assets/models");
     const meta = JSON.parse(
@@ -293,6 +293,7 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
       modelId: string;
       version: number;
       modelFile: string;
+      fp16Asset?: string;
       iosModelName: string;
       iosReleaseTag: string;
       fp32Asset: string;
@@ -302,21 +303,22 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
       noiseThreshold: number;
       rescueThreshold: number;
     };
-    expect(meta.modelId).toBe("skole-gate-da-v2");
-    expect(meta.version).toBe(2);
+    expect(meta.modelId).toBe("skole-gate-da-v7");
+    expect(meta.version).toBe(7);
     expect(meta.modelFile).toBe("skole-gate-da-fp16.onnx");
-    expect(meta.iosModelName).toBe("SkoleGateV2");
-    expect(meta.iosReleaseTag).toBe("skole-gate-v2-assets");
-    expect(meta.fp32Asset).toBe("skole-gate-v2-fp32.onnx");
+    expect(meta.fp16Asset).toBe("skole-gate-v7-fp16.onnx");
+    expect(meta.iosModelName).toBe("SkoleGateV7");
+    expect(meta.iosReleaseTag).toBe("skole-gate-v7-assets");
+    expect(meta.fp32Asset).toBe("skole-gate-v7-fp16.onnx");
     expect(meta.fp32Sha256).toBe(
-      "695bb3c558220f6e9b4753d7f8f9558c45bf3ddb138264aacdaa17138ba18b1d",
+      "3db5377f3caa9bf9ac68717efe2b14feb635b0a167ff8502be23057286cdc239",
     );
-    expect(meta.sizeBytes).toBe(27762431);
+    expect(meta.sizeBytes).toBe(27777267);
     expect(meta.sha256).toBe(
-      "673871304efe3af14e97b8924df537a5a045c16c26a5ccf3aa3958226138fd02",
+      "3db5377f3caa9bf9ac68717efe2b14feb635b0a167ff8502be23057286cdc239",
     );
-    expect(meta.noiseThreshold).toBe(0.65);
-    expect(meta.rescueThreshold).toBe(0.85);
+    expect(meta.noiseThreshold).toBe(0.8);
+    expect(meta.rescueThreshold).toBe(0.99);
 
     const iosRoot = resolve(mobileRoot, "ios");
     const projectYml = readFileSync(resolve(iosRoot, "project.yml"), "utf8");
@@ -337,6 +339,23 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
     expect(
       existsSync(resolve(iosRoot, "TaskeroTests/CoreMlGateTests.swift")),
     ).toBe(true);
+    const coreMlTestsSwift = readFileSync(
+      resolve(iosRoot, "TaskeroTests/CoreMlGateTests.swift"),
+      "utf8",
+    );
+    expect(coreMlTestsSwift).toMatch(
+      new RegExp(`status\\["version"\\][^\\n]*,\\s*${meta.version}\\)`),
+    );
+    expect(coreMlTestsSwift).toMatch(
+      new RegExp(
+        `status\\["noiseThreshold"\\][^\\n]*,\\s*${meta.noiseThreshold.toFixed(1)}0?,`,
+      ),
+    );
+    expect(coreMlTestsSwift).toMatch(
+      new RegExp(
+        `status\\["rescueThreshold"\\][^\\n]*,\\s*${meta.rescueThreshold},`,
+      ),
+    );
     const dispatcherSwift = readFileSync(
       resolve(iosRoot, "Taskero/Services/TaskeroBridgeDispatcher.swift"),
       "utf8",

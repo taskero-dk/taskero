@@ -1,5 +1,6 @@
 import { useRef, useState } from "preact/hooks";
 import {
+  encodeShareSourceLabel,
   extractAttachmentOcrText,
   type IncomingSharePayload,
   resolveIncomingShareText,
@@ -46,6 +47,7 @@ export function useSlipIntake(params: UseSlipIntakeParams) {
   const [intakeSourceLabel, setIntakeSourceLabel] = useState("");
   const [intakeDefaultChild, setIntakeDefaultChild] = useState("");
   const [intakeAutoExtract, setIntakeAutoExtract] = useState(false);
+  const [intakeError, setIntakeError] = useState<string | null>(null);
   const [intakeRequestNonce, setIntakeRequestNonce] = useState(0);
   const paramsRef = useRef(params);
   paramsRef.current = params;
@@ -55,11 +57,13 @@ export function useSlipIntake(params: UseSlipIntakeParams) {
     sourceLabel: string;
     child?: string;
     autoExtract: boolean;
+    error?: string;
   }) {
     setIntakeInitialText(opts.text);
-    setIntakeSourceLabel(opts.sourceLabel);
+    setIntakeSourceLabel(encodeShareSourceLabel(opts.sourceLabel, opts.error));
     setIntakeDefaultChild(opts.child ?? "");
     setIntakeAutoExtract(opts.autoExtract);
+    setIntakeError(opts.error ?? null);
     setIntakeRequestNonce((n) => n + 1);
     setIntakeOpen(true);
   }
@@ -70,6 +74,7 @@ export function useSlipIntake(params: UseSlipIntakeParams) {
     intakeSourceLabel,
     intakeDefaultChild,
     intakeAutoExtract,
+    intakeError,
     intakeRequestNonce,
     openBlankIntake() {
       bumpOpen({
@@ -90,9 +95,10 @@ export function useSlipIntake(params: UseSlipIntakeParams) {
         ? `Delt fil: ${payload.fileName}`
         : "Delt til Taskero";
       bumpOpen({
-        text: resolved,
+        text: resolved.text,
         sourceLabel: label,
-        autoExtract: Boolean(resolved.trim()),
+        autoExtract: Boolean(resolved.text.trim()),
+        error: resolved.error,
       });
     },
     async handleScanAttachment(att: AulaAttachment, child?: string) {
@@ -118,12 +124,9 @@ export function useSlipIntake(params: UseSlipIntakeParams) {
       const p = paramsRef.current;
       const access = resolveSlipAccess(p);
       if (!access.allowed) {
-        return {
-          drafts: [],
-          normalizedOcrText: text,
-          engineLabel: "",
-          fallbackBlankUsed: false,
-        };
+        throw new Error(
+          "Log ind med en aktiv Taskero-konto for at bruge seddel-skanning.",
+        );
       }
       const info = await p.bridge.getDeviceInfo();
       return extractSlipDrafts({

@@ -2,16 +2,22 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import {
   changeMobilePassword,
   confirmMobilePasswordReset,
+  deleteTaskeroAccount,
+  type HouseholdTaskeroAccountState,
   loginTaskeroAccount,
   logoutTaskeroAccount,
   refreshTaskeroEntitlement,
   requestMobilePasswordReset,
 } from "./auth/taskero-account-api.ts";
+import {
+  confirmMobileLoginCode,
+  requestMobileLoginCode,
+} from "./auth/taskero-login-code-api.ts";
 import type { TaskeroBridge } from "./bridge/native-bridge.ts";
 import type { TaskeroAccountState } from "./types.ts";
 
 export interface TaskeroAccountController {
-  account: TaskeroAccountState | null;
+  account: HouseholdTaskeroAccountState | null;
   isEntitled: boolean;
   loading: boolean;
   busy: boolean;
@@ -19,7 +25,7 @@ export interface TaskeroAccountController {
   demoPreview: boolean;
   setDemoPreview: (val: boolean) => void;
   login: (email: string, password: string) => Promise<void>;
-  refresh: () => Promise<TaskeroAccountState | null>;
+  refresh: () => Promise<HouseholdTaskeroAccountState | null>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<string | null>;
   confirmPasswordReset: (
@@ -27,10 +33,13 @@ export interface TaskeroAccountController {
     code: string,
     newPassword: string,
   ) => Promise<boolean>;
+  requestLoginCode: (email: string) => Promise<string | null>;
+  confirmLoginCode: (email: string, code: string) => Promise<boolean>;
   changePassword: (
     currentPassword: string,
     newPassword: string,
   ) => Promise<boolean>;
+  deleteAccount: () => Promise<boolean>;
   clearError: () => void;
 }
 
@@ -48,16 +57,18 @@ export function isAccountEntitled(
 export function useTaskeroAccount(
   bridge: TaskeroBridge,
 ): TaskeroAccountController {
-  const [account, setAccount] = useState<TaskeroAccountState | null>(null);
+  const [account, setAccount] = useState<HouseholdTaskeroAccountState | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demoPreview, setDemoPreview] = useState(false);
 
-  const accountRef = useRef<TaskeroAccountState | null>(null);
+  const accountRef = useRef<HouseholdTaskeroAccountState | null>(null);
   accountRef.current = account;
 
-  async function refresh(): Promise<TaskeroAccountState | null> {
+  async function refresh(): Promise<HouseholdTaskeroAccountState | null> {
     const current = accountRef.current;
     if (!current) return null;
     setBusy(true);
@@ -128,6 +139,22 @@ export function useTaskeroAccount(
     }, undefined);
   }
 
+  async function requestLoginCode(email: string): Promise<string | null> {
+    return runBusy(() => requestMobileLoginCode(bridge, email), null);
+  }
+
+  async function confirmLoginCode(
+    email: string,
+    code: string,
+  ): Promise<boolean> {
+    return runBusy(async () => {
+      const next = await confirmMobileLoginCode(bridge, email, code);
+      setAccount(next);
+      setDemoPreview(false);
+      return true;
+    }, false);
+  }
+
   async function requestPasswordReset(email: string): Promise<string | null> {
     return runBusy(() => requestMobilePasswordReset(bridge, email), null);
   }
@@ -184,6 +211,16 @@ export function useTaskeroAccount(
     }
   }
 
+  async function deleteAccount(): Promise<boolean> {
+    return runBusy(async () => {
+      await deleteTaskeroAccount(bridge, accountRef.current);
+      accountRef.current = null;
+      setAccount(null);
+      setDemoPreview(false);
+      return true;
+    }, false);
+  }
+
   return {
     account,
     isEntitled: isAccountEntitled(account),
@@ -197,7 +234,10 @@ export function useTaskeroAccount(
     logout,
     requestPasswordReset,
     confirmPasswordReset,
+    requestLoginCode,
+    confirmLoginCode,
     changePassword,
+    deleteAccount,
     clearError: () => setError(null),
   };
 }

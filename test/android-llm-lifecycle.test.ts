@@ -265,7 +265,7 @@ describe("Android local LLM lifecycle, runtime info bridge & fallback defaults",
     expect(cardHtml).toContain("Hurtigst · &lt; 50 ms");
     expect(cardHtml).toContain("Anbefalet standard");
     expect(cardHtml).toContain(
-      "Vis eksperimentelle CPU-modeller (langsom på mobil)",
+      "Vis eksperimentelle modeller (langsommere på mobil)",
     );
     expect(cardHtml).not.toContain("DFM Mimir v1.8");
 

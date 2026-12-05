@@ -28,7 +28,7 @@ export function useAutoAndBackgroundSync(params: {
   syncing: boolean;
   needsReauth: boolean;
   setNeedsReauth: (updater: boolean | ((prev: boolean) => boolean)) => void;
-  onAutoSync: () => Promise<void>;
+  onAutoSync: () => Promise<unknown>;
   onMergeChecked: () => Promise<void>;
   onIncomingShare: (payload: IncomingSharePayload) => Promise<void>;
 }) {
@@ -170,7 +170,30 @@ export function useAutoAndBackgroundSync(params: {
       return;
     }
     lastAutoAttemptMsRef.current = Date.now();
-    await onAutoSyncRef.current();
+    try {
+      const ok = await onAutoSyncRef.current();
+      if (ok === false) {
+        lastAutoAttemptMsRef.current = 0;
+      }
+    } catch {
+      lastAutoAttemptMsRef.current = 0;
+    }
+  }
+
+  async function maybeQuickPollSfo() {
+    if (
+      !entitledRef.current ||
+      !stateRef.current.session.connected ||
+      syncingRef.current ||
+      needsReauthRef.current ||
+      !params.bridge.pollSfoPresenceNow
+    ) {
+      return;
+    }
+    const changed = await params.bridge.pollSfoPresenceNow().catch(() => false);
+    if (changed) {
+      void hydrateFromNativeIfNewer();
+    }
   }
 
   useEffect(() => {
@@ -190,16 +213,18 @@ export function useAutoAndBackgroundSync(params: {
     void params.bridge.getPendingSharePayload().then((share) => {
       if (share) void onIncomingShareRef.current(share);
     });
-    void hydrateFromNativeIfNewer().then((lastSyncAt) =>
-      maybeTriggerAutoSync(lastSyncAt),
-    );
+    void hydrateFromNativeIfNewer().then((lastSyncAt) => {
+      void maybeQuickPollSfo();
+      return maybeTriggerAutoSync(lastSyncAt);
+    });
 
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         void onMergeCheckedRef.current();
-        void hydrateFromNativeIfNewer().then((lastSyncAt) =>
-          maybeTriggerAutoSync(lastSyncAt),
-        );
+        void hydrateFromNativeIfNewer().then((lastSyncAt) => {
+          void maybeQuickPollSfo();
+          return maybeTriggerAutoSync(lastSyncAt);
+        });
       }
     };
     const onNative = (evt: Event) => {
@@ -207,6 +232,7 @@ export function useAutoAndBackgroundSync(params: {
       if (!detail) return;
       if (detail.type === "pack_ack" && typeof detail.actionId === "string") {
         const ackId = detail.actionId;
+        if (ackId === "test-pack") return;
         params.updateState((prev) => ({
           ...prev,
           checkedActionIds: prev.checkedActionIds.includes(ackId)

@@ -38,10 +38,11 @@ export interface OnnxBatchClassifyResult {
 
 export interface HttpBridgeRequest {
   url: string;
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   headers?: Record<string, string>;
   body?: string;
   attachAulaToken?: boolean;
+  forceRefreshAulaToken?: boolean;
   sessionKey?: string;
   followRedirects?: boolean;
 }
@@ -177,6 +178,8 @@ export interface TaskeroBridge {
   }): Promise<{ ok: boolean }>;
   updateHomeWidget(payload: NativeWidgetPayload): Promise<void>;
   configureBackgroundSync(enabled: boolean): Promise<void>;
+  pollSfoPresenceNow?(): Promise<boolean>;
+  openBatteryOptimizationSettings?(): Promise<boolean>;
   setSystemBarTheme(isDark: boolean): Promise<void>;
   openExternalUrl(url: string): Promise<void>;
   openAulaAttachment?(

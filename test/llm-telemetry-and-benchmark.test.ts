@@ -31,10 +31,13 @@ import {
 import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
 
 const TODAY = "2026-11-26";
-
-afterEach(() => {
-  vi.restoreAllMocks();
+const mimir = (output: string) => ({
+  available: true,
+  modelName: "Mimir",
+  output,
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("P0.3 honest LLM telemetry & P1.3 action provenance", () => {
   it("reports salvaged_parse_error (never clean used), emits llmRunStats + chunks[], and tracks all producedBy variants", async () => {
@@ -100,12 +103,10 @@ describe("P0.3 honest LLM telemetry & P1.3 action provenance", () => {
     const cleanRes = await extractChunkWithCache({
       bridge: {
         ...bridge,
-        runLocalGemmaPrompt: async () => ({
-          available: true,
-          modelName: "Mimir",
-          output:
+        runLocalGemmaPrompt: async () =>
+          mimir(
             '{"items":[{"date":"2026-11-27","type":"husk","title":"Husk skøjter fredag","quote":"Husk skøjter fredag 27/11."}]}',
-        }),
+          ),
       },
       text: "Husk skøjter fredag 27/11.",
       todayIso: TODAY,
@@ -189,11 +190,7 @@ describe("P0.3 honest LLM telemetry & P1.3 action provenance", () => {
       makeDeviceBridge(bridge, {
         runLocalGemmaPrompt: async () => {
           llmCalls += 1;
-          return {
-            available: true,
-            modelName: "Mimir",
-            output: JSON.stringify({ items: [] }),
-          };
+          return mimir(JSON.stringify({ items: [] }));
         },
       }),
       TODAY,
@@ -252,15 +249,17 @@ describe("P1 upgraded <108 KB benchmark bundle, GDPR scrubbing & private thread 
     expect(d.threads[1]?.debugMeta.rawKeys).toEqual(sharedKeys);
     expect(d.attachmentTextCache["att-1"]?.length).toBeLessThanOrEqual(600);
     expect(d.lessons.every((l) => l.date <= "2026-12-02")).toBe(true);
-    expect(d.presence.length).toBeGreaterThan(0);
-    expect(d.sfoHistory.totalEntries).toBeGreaterThan(0);
-    expect(d.meetings.totalCount).toBeGreaterThan(0);
-    expect(d.birthdays.totalCount).toBeGreaterThan(0);
-    expect(d.noiseProfile.dismissedCount).toBe(2);
-    expect(d.actions.every((a) => Boolean(a.producedBy))).toBe(true);
-    expect(Object.keys(d.actionSourceMap).length).toBeGreaterThan(0);
-    expect(d.llmRunStats).not.toBeNull();
-    expect(d.providerDiagnostics).not.toBeNull();
+    expect([
+      d.presence.length > 0,
+      d.sfoHistory.totalEntries > 0,
+      d.meetings.totalCount > 0,
+      d.birthdays.totalCount > 0,
+      d.noiseProfile.dismissedCount === 2,
+      d.actions.every((a) => Boolean(a.producedBy)),
+      Object.keys(d.actionSourceMap).length > 0,
+      Boolean(d.llmRunStats),
+      Boolean(d.providerDiagnostics),
+    ]).toEqual(Array(9).fill(true));
 
     const anonJson = JSON.stringify(
       buildBenchmarkBundlePayload(heavyState, TODAY, true, {
@@ -268,17 +267,11 @@ describe("P1 upgraded <108 KB benchmark bundle, GDPR scrubbing & private thread 
       }),
     );
     expect(Buffer.byteLength(anonJson, "utf8")).toBeLessThan(108_000);
-    for (const tok of ["[INSTITUTION_1]", "[KLASSE_1]", "[GRUPPE_1]"]) {
+    for (const tok of ["[INSTITUTION_1]", "[KLASSE_1]", "[GRUPPE_1]"])
       expect(anonJson).toContain(tok);
-    }
-    const piiBlocked = [
-      "Birkehøj Skole",
-      "0.A Forældre",
-      "Kontaktbog Emil",
-      "Emil",
-      "Tredjepart",
-    ];
-    for (const pii of piiBlocked) expect(anonJson).not.toContain(pii);
+    expect(anonJson).not.toMatch(
+      /Birkehøj Skole|0\.A Forældre|Kontaktbog Emil|Emil|Tredjepart/,
+    );
   });
 
   it("defaults GDPR switches to true in UI/hooks and tightens Kontaktbog + small thread filtering", async () => {
@@ -341,10 +334,9 @@ describe("P1 upgraded <108 KB benchmark bundle, GDPR scrubbing & private thread 
         onClose: () => undefined,
       }),
     );
+    const privTxt = "private 1:1-beskeder / kontaktbøger udelades altid";
     expect(modalHtml).toContain("Fast tryghedsgaranti");
-    expect(modalHtml).toContain(
-      "private 1:1-beskeder / kontaktbøger udelades altid",
-    );
+    expect(modalHtml).toContain(privTxt);
     expect(modalHtml.match(/type="checkbox"/g)?.length).toBe(1);
     expect(JSON.stringify(buildModalBasePayload(target, true))).not.toContain(
       "th-private-1",
@@ -364,19 +356,24 @@ describe("P1 upgraded <108 KB benchmark bundle, GDPR scrubbing & private thread 
         onSendBenchmarkBundle: async () => ({ ok: true }),
       } as unknown as Parameters<typeof PrivacyAndEngineTab>[0]),
     );
-    expect(tabHtml).toContain("Udelad private 1:1-beskeder / kontaktbøger");
-    expect(tabHtml.match(/type="checkbox"[^>]*checked/g)?.length).toBe(2);
+    expect(tabHtml).toContain("Anonymisering er altid slået til:");
+    expect(tabHtml).toContain(privTxt);
+    expect(tabHtml).not.toMatch(
+      /checked[^>]*><span>Del automatisk anonymiserede/,
+    );
+    expect(tabHtml.match(/type="checkbox"[^>]*checked/g)?.length).toBe(1);
 
+    const noop = () => undefined;
     const sentBodies: string[] = [];
     let ctrl!: ReturnType<typeof useNoiseAndFeedback>;
     function Harness() {
       ctrl = useNoiseAndFeedback({
         bridge: makeFeedbackCaptureBridge(bridge, sentBodies),
         state,
-        updateState: () => undefined,
+        updateState: noop,
         accountToken: "tok-1",
         todayIso: TODAY,
-        setBannerError: () => undefined,
+        setBannerError: noop,
       });
       return null;
     }
@@ -384,8 +381,7 @@ describe("P1 upgraded <108 KB benchmark bundle, GDPR scrubbing & private thread 
     expect(ctrl.excludePrivateThreads).toBe(true);
     expect((await ctrl.handleSendBenchmarkBundle(true)).ok).toBe(true);
     expect(sentBodies[0]).toContain("excludePrivateThreads=true");
-    expect(sentBodies[0]).not.toContain("th-private-1");
-    expect(sentBodies[0]).not.toContain("th-private-small");
+    expect(sentBodies[0]).not.toMatch(/th-private-1|th-private-small/);
 
     await ctrl.handleSendBenchmarkBundle(false, false);
     expect(sentBodies[1]).toContain("excludePrivateThreads=false");

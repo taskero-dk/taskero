@@ -26,6 +26,7 @@ import {
   ChevronDownIcon,
   TrashIcon,
 } from "./Icons.tsx";
+import { LocalBackupCard } from "./LocalBackupCard.tsx";
 import { NoiseLearningCard } from "./NoiseLearningCard.tsx";
 import { PrivacyAdvancedFoldout } from "./PrivacyAdvancedFoldout.tsx";
 import { PrivacyAgplFooter } from "./PrivacyAgplFooter.tsx";
@@ -44,8 +45,10 @@ interface PrivacyAndEngineTabProps {
   diagnostics: SyncDiagnostics;
   noiseProfile?: UserNoiseProfile;
   appUpdate?: AppUpdateController;
+  accountError?: string | null;
   onRefreshAccount: () => Promise<void>;
   onLogoutAccount: () => Promise<void>;
+  onDeleteAccount?: () => Promise<boolean>;
   onOpenAccountGate: () => void;
   onLoginMitId: (authMode: StartLoginMode) => Promise<void>;
   onSyncNow: () => void;
@@ -86,8 +89,10 @@ export function PrivacyAndEngineTab({
   diagnostics,
   noiseProfile,
   appUpdate,
+  accountError,
   onRefreshAccount,
   onLogoutAccount,
+  onDeleteAccount,
   onOpenAccountGate,
   onLoginMitId,
   onSyncNow,
@@ -181,8 +186,10 @@ export function PrivacyAndEngineTab({
           <TaskeroAccountCard
             account={account}
             isEntitled={isEntitled}
+            accountError={accountError}
             onRefreshAccount={onRefreshAccount}
             onLogoutAccount={onLogoutAccount}
+            onDeleteAccount={onDeleteAccount}
             onOpenAccountGate={onOpenAccountGate}
           />
         </>
@@ -236,6 +243,13 @@ export function PrivacyAndEngineTab({
         onRemoveRule={onRemoveNoiseRule}
         onResetFilter={onResetNoiseFilter}
         onOpenBetaGuide={onOpenBetaGuide}
+      />
+
+      <LocalBackupCard
+        bridge={bridge}
+        noiseProfile={noiseProfile}
+        manualSlipsCount={manualSlipsCount}
+        onToggleAutoShareNoise={onToggleAutoShareNoise}
       />
 
       <AppUpdateCard appUpdate={appUpdate} />
@@ -310,21 +324,14 @@ export function PrivacyAndEngineTab({
         />
 
         <p class="rounded-xl border border-hairline bg-tinted px-3 py-2 text-[11px] leading-relaxed text-ink-muted">
-          0 bytes Aula-data i skyen ved almindelig brug — kun valgfri
+          0 bytes Aula-data i skyen ved almindelig brug - kun valgfri
           anonymiseret fejlrapportering (inkl. evt. auto-deling af støj). Åben
-          app-kode (AGPLv3) + MIT-parser; web-backend og binære modelvægte
-          distribueres separat.
+          app-kode (AGPLv3) + MIT-parser; web-backend og modelvægte distribueres
+          separat.
         </p>
 
         <PrivacyAgplFooter bridge={bridge} />
       </section>
-
-      <p class="px-1 text-center text-[11px] leading-relaxed text-ink-subtle">
-        Taskero er et selvstændigt udviklet open source-forældreværktøj (AGPLv3
-        / MIT) og er hverken godkendt af, udviklet i samarbejde med eller
-        tilknyttet KOMBIT A/S, Netcompany, Aula, MitID eller andre
-        tredjepartstjenester.
-      </p>
     </div>
   );
 }

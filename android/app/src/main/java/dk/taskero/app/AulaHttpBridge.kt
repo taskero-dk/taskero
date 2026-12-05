@@ -57,11 +57,23 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
         }
     }
 
+    private fun clearStaleAulaCookies() {
+        if (store.getAuthMode() != "oauth") return
+        try {
+            val cm = CookieManager.getInstance()
+            cm.setCookie("https://www.aula.dk", "PHPSESSID=; Max-Age=0; Path=/")
+            cm.setCookie("https://www.aula.dk", "Csrfp-Token=; Max-Age=0; Path=/")
+            cm.flush()
+        } catch (_: Throwable) {
+        }
+    }
+
     fun executeJsonRequest(args: JSONObject): JSONObject {
         val url = args.optString("url", "")
         val method = args.optString("method", "GET").uppercase(Locale.ROOT)
         val body = if (args.isNull("body")) null else args.optString("body", "")
         val attachToken = args.optBoolean("attachAulaToken", false)
+        val forceRefreshAulaToken = args.optBoolean("forceRefreshAulaToken", false)
         val followRedirects = args.optBoolean("followRedirects", true)
         val sessionKey = args.optString("sessionKey", "").trim()
         val headersObj = args.optJSONObject("headers")
@@ -82,7 +94,8 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
             attachToken,
             allowRetry = true,
             sessionKey = sessionKey,
-            followRedirects = followRedirects
+            followRedirects = followRedirects,
+            forceRefreshAulaToken = forceRefreshAulaToken
         )
         return JSONObject().apply {
             put("status", res.status)
@@ -101,7 +114,8 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
         attachAulaToken: Boolean = false,
         allowRetry: Boolean = true,
         sessionKey: String = "",
-        followRedirects: Boolean = true
+        followRedirects: Boolean = true,
+        forceRefreshAulaToken: Boolean = false
     ): HttpResult {
         if (!isAllowedUrl(rawUrl)) {
             return HttpResult(403, """{"error":"Domain not in Taskero Aula allowlist"}""")
@@ -114,14 +128,16 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
             body,
             attachAulaToken,
             sessionKey,
-            followRedirects
+            followRedirects,
+            forceRefreshAulaToken
         )
         if ((binRes.status == 401 || binRes.status == 403) &&
             allowRetry &&
             attachAulaToken &&
             store.getAuthMode() == "oauth"
         ) {
-            if (!store.renewAccessToken().isNullOrBlank()) {
+            clearStaleAulaCookies()
+            if (!store.renewAccessToken(force = true).isNullOrBlank()) {
                 return performTextRequest(
                     rawUrl,
                     method,
@@ -130,7 +146,8 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
                     attachAulaToken = true,
                     allowRetry = false,
                     sessionKey = sessionKey,
-                    followRedirects = followRedirects
+                    followRedirects = followRedirects,
+                    forceRefreshAulaToken = false
                 )
             }
         }
@@ -152,7 +169,8 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
             attachAulaToken = isAulaHost
         )
         if ((res.status == 401 || res.status == 403) && isAulaHost && store.getAuthMode() == "oauth") {
-            if (!store.renewAccessToken().isNullOrBlank()) {
+            clearStaleAulaCookies()
+            if (!store.renewAccessToken(force = true).isNullOrBlank()) {
                 val retry = performBinaryRequest(rawUrl, "GET", emptyMap(), null, attachAulaToken = true)
                 return retry.status to retry.bytes
             }
@@ -167,7 +185,8 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
         body: String?,
         attachAulaToken: Boolean,
         sessionKey: String = "",
-        followRedirects: Boolean = true
+        followRedirects: Boolean = true,
+        forceRefreshAulaToken: Boolean = false
     ): BinaryResult {
         val parsed = URL(rawUrl)
         val host = parsed.host.lowercase(Locale.ROOT)
@@ -177,7 +196,12 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
 
         var targetUrl = rawUrl
         if (!isTaskeroBackend && attachAulaToken && isCoreAulaApi && store.getAuthMode() == "oauth") {
-            val token = store.ensureValidAccessToken()
+            val token = if (forceRefreshAulaToken) {
+                clearStaleAulaCookies()
+                store.renewAccessToken(force = true) ?: store.ensureValidAccessToken()
+            } else {
+                store.ensureValidAccessToken()
+            }
             if (!token.isNullOrBlank() && !targetUrl.contains("access_token=")) {
                 val sep = if (targetUrl.contains("?")) "&" else "?"
                 targetUrl = "${targetUrl}${sep}access_token=${URLEncoder.encode(token, "UTF-8")}"

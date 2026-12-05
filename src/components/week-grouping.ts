@@ -1,11 +1,20 @@
 import {
+  type ActionCompletionKind,
   addDaysIso,
   diffDaysIso,
   type ExtractedAction,
   type ItemType,
   parseIsoParts,
 } from "skole-parser";
+import {
+  expandDualDateMilestones,
+  isMilestoneChecked,
+  isRsvpDeadlineAction,
+  resolveMilestoneCompletionKind,
+} from "../aula/action-milestones.ts";
 import { getMondayOfIsoWeek } from "../aula/aula-text-utils.ts";
+
+export { isRsvpDeadlineAction };
 
 export interface WeekActionGroup {
   key: string;
@@ -14,6 +23,22 @@ export interface WeekActionGroup {
   defaultCollapsed: boolean;
   items: ExtractedAction[];
 }
+
+export interface WeekDayGroup {
+  date: string | null;
+  dayLabel: string | null;
+  items: ExtractedAction[];
+}
+
+const FULL_WEEKDAYS = [
+  "Søndag",
+  "Mandag",
+  "Tirsdag",
+  "Onsdag",
+  "Torsdag",
+  "Fredag",
+  "Lørdag",
+] as const;
 
 const TYPE_ORDER: Record<ItemType, number> = {
   aendring: 0,
@@ -44,15 +69,16 @@ export function formatShortDate(iso: string | null): string | null {
   return `${parts.day}/${parts.month}`;
 }
 
-export function isRsvpDeadlineAction(action: ExtractedAction): boolean {
-  return Boolean(
-    action.rsvpPhone ||
-      action.type === "foedselsdag" ||
-      /\bs\.?\s*u\.?\b|svar|tilmeld/i.test(`${action.title} ${action.quote}`),
-  );
+export function formatFullWeekdayAndShortDate(iso: string): string {
+  const parts = parseIsoParts(iso);
+  if (!parts) return iso;
+  const dow = new Date(
+    Date.UTC(parts.year, parts.month - 1, parts.day),
+  ).getUTCDay();
+  return `${FULL_WEEKDAYS[dow] ?? ""} · ${parts.day}/${parts.month}`;
 }
 
-/** True for same-day packing/event items that have passed once evening/pickup mode is active. */
+/** Passed same-day packing/event items once evening/pickup mode is active. */
 export function isPassedTodayOnlyAction(
   action: ExtractedAction,
   todayIso: string,
@@ -98,7 +124,7 @@ export function groupActionsByWeek(
     }
   >();
 
-  for (const action of actions) {
+  for (const action of expandDualDateMilestones(actions, todayIso)) {
     const eff = getEffectiveDate(action, todayIso);
     if (!eff) {
       const existing = buckets.get("no-date") ?? { monday: null, items: [] };
@@ -225,4 +251,91 @@ export function mergeHighlightWeekGroups(
     if (b.key === "no-date") return -1;
     return a.key.localeCompare(b.key);
   });
+}
+
+/** Splits an already sorted week's actions into chronological day buckets. */
+export function groupWeekItemsByDay(
+  items: ExtractedAction[],
+  todayIso?: string,
+): WeekDayGroup[] {
+  const buckets = new Map<string, ExtractedAction[]>();
+  for (const action of items) {
+    const eff = todayIso
+      ? getEffectiveDate(action, todayIso)
+      : (action.date ?? action.deadline ?? null);
+    const key = eff ?? "no-date";
+    const list = buckets.get(key);
+    if (list) list.push(action);
+    else buckets.set(key, [action]);
+  }
+  return [...buckets.entries()].map(([key, bucketItems]) =>
+    key === "no-date"
+      ? { date: null, dayLabel: null, items: bucketItems }
+      : {
+          date: key,
+          dayLabel: formatFullWeekdayAndShortDate(key),
+          items: bucketItems,
+        },
+  );
+}
+
+/** Derives pending/done streams, counts, and week groups for `OverblikTab`. */
+export function buildOverblikActionLists(params: {
+  childFiltered: ExtractedAction[];
+  checkedSet: ReadonlySet<string>;
+  focusIso: string;
+  todayIso: string;
+  streamFilter: "all" | ActionCompletionKind;
+  highlightWeeks: Iterable<string>;
+}) {
+  const {
+    childFiltered,
+    checkedSet,
+    focusIso,
+    todayIso,
+    streamFilter,
+    highlightWeeks,
+  } = params;
+  const pending = childFiltered
+    .filter((a) => !isMilestoneChecked(a, checkedSet))
+    .sort((a, b) =>
+      (a.date ?? a.deadline ?? "9").localeCompare(b.date ?? b.deadline ?? "9"),
+    );
+  const doneActions = childFiltered.filter((a) => checkedSet.has(a.id));
+  const isFocusingFuture = focusIso > todayIso;
+  const passedToday = isFocusingFuture
+    ? pending.filter((a) => isPassedTodayOnlyAction(a, todayIso))
+    : [];
+  const activePending = isFocusingFuture
+    ? pending.filter((a) => !isPassedTodayOnlyAction(a, todayIso))
+    : pending;
+  const kindCounts: Record<ActionCompletionKind, number> = {
+    pakket: 0,
+    udfoert: 0,
+    set: 0,
+  };
+  for (const a of activePending) {
+    kindCounts[resolveMilestoneCompletionKind(a)] += 1;
+  }
+  const streamPending =
+    streamFilter === "all"
+      ? activePending
+      : activePending.filter(
+          (a) => resolveMilestoneCompletionKind(a) === streamFilter,
+        );
+  const baseWeekGroups = groupActionsByWeek(streamPending, todayIso);
+  const weekGroups =
+    streamFilter === "all"
+      ? mergeHighlightWeekGroups(baseWeekGroups, highlightWeeks, todayIso)
+      : baseWeekGroups;
+
+  return {
+    pending,
+    doneActions,
+    isFocusingFuture,
+    passedToday,
+    activePending,
+    kindCounts,
+    weekGroups,
+  };
 }

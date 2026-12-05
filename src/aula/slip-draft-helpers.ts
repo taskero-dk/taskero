@@ -7,6 +7,7 @@ import {
   extractMobilePayBox,
   extractPlaceFromText,
   extractUrl,
+  findTimeExpression,
   type ItemType,
   isPlausibleDotTimeRange,
 } from "skole-parser";
@@ -117,9 +118,9 @@ export function combineTimeAndAddress(
   return null;
 }
 
-/** Extracts a fallback clock time or dot-separated range from raw slip text. */
+/** Extracts a fallback clock time, dot-separated range, or prose departure/return pair from raw slip text. */
 export function extractFallbackTime(text: string): string {
-  return findTimeMatch(text)?.value ?? "";
+  return findTimeMatch(text)?.value ?? findTimeExpression(text) ?? "";
 }
 
 /** Extracts a fallback labeled place, street address, or school venue/room from raw slip text. */

@@ -150,7 +150,7 @@ describe("Per-child Ugeskema sub-cards, EasyIQ doc-exception filter & Dagsbanner
     );
     const almaCard = monHtml.slice(iAlma, iEmil);
     expect(almaCard).toContain("08:30–13:30");
-    expect(almaCard).toContain("Dagsbanner");
+    expect(almaCard).toContain("Hele dagen");
     expect(almaCard).toContain("Udflugt");
     expect(almaCard).not.toContain("Alma: Udflugt");
     expect(almaCard).toContain("08:30–10:00 · Dansk · lok. 12");
@@ -306,10 +306,10 @@ describe("Per-child Ugeskema sub-cards, EasyIQ doc-exception filter & Dagsbanner
       html.indexOf('data-skema-day="2026-11-30"'),
       html.indexOf('data-skema-day="2026-12-01"'),
     );
-    expect(monHtml).not.toContain("Dagsbanner");
+    expect(monHtml).not.toContain("Hele dagen");
     expect(monHtml).toContain("10:00–11:30 · Børnehaveklasse");
     const tueHtml = html.slice(html.indexOf('data-skema-day="2026-12-01"'));
-    expect(tueHtml).toContain("Dagsbanner");
+    expect(tueHtml).toContain("Hele dagen");
     expect(tueHtml).toContain("Bio tur i byen");
 
     const direct = splitDayBannerLessons([

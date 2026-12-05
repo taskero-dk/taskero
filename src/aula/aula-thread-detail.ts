@@ -14,6 +14,13 @@ const AULA_MEDIA_PATH_RE =
 const NON_MEDIA_EXT_RE = /\.(?:svg|ico|html?|css|js|json|xml)$/i;
 const ATTACHMENT_OCR_CUE_RE =
   /(?<![\p{L}\d])(?:invitation\w*|fødselsdag\w*|foedselsdag\w*|tilmelding\w*|seddel|flyer|program|arrangement\w*|klassefest|forældrefest)(?![\p{L}\d])/iu;
+const RECURRING_DIGEST_THREAD_RE =
+  /^(?:ugebrev\w*|ugeplan\w*|nyhedsbrev\w*|madplan\w*|menuplan\w*)/iu;
+
+/** Returns true for recurring multi-week digest threads where older messages carry stale bulletins. */
+export function isRecurringDigestThread(subject: string): boolean {
+  return RECURRING_DIGEST_THREAD_RE.test(subject.trim());
+}
 
 /** Returns true when a thread subject or body cues an invitation/flyer/program attachment worth OCR scanning. */
 export function hasAttachmentOcrCue(
@@ -21,6 +28,46 @@ export function hasAttachmentOcrCue(
   bodyText: string,
 ): boolean {
   return ATTACHMENT_OCR_CUE_RE.test(`${subject} ${bodyText}`);
+}
+
+/** Returns true when a cached thread needs an attachment refresh (stale URL or legacy pre-th2 zero-attachment check). */
+export function needsThreadAttachmentRefresh(params: {
+  reusePrev: boolean;
+  prevThread?: {
+    bodyText: string;
+    actionable: boolean;
+    attachments: AulaAttachment[];
+    contentHash: string;
+  };
+  subject: string;
+  attCache?: Record<string, string>;
+  freshLmAttachments: AulaAttachment[];
+  isExcluded: boolean;
+  isEventThread: boolean;
+}): boolean {
+  const { prevThread } = params;
+  if (!params.reusePrev || !prevThread || params.isExcluded) return false;
+  const cue =
+    params.isEventThread ||
+    prevThread.actionable ||
+    hasAttachmentOcrCue(params.subject, prevThread.bodyText);
+  if (!cue) return false;
+  if (
+    prevThread.attachments.length === 0 &&
+    !isRecurringDigestThread(params.subject) &&
+    !prevThread.contentHash.startsWith("th2:")
+  ) {
+    return true;
+  }
+  if (!params.attCache) return false;
+  return prevThread.attachments.some(
+    (att) =>
+      att.kind !== "other" &&
+      !params.attCache?.[att.id] &&
+      !params.freshLmAttachments.some(
+        (fresh) => fresh.id === att.id && fresh.url.trim().length > 0,
+      ),
+  );
 }
 
 /** Returns true strictly for HTTPS media URLs hosted on aula.dk or *.aula.dk. */
@@ -201,10 +248,32 @@ export interface ThreadMessagesDetailResult {
   rawMergedKeys: Record<string, unknown>;
 }
 
+function extractMessageContent(msg: Record<string, unknown>): {
+  html: string;
+  attachments: AulaAttachment[];
+} {
+  const html =
+    msg.text && typeof msg.text === "object"
+      ? String(
+          (msg.text as Record<string, unknown>).html ??
+            (msg.text as Record<string, unknown>).text ??
+            "",
+        )
+      : String(msg.text ?? "");
+  return {
+    html,
+    attachments: mergeAulaAttachments(
+      parseAulaAttachments(msg.attachments),
+      extractInlineAulaImageAttachments(html),
+    ),
+  };
+}
+
 export async function fetchThreadMessagesDetail(params: {
   bridge: TaskeroBridge;
   apiUrl: string;
   threadId: string;
+  subject?: string;
   rawThread: Record<string, unknown>;
   latestMessage: Record<string, unknown>;
   publishedAt: string;
@@ -258,38 +327,63 @@ export async function fetchThreadMessagesDetail(params: {
   const latestDateIso =
     toCopenhagenDateIso(String(params.latestMessage.sendDateTime ?? "")) ??
     toCopenhagenDateIso(params.publishedAt);
+  const threadSubject =
+    params.subject ?? String(params.rawThread.subject ?? "");
+  const recurringDigest = isRecurringDigestThread(threadSubject);
+  const scanLimit = recurringDigest
+    ? Math.min(msgs.length, 5)
+    : Math.min(msgs.length, 25);
+  let detailAttachments: AulaAttachment[] = [];
   const texts: string[] = [];
-  for (let idx = 0; idx < Math.min(msgs.length, 5); idx += 1) {
+  for (let idx = 0; idx < scanLimit; idx += 1) {
     const m = msgs[idx];
     if (!m) continue;
-    if (Array.isArray(m.regardingChildren)) {
-      extraRegarding = [...extraRegarding, ...m.regardingChildren];
-    }
-    if (Array.isArray(m.recipients)) {
-      extraRecipients = [...extraRecipients, ...m.recipients];
+    if (idx < 5) {
+      if (Array.isArray(m.regardingChildren)) {
+        extraRegarding = [...extraRegarding, ...m.regardingChildren];
+      }
+      if (Array.isArray(m.recipients)) {
+        extraRecipients = [...extraRecipients, ...m.recipients];
+      }
     }
     const mDateIso = toCopenhagenDateIso(String(m.sendDateTime ?? ""));
-    const staleInThread =
-      Boolean(latestDateIso && mDateIso) &&
-      Math.abs(diffDaysIso(latestDateIso as string, mDateIso as string)) > 4;
-    if (staleInThread && texts.length > 0) continue;
-    const mHtml =
-      m.text && typeof m.text === "object"
-        ? String(
-            (m.text as Record<string, unknown>).html ??
-              (m.text as Record<string, unknown>).text ??
-              "",
-          )
-        : String(m.text ?? "");
-    const msgAtts = mergeAulaAttachments(
-      parseAulaAttachments(m.attachments),
-      extractInlineAulaImageAttachments(mHtml),
-    );
-    const clean = stripHtmlToText(mHtml);
-    if (clean && !staleInThread) texts.push(clean);
-    if (!staleInThread) {
-      attachments = mergeAulaAttachments(msgAtts, attachments);
+    const ageDiffDays =
+      latestDateIso && mDateIso
+        ? Math.abs(diffDaysIso(latestDateIso, mDateIso))
+        : 0;
+    const staleText = Boolean(latestDateIso && mDateIso) && ageDiffDays > 4;
+    const keepAttachments = recurringDigest
+      ? !staleText
+      : !latestDateIso || !mDateIso || ageDiffDays <= 60;
+    const { html: mHtml, attachments: msgAtts } = extractMessageContent(m);
+    if (idx < 5 && !(staleText && texts.length > 0)) {
+      const clean = stripHtmlToText(mHtml);
+      if (clean && !staleText) texts.push(clean);
     }
+    if (keepAttachments && msgAtts.length > 0) {
+      detailAttachments = mergeAulaAttachments(detailAttachments, msgAtts);
+    }
+  }
+  if (
+    !recurringDigest &&
+    params.rawThread.firstMessage &&
+    typeof params.rawThread.firstMessage === "object"
+  ) {
+    const firstMsg = params.rawThread.firstMessage as Record<string, unknown>;
+    const fmDateIso = toCopenhagenDateIso(String(firstMsg.sendDateTime ?? ""));
+    const fmRecent =
+      !latestDateIso ||
+      !fmDateIso ||
+      Math.abs(diffDaysIso(latestDateIso, fmDateIso)) <= 60;
+    if (fmRecent) {
+      const { attachments: fmAtts } = extractMessageContent(firstMsg);
+      if (fmAtts.length > 0) {
+        detailAttachments = mergeAulaAttachments(detailAttachments, fmAtts);
+      }
+    }
+  }
+  if (detailAttachments.length > 0) {
+    attachments = mergeAulaAttachments(detailAttachments, attachments);
   }
   if (texts.length > 0) bodyText = texts.join("\n\n");
 

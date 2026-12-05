@@ -129,7 +129,7 @@ class AulaSyncWorker(
                 .build()
             wm.enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                ExistingPeriodicWorkPolicy.KEEP,
                 req
             )
         }

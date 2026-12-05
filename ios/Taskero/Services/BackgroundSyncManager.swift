@@ -52,9 +52,57 @@ public final class BackgroundSyncManager {
         scheduleOvernightSync()
     }
 
+    public static func nextSfoRefreshInterval(now: Date = Date()) -> TimeInterval {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Copenhagen") ?? TimeZone(secondsFromGMT: 3600)!
+        let comps = cal.dateComponents([.weekday, .hour, .minute], from: now)
+        let weekday = comps.weekday ?? 1
+        let mins = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        let startOfDay = cal.startOfDay(for: now)
+
+        func nextWeekdayOpen(from base: Date) -> Date {
+            let baseStart = cal.startOfDay(for: base)
+            let w = cal.component(.weekday, from: base)
+            if w != 1 && w != 7,
+               let openToday = cal.date(byAdding: .minute, value: 7 * 60 + 5, to: baseStart),
+               base < openToday {
+                return openToday
+            }
+            for offset in 1...7 {
+                guard let day = cal.date(byAdding: .day, value: offset, to: baseStart) else { continue }
+                let dw = cal.component(.weekday, from: day)
+                if dw != 1 && dw != 7,
+                   let open = cal.date(byAdding: .minute, value: 7 * 60 + 5, to: day) {
+                    return open
+                }
+            }
+            return base.addingTimeInterval(15 * 60)
+        }
+
+        if weekday == 1 || weekday == 7 || mins > 17 * 60 + 45 {
+            return max(60, nextWeekdayOpen(from: now).timeIntervalSince(now))
+        }
+        if mins < 7 * 60 {
+            if let openToday = cal.date(byAdding: .minute, value: 7 * 60 + 5, to: startOfDay) {
+                return max(60, openToday.timeIntervalSince(now))
+            }
+        }
+        if mins < 12 * 60 {
+            if let noonAt = cal.date(byAdding: .minute, value: 12 * 60, to: startOfDay) {
+                return min(900, max(60, noonAt.timeIntervalSince(now)))
+            }
+            return 900
+        }
+        if let closeAt = cal.date(byAdding: .minute, value: 17 * 60 + 45, to: startOfDay),
+           now.addingTimeInterval(600) <= closeAt {
+            return 600
+        }
+        return max(60, nextWeekdayOpen(from: now).timeIntervalSince(now))
+    }
+
     private func scheduleSfoRefresh() {
         let req = BGAppRefreshTaskRequest(identifier: Self.sfoRefreshTaskId)
-        req.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        req.earliestBeginDate = Date(timeIntervalSinceNow: Self.nextSfoRefreshInterval())
         try? BGTaskScheduler.shared.submit(req)
     }
 

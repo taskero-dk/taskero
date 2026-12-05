@@ -1,4 +1,4 @@
-import { parseIsoParts, type TimetableLesson } from "skole-parser";
+import type { TimetableLesson } from "skole-parser";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   toCopenhagenDateIso,
@@ -14,14 +14,22 @@ import type {
   ClassmateBirthday,
   MeetingItem,
 } from "../types.ts";
+import {
+  ClassmateBirthdaysCard,
+  DaycareMeetingsAndBirthdaysSection,
+  formatBirthdayDateBadge,
+  resolveSkemaWarningChildren,
+} from "./AulaBirthdaysAndScheduleHelpers.tsx";
 import { InboxPostCard, InboxThreadCard } from "./AulaInboxCards.tsx";
 import {
   buildSkemaWeekView,
   type SkemaViewOptions,
 } from "./AulaScheduleSection.tsx";
 import { AulaSkemaCard } from "./AulaSkemaCard.tsx";
-import { BellOffIcon, CakeIcon, CheckIcon } from "./Icons.tsx";
+import { BellOffIcon, CheckIcon } from "./Icons.tsx";
 import { SkoleHjemMeetingsCard } from "./SkoleHjemMeetingsCard.tsx";
+
+export { DaycareMeetingsAndBirthdaysSection, formatBirthdayDateBadge };
 
 type ScheduleProps = SkemaViewOptions & {
   lessons: TimetableLesson[];
@@ -35,25 +43,6 @@ type ScheduleProps = SkemaViewOptions & {
 
 const CARD_CLS =
   "paper-card rounded-[20px] border border-hairline bg-card p-3.5";
-const DA_WEEKDAYS = ["Søn", "Man", "Tir", "Ons", "Tor", "Fre", "Lør"] as const;
-
-/** Formats a birthday badge as `Tir 1/12 · i morgen` (falls back to raw string on invalid ISO). */
-export function formatBirthdayDateBadge(
-  nextDateIso: string,
-  daysUntil: number,
-): string {
-  const pt = parseIsoParts(nextDateIso);
-  const d = pt
-    ? `${DA_WEEKDAYS[new Date(Date.UTC(pt.year, pt.month - 1, pt.day)).getUTCDay()] ?? ""} ${pt.day}/${pt.month}`.trim()
-    : nextDateIso;
-  const rel =
-    daysUntil <= 0
-      ? "i dag"
-      : daysUntil === 1
-        ? "i morgen"
-        : `om ${daysUntil} d.`;
-  return `${d} · ${rel}`;
-}
 
 export function ScheduleMeetingsSection(p: ScheduleProps) {
   const { lessons, meetings, birthdays, matchesChild: mc } = p;
@@ -78,66 +67,32 @@ export function ScheduleMeetingsSection(p: ScheduleProps) {
       childOrder: p.childOrder,
     },
   );
+  const warningChildren = resolveSkemaWarningChildren({
+    model,
+    ugeplaner: byC(p.ugeplaner),
+    threads: byC(p.threads),
+    posts: byC(p.posts),
+    actions: p.actions?.filter((a) => !a.child || mc(a.child)),
+    matchesChild: mc,
+  });
   const visM = meetings.filter((m) => mc(m.childName));
-  const visB = birthdays
-    .filter((b) => mc(b.childName))
-    .slice()
-    .sort(
-      (a, b) =>
-        a.daysUntil - b.daysUntil ||
-        a.nextDateIso.localeCompare(b.nextDateIso) ||
-        a.name.localeCompare(b.name),
-    );
-  const dcB = (b: ClassmateBirthday) =>
-    b.turningAge !== null && b.turningAge <= 5;
-  const isDc =
-    p.presenceScope === "daycare" || (visB.length > 0 && visB.every(dcB));
-  const isMix = !isDc && (p.presenceScope === "mixed" || visB.some(dcB));
-  const bHdr = isDc
-    ? "Fødselsdage på stuen"
-    : isMix
-      ? "Fødselsdage"
-      : "Klassekammeraters fødselsdage";
-  const bEmp = `Ingen ${isDc ? "fødselsdage på stuen" : isMix ? "fødselsdage" : "klassefødselsdage"} inden for 28 dage.`;
+  const visB = birthdays.filter((b) => mc(b.childName));
   const cards = [
     <SkoleHjemMeetingsCard key="meetings" meetings={visM} />,
-    <AulaSkemaCard key="skema" model={model} />,
+    <AulaSkemaCard
+      key="skema"
+      model={model}
+      warningChildren={warningChildren}
+    />,
   ];
 
   return (
     <section class="space-y-3">
       {visM.some((m) => !m.booked) ? cards : [cards[1], cards[0]]}
-      <div class={CARD_CLS}>
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="flex items-center gap-2 font-display text-base font-semibold tracking-[-0.012em] text-ink">
-            <CakeIcon class="h-[18px] w-[18px] shrink-0 text-ochre" />
-            <span>{bHdr}</span>
-          </h3>
-          <span class="tnum text-[11px] font-semibold text-ink-subtle">
-            4 uger
-          </span>
-        </div>
-        {visB.length === 0 ? (
-          <p class="mt-2 text-xs text-ink-muted">{bEmp}</p>
-        ) : (
-          <ul class="mt-2.5 space-y-1.5 text-xs">
-            {visB.map((b) => (
-              <li
-                key={`${b.childName}-${b.profileId}`}
-                class="tnum flex flex-wrap items-center justify-between gap-1.5 rounded-xl bg-tinted px-3 py-2"
-              >
-                <span class="min-w-0 font-semibold text-ink">
-                  {b.name} ({b.childName})
-                  {b.turningAge ? ` · ${b.turningAge} år` : ""}
-                </span>
-                <span class="tnum shrink-0 rounded-full bg-ochre-tint px-2 py-0.5 text-[11px] font-semibold text-ochre-ink">
-                  {formatBirthdayDateBadge(b.nextDateIso, b.daysUntil)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <ClassmateBirthdaysCard
+        birthdays={visB}
+        presenceScope={p.presenceScope}
+      />
     </section>
   );
 }
@@ -159,6 +114,7 @@ interface SilentInboxProps {
 export function SilentInboxSection(p: SilentInboxProps) {
   const { threads, posts, seenKeys, selectedChild, focusRequest: fr } = p;
   const [onlyActionable, setOnlyActionable] = useState(!fr?.includeAllInInbox);
+  const [showSeen, setShowSeen] = useState(false);
   const [showShared, setShowShared] = useState(
     Boolean(fr?.includeSharedInInbox),
   );
@@ -189,8 +145,10 @@ export function SilentInboxSection(p: SilentInboxProps) {
   }, [fr?.seq, activeFocusKey]);
 
   const seenSet = new Set(seenKeys);
+  const matchesScope = (childName?: string) =>
+    doesChildFilterMatch(childName, selectedChild, showShared);
   const isOpen = (k: string, x: { actionable: boolean }) =>
-    !seenSet.has(k) && (!onlyActionable || x.actionable);
+    !onlyActionable || ((showSeen || !seenSet.has(k)) && x.actionable);
   const vis = <T extends { childName?: string; actionable: boolean }>(
     list: T[],
     keyOf: (item: T) => string,
@@ -198,24 +156,37 @@ export function SilentInboxSection(p: SilentInboxProps) {
     list.filter((x) => {
       const k = keyOf(x);
       return (
-        k === activeFocusKey ||
-        (doesChildFilterMatch(x.childName, selectedChild, showShared) &&
-          isOpen(k, x))
+        k === activeFocusKey || (matchesScope(x.childName) && isOpen(k, x))
       );
     });
   const visibleThreads = vis(threads, (t) => `th:${t.threadId}`);
   const visiblePosts = vis(posts, (post) => `post:${post.postId}`);
+  const scopedThreads = threads.filter((t) => matchesScope(t.childName));
+  const scopedPosts = posts.filter((post) => matchesScope(post.childName));
+  const scopedTotal = scopedThreads.length + scopedPosts.length;
+  const seenInScope =
+    scopedThreads.filter((t) => seenSet.has(`th:${t.threadId}`)).length +
+    scopedPosts.filter((post) => seenSet.has(`post:${post.postId}`)).length;
   const unassignedCount =
     selectedChild === "ALL"
       ? 0
-      : threads.filter((t) => !t.childName && isOpen(`th:${t.threadId}`, t))
-          .length +
-        posts.filter((x) => !x.childName && isOpen(`post:${x.postId}`, x))
-          .length;
+      : threads.filter(
+          (t) =>
+            !t.childName &&
+            (!onlyActionable ||
+              (!seenSet.has(`th:${t.threadId}`) && t.actionable)),
+        ).length +
+        posts.filter(
+          (x) =>
+            !x.childName &&
+            (!onlyActionable ||
+              (!seenSet.has(`post:${x.postId}`) && x.actionable)),
+        ).length;
 
   const cardProps = <T,>(key: string, onRep?: (item: T) => void, item?: T) => ({
     focused: key === activeFocusKey,
     expanded: Boolean(expanded[key]),
+    isSeen: seenSet.has(key),
     highlightQuery: key === activeFocusKey ? fr?.highlightQuery : undefined,
     scanningId,
     setCardRef: (el: HTMLElement | null) => {
@@ -236,18 +207,19 @@ export function SilentInboxSection(p: SilentInboxProps) {
     ...visibleThreads.map((t) => `th:${t.threadId}`),
     ...visiblePosts.map((post) => `post:${post.postId}`),
   ];
+  const unseenVisKeys = allVisKeys.filter((k) => !seenSet.has(k));
 
   return (
     <section class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-pine-border bg-pine-soft px-3.5 py-2.5 text-xs text-pine-soft-ink">
         <span class="inline-flex min-w-0 items-center gap-2">
           <BellOffIcon class="h-4 w-4 shrink-0 text-pine dark:text-ok" />
-          <span>Læst lokalt uden læsekvittering i Aula (kun GET)</span>
+          <span>Åbnes privat - Aula markerer ikke beskeden som læst</span>
         </span>
-        {allVisKeys.length > 0 && (
+        {unseenVisKeys.length > 0 && (
           <button
             type="button"
-            onClick={() => p.onMarkSeen(allVisKeys)}
+            onClick={() => p.onMarkSeen(unseenVisKeys)}
             class="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl bg-pine px-3 py-1 text-[11px] font-semibold text-pine-ink"
           >
             <span>Markér alle som set</span>
@@ -268,11 +240,23 @@ export function SilentInboxSection(p: SilentInboxProps) {
                 : "border border-hairline bg-card text-ink-muted"
             }`}
           >
-            {val
-              ? "Kun med handling"
-              : `Vis alle (${threads.length + posts.length})`}
+            {val ? "Kun med handling" : `Vis alle (${scopedTotal})`}
           </button>
         ))}
+        {onlyActionable && seenInScope > 0 && (
+          <button
+            type="button"
+            aria-pressed={showSeen}
+            onClick={() => setShowSeen((v) => !v)}
+            class={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              showSeen
+                ? "bg-pine text-pine-ink"
+                : "border border-hairline bg-card text-ink-muted"
+            }`}
+          >
+            Inkl. læste ({seenInScope})
+          </button>
+        )}
         {selectedChild !== "ALL" && unassignedCount > 0 && (
           <button
             type="button"
@@ -312,22 +296,22 @@ export function SilentInboxSection(p: SilentInboxProps) {
               : "Ingen beskeder eller opslag at vise."}
           </p>
           <div class="flex flex-wrap gap-2">
-            {onlyActionable && threads.length + posts.length > 0 && (
+            {onlyActionable && scopedTotal > 0 && (
               <button
                 type="button"
                 onClick={() => setOnlyActionable(false)}
                 class="rounded-[13px] bg-pine px-3.5 py-1.5 text-xs font-semibold text-pine-ink"
               >
-                Vis alle ({threads.length + posts.length})
+                Vis alle ({scopedTotal})
               </button>
             )}
-            {seenKeys.length > 0 && p.onClearSeen && (
+            {onlyActionable && seenInScope > 0 && (
               <button
                 type="button"
-                onClick={p.onClearSeen}
+                onClick={() => setShowSeen(true)}
                 class="rounded-[13px] border border-hairline bg-tinted px-3.5 py-1.5 text-xs font-semibold text-ink"
               >
-                Vis {seenKeys.length} markeret som set
+                Vis {seenInScope} markeret som set
               </button>
             )}
           </div>

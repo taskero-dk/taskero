@@ -168,12 +168,22 @@ describe("Build 39 SFO statusCode 6/7, benchmark note, beta prompt UI & version"
     );
     expect(sfoHtml).toContain("I SFO · Skovbunden");
     expect([
-      lbl({ status: 9, checkInTime: "08:05:00" }),
+      lbl({ status: 11, checkInTime: "08:05:00" }),
       lbl({ status: 12, location: "Musikrummet" }),
-      lbl({ status: 9 }),
-      lbl({ status: 9, checkInTime: "08:05:00", checkOutTime: "15:10:00" }),
+      lbl({ status: 11 }),
+      lbl({ status: 11, checkInTime: "08:05:00", checkOutTime: "15:10:00" }),
       lbl({ status: -1, checkInTime: "08:05:00" }),
-    ]).toEqual(["Til stede", "Til stede", "Ukendt", "Ukendt", "Ukendt"]);
+      lbl({ status: 9 }),
+      lbl({ status: 9, checkInTime: "08:05:00" }),
+    ]).toEqual([
+      "Til stede",
+      "Til stede",
+      "Ukendt",
+      "Ukendt",
+      "Ukendt",
+      "Ikke mødt",
+      "Ikke mødt",
+    ]);
   });
 
   it("includes trimmed scrubbed note (<=240 chars) in bundle & resets native cooldown on ok", async () => {
@@ -313,12 +323,12 @@ describe("Build 39 SFO statusCode 6/7, benchmark note, beta prompt UI & version"
         onSendSnapshot: async () => ({ ok: true, reportId: "rep-1" }),
       }),
     );
-    for (const s of "Beta-feedback · 1 tryk|Anonymisér navne|Udelad private notater|Valgfri kort kommentar (f.eks. manglende komme/gå-sted)|Send beta-snapshot nu|Ikke nu".split(
+    for (const s of "Beta-feedback · 1 tryk|Anonymisering er altid slået til:|private notater udelades altid|Valgfri kort kommentar (f.eks. manglende komme/gå-sted)|Send beta-snapshot nu|Ikke nu".split(
       "|",
     )) {
       expect(modalHtml).toContain(s);
     }
-    expect(modalHtml.match(/type="checkbox"[^>]*checked/g)?.length).toBe(2);
+    expect(modalHtml.match(/type="checkbox"/g)).toBeNull();
 
     const betaAcct = acct();
     const pioneerAcct = acct({
@@ -331,13 +341,13 @@ describe("Build 39 SFO statusCode 6/7, benchmark note, beta prompt UI & version"
     ]).toEqual([true, false, false]);
   });
 
-  it("enforces APP_VERSION_CODE === 46, line limits & zero banned Danish copy", () => {
+  it("enforces APP_VERSION_CODE === 52, line limits & zero banned Danish copy", () => {
     expect([
       APP_VERSION,
       APP_VERSION_CODE,
       fbApi.APP_VERSION,
       fbApi.APP_VERSION_CODE,
-    ]).toEqual(["0.3.14-beta", 46, "0.3.14-beta", 46]);
+    ]).toEqual(["0.3.14-beta", 52, "0.3.14-beta", 52]);
     const banned =
       /rolig|hjælp os forbedre|\bassistent|\bstøtter Aula\b|hvis du stadig driller/i;
     const files =

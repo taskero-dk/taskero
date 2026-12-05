@@ -1,3 +1,4 @@
+import { useState } from "preact/hooks";
 import { useShowHomeworkPreference } from "../aula/homework-extractor.ts";
 import type { UserNoiseProfile } from "../types.ts";
 import { FilterIcon, TrashIcon, XIcon } from "./Icons.tsx";
@@ -29,8 +30,10 @@ export function NoiseLearningCard({
   onOpenBetaGuide,
 }: NoiseLearningCardProps) {
   const [showHomework, setShowHomework] = useShowHomeworkPreference();
+  const [confirmReset, setConfirmReset] = useState(false);
   const rules = noiseProfile?.learnedRules ?? [];
   const dismissedCount = noiseProfile?.dismissedIds.length ?? 0;
+  const hasFilterItems = rules.length > 0 || dismissedCount > 0;
 
   return (
     <section class="paper-card space-y-3 rounded-[20px] border border-hairline bg-card p-4 text-ink">
@@ -121,10 +124,10 @@ export function NoiseLearningCard({
             <span>Beta- &amp; feedback-guide</span>
           </button>
         )}
-        {(rules.length > 0 || dismissedCount > 0) && (
+        {hasFilterItems && !confirmReset && (
           <button
             type="button"
-            onClick={onResetFilter}
+            onClick={() => setConfirmReset(true)}
             class="inline-flex min-h-[38px] items-center gap-1.5 rounded-[13px] border border-clay-border bg-clay-tint px-3 py-1.5 text-xs font-semibold text-clay-ink"
           >
             <TrashIcon class="h-3.5 w-3.5 shrink-0" />
@@ -132,6 +135,35 @@ export function NoiseLearningCard({
           </button>
         )}
       </div>
+
+      {hasFilterItems && confirmReset && (
+        <div class="space-y-2 rounded-2xl border border-clay-border bg-clay-tint p-3 text-xs text-ink">
+          <p class="font-semibold text-clay-ink">
+            Nulstil hele støjfilteret? Alle {rules.length}{" "}
+            {rules.length === 1 ? "lært regel" : "lærte regler"} og{" "}
+            {dismissedCount} skjulte kort vises i Overblik igen.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmReset(false);
+                onResetFilter();
+              }}
+              class="min-h-[38px] rounded-[13px] bg-clay px-3 py-1.5 font-semibold text-pine-ink"
+            >
+              Ja, nulstil støjfilter
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmReset(false)}
+              class="min-h-[38px] rounded-[13px] border border-hairline bg-card px-3 py-1.5 font-semibold text-ink"
+            >
+              Annuller
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

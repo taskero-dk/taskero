@@ -5,12 +5,18 @@ import { doesChildFilterMatch } from "./child-attribution.ts";
 export type PresenceScope = "daycare" | "mixed" | "school";
 type ChildRef = Partial<AulaChild> | null | undefined;
 
+export interface ScopeDayCopy {
+  todayLabel: string;
+  nextDayLabel: string;
+  placeLabel: string;
+}
+
 const DC_INST =
   /vuggestue|børnehave(?!klasse)|dagtilbud|daginst|skovbørnehave|skovvuggestue|skovbhv|børnehus/i;
 const DC_GRP =
   /(?:^|[^a-zæøå0-9_])(?:stue[nr]?|krybbe[nr]?|vuggestue|børnehave(?!klasse)|dagtilbud)(?=$|[^a-zæøå0-9_])|[a-zæøå]+stue[nr]?(?=$|[^a-zæøå0-9_])/i;
 const SCH_INST =
-  /(?:^|[^a-zæøå0-9_])(?:skole|sfo|fritidshjem|børnehaveklasse|indskoling)(?=$|[^a-zæøå0-9_])/i;
+  /(?!førskole)(?:(?:^|[^a-zæøå0-9_])(?:skole[nr]?|sfo|fritidshjem|børnehaveklasse|indskoling)(?=$|[^a-zæøå0-9_])|[a-zæøå]+skole[nr]?(?=$|[^a-zæøå0-9_]))/i;
 const SCH_CLS = /^\s*\d{1,2}\s*\.?\s*[a-zæøå]?\s*$/i;
 const SFO_RE = /(?:^|[^a-zæøå0-9_])sfo(?=$|[^a-zæøå0-9_])/i;
 
@@ -42,8 +48,38 @@ const isMetaDc = (c?: ChildRef) =>
       !SCH_CLS.test(c.className ?? "") &&
       c.groupNames?.some(isDaycareGroupName),
   );
+const isSchMeta = (c?: ChildRef) =>
+  Boolean(
+    c &&
+      (SCH_INST.test(c.institutionName ?? "") ||
+        SCH_CLS.test(c.className ?? "") ||
+        c.groupNames?.some((g) => SCH_CLS.test(g) || SCH_INST.test(g))),
+  );
 
-/** True when child/scope has 0 lessons & 0 ugeplaner and daycare signals or empty-school scope. */
+/** Returns neutral wording (`Dagen i dag` / `Næste hverdag`) for mixed daycare+school families. */
+export function resolveScopeDayCopy(scope: PresenceScope): ScopeDayCopy {
+  if (scope === "daycare") {
+    return {
+      todayLabel: "I institutionen i dag",
+      nextDayLabel: "Næste dag",
+      placeLabel: "I institutionen",
+    };
+  }
+  if (scope === "mixed") {
+    return {
+      todayLabel: "Dagen i dag",
+      nextDayLabel: "Næste hverdag",
+      placeLabel: "Dagen i dag",
+    };
+  }
+  return {
+    todayLabel: "På skolen i dag",
+    nextDayLabel: "Næste skoledag",
+    placeLabel: "På skolen",
+  };
+}
+
+/** True when child/scope has 0 own lessons & 0 own ugeplaner and daycare signals or empty-school scope. */
 export function isChildDaycare(p: {
   child?: ChildRef;
   lessons?: readonly TimetableLesson[];
@@ -52,17 +88,19 @@ export function isChildDaycare(p: {
   hasScopePresenceOrPosts?: boolean;
 }): boolean {
   const [l, u, c] = [p.lessons ?? [], p.ugeplaner ?? [], p.child];
-  if (
-    l.some((x) => matchKid(c, x.child)) ||
-    u.some((x) => (c?.id && x.childId === c.id) || matchKid(c, x.childName))
-  )
-    return false;
+  const ownL = c ? l.filter((x) => matchKid(c, x.child)) : l;
+  const ownU = c
+    ? u.filter((x) => (c.id && x.childId === c.id) || matchKid(c, x.childName))
+    : u;
+  if (ownL.length > 0 || ownU.length > 0) return false;
   const own = (p.presence ? [p.presence].flat() : []).filter(
     (x) => (c?.id && x.childId === c.id) || matchKid(c, x.childName),
   );
   if (isMetaDc(c) || own.some(isDaycarePresence)) return true;
-  if (own.some(isSchP)) return false;
-  return l.length === 0 && u.length === 0 && Boolean(p.hasScopePresenceOrPosts);
+  if (own.some(isSchP) || isSchMeta(c)) return false;
+  return (
+    ownL.length === 0 && ownU.length === 0 && Boolean(p.hasScopePresenceOrPosts)
+  );
 }
 
 /** Resolves whether the active child filter covers daycare-only, mixed, or school-only children. */
@@ -86,9 +124,16 @@ export function resolvePresenceScope(p: {
     return empty || pres.some((x) => mc(x.childName) && isDaycarePresence(x))
       ? "daycare"
       : "school";
-  const dc = kids.filter((c) =>
-    isChildDaycare({ ...p, child: c, hasScopePresenceOrPosts: empty }),
-  ).length;
+  const dc = kids.filter((c) => {
+    const hasOwnPresence = pres.some(
+      (x) => (c.id && x.childId === c.id) || matchKid(c, x.childName),
+    );
+    return isChildDaycare({
+      ...p,
+      child: c,
+      hasScopePresenceOrPosts: empty || hasOwnPresence,
+    });
+  }).length;
   return dc === 0 ? "school" : dc === kids.length ? "daycare" : "mixed";
 }
 

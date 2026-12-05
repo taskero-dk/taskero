@@ -6,6 +6,7 @@ import { TASKERO_API_BASE } from "./taskero-account-api.ts";
 export { sha256DomainHex };
 
 export const AULA_BIND_CACHE_KEY = "taskero_aula_bind_v1";
+export const AULA_BIND_OVERLAP_KEY = "taskero_aula_overlap_v1";
 export const MAX_AULA_CHILD_HASHES = 20;
 
 export type AulaBindOverlapStatus = "matched" | "none" | "pending_owner";
@@ -21,7 +22,9 @@ export interface AulaBindResult {
   overlapStatus?: AulaBindOverlapStatus;
   error?: string;
 }
-type StorageLike = Pick<Storage, "getItem" | "setItem">;
+type StorageLike = Pick<Storage, "getItem" | "setItem"> & {
+  removeItem?: (key: string) => void;
+};
 interface BindOptions {
   bridge: TaskeroBridge;
   guardianUserId: string;
@@ -120,6 +123,27 @@ async function postAulaBindRequest(
   }
 }
 
+export function readStoredAulaOverlapStatus(
+  custom?: StorageLike | null,
+): AulaBindOverlapStatus | null {
+  try {
+    const raw = safeStorage(custom)?.getItem(AULA_BIND_OVERLAP_KEY);
+    return raw === "matched" || raw === "none" || raw === "pending_owner"
+      ? raw
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearAulaBindState(custom?: StorageLike | null): void {
+  try {
+    const store = safeStorage(custom);
+    store?.removeItem?.(AULA_BIND_CACHE_KEY);
+    store?.removeItem?.(AULA_BIND_OVERLAP_KEY);
+  } catch {}
+}
+
 /**
  * Binds hashed Aula guardian & child IDs to the Taskero account (Option A).
  * Skips POST on matching cache, fails open on offline/503, and flags `403 guardian_hash_mismatch`.
@@ -163,6 +187,13 @@ export async function bindAulaAccount(
   if (res.status >= 200 && res.status < 300 && data.ok !== false) {
     try {
       store?.setItem(AULA_BIND_CACHE_KEY, cacheKey);
+      if (
+        data.overlapStatus === "matched" ||
+        data.overlapStatus === "none" ||
+        data.overlapStatus === "pending_owner"
+      ) {
+        store?.setItem(AULA_BIND_OVERLAP_KEY, data.overlapStatus);
+      }
     } catch {}
     return {
       ok: true,

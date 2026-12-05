@@ -1,3 +1,4 @@
+import { useState } from "preact/hooks";
 import type { LocalModelSpec } from "../types.ts";
 import { CpuIcon, DownloadIcon, FlaskIcon, TrashIcon } from "./Icons.tsx";
 
@@ -30,6 +31,8 @@ export function ReadyModelActions({
   onDeleteModel,
   onTestModel,
 }: ReadyModelActionsProps) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
   return (
     <div class="space-y-2">
       <div class="flex items-center justify-between gap-2 rounded-2xl border border-pine-border bg-ok-tint px-3.5 py-2.5 text-xs">
@@ -87,13 +90,42 @@ export function ReadyModelActions({
         <button
           type="button"
           disabled={busy || testing}
-          onClick={onDeleteModel}
+          onClick={() => setConfirmDelete(true)}
           class="flex min-h-[42px] items-center justify-center gap-1.5 rounded-[13px] border border-clay-border bg-clay-tint px-3 py-2 text-xs font-semibold text-clay-ink"
         >
           <TrashIcon class="h-4 w-4 shrink-0" />
           <span>Fjern model</span>
         </button>
       </div>
+      {confirmDelete && (
+        <div class="space-y-2 rounded-2xl border border-clay-border bg-clay-tint p-3 text-xs text-ink">
+          <p class="font-semibold text-clay-ink">
+            Fjern {installedLabel}? Modellen fylder {selectedModel.sizeLabel} og
+            skal hentes igen, hvis du vil bruge den senere.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setConfirmDelete(false);
+                onDeleteModel();
+              }}
+              class="min-h-[38px] rounded-[13px] bg-clay px-3 py-1.5 font-semibold text-pine-ink disabled:opacity-50"
+            >
+              Ja, fjern model
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmDelete(false)}
+              class="min-h-[38px] rounded-[13px] border border-hairline bg-card px-3 py-1.5 font-semibold text-ink disabled:opacity-50"
+            >
+              Annuller
+            </button>
+          </div>
+        </div>
+      )}
       <button
         type="button"
         disabled={busy || testing}

@@ -12,7 +12,7 @@ import {
 import { resolveActionSource } from "../src/aula/source-message-lookup.ts";
 import { NoiseLearningCard } from "../src/components/NoiseLearningCard.tsx";
 import { OverblikTab } from "../src/components/OverblikTab.tsx";
-import type { UgeplanDocument } from "../src/types.ts";
+import type { AulaPostItem, UgeplanDocument } from "../src/types.ts";
 
 const TODAY = "2026-11-29";
 const g = globalThis as { localStorage?: unknown; window?: unknown };
@@ -194,12 +194,83 @@ describe("extractExplicitHomeworkActions", () => {
     const src = resolveActionSource({ ...state, ugeplaner: [doc] }, hw);
     expect(src?.kind).toBe("ugeplan");
   });
+
+  it("extracts booklet, Lektier til ugen, whole-week homework, and explicit Aula post homework with source lookup", () => {
+    const bioDoc = makeUgeplan({
+      id: "up-bio-w49",
+      plainText: [
+        "2026-11-30 · Biologi",
+        'Lektier: Læs kapitel 3 i hæftet "På tur i kroppen" inden onsdag.',
+      ].join("\n"),
+    });
+    const bioActs = extractExplicitHomeworkActions({
+      ugeplaner: [bioDoc],
+      todayIso: TODAY,
+    });
+    expect(bioActs).toHaveLength(1);
+    expect(bioActs[0]?.type).toBe("husk");
+    expect(bioActs[0]?.date).toBe("2026-12-02");
+    expect(bioActs[0]?.title).toContain("Lektie (Biologi)");
+    expect(bioActs[0]?.title).toContain("kapitel 3");
+
+    const weekDoc = makeUgeplan({
+      id: "up-week-phrases",
+      plainText: [
+        "Generelt om ugen",
+        "Lektier til ugen: Engelsk workbook s. 12-16 laves inden fredag.",
+        "Lektier hele ugen: Læs s. 12-16 i danskbogen 15 minutter dagligt.",
+      ].join("\n"),
+    });
+    const weekActs = extractExplicitHomeworkActions({
+      ugeplaner: [weekDoc],
+      todayIso: TODAY,
+    });
+    expect(weekActs).toHaveLength(2);
+    expect(weekActs.every((a) => a.date === "2026-12-04")).toBe(true);
+    expect(weekActs.map((a) => a.title).join(" | ")).toContain("workbook");
+    expect(weekActs.map((a) => a.title).join(" | ")).toContain("danskbogen");
+
+    const post: AulaPostItem = {
+      postId: "post-hw-1",
+      title: "Dansk i uge 49",
+      author: "Lærer",
+      institution: "Engbæk Skole",
+      groups: ["2.A"],
+      publishedAt: "2026-11-29T18:00:00Z",
+      childName: "Sofie",
+      bodyText: "Lektier til torsdag: Stavebogen s. 8-9 laves hjemme.",
+      isImportant: false,
+      actionable: true,
+      takeaway: "",
+      isMenu: false,
+      attachments: [],
+      googleDocLinks: [],
+      contentHash: "h-post-hw-1",
+    };
+    const postActs = extractExplicitHomeworkActions({
+      ugeplaner: [],
+      posts: [post],
+      todayIso: TODAY,
+    });
+    expect(postActs).toHaveLength(1);
+    expect(postActs[0]?.source).toBe("post");
+    expect(postActs[0]?.date).toBe("2026-12-03");
+    expect(postActs[0]?.title).toContain("Stavebogen");
+    const state = buildDemoState(TODAY);
+    const firstPostAct = postActs[0];
+    if (!firstPostAct) throw new Error("Expected post homework action");
+    const resolvedPost = resolveActionSource(
+      { ...state, posts: [post] },
+      firstPostAct,
+    );
+    expect(resolvedPost?.kind).toBe("post");
+  });
 });
 
 describe("Valg 2 preference persistence & Overblik/Settings UI toggle", () => {
-  it("defaults preference to false, persists updates, and toggles homework cards in OverblikTab and NoiseLearningCard", () => {
+  it("defaults preference to true, persists opt-out updates, and toggles homework cards in OverblikTab and NoiseLearningCard", () => {
     const store = installStorageMock();
-    expect(readShowHomeworkPreference()).toBe(false);
+    expect(readShowHomeworkPreference()).toBe(true);
 
     const events: unknown[] = [];
     (g.window as Window).addEventListener("taskero-homework-pref", (ev) => {
@@ -231,6 +302,30 @@ describe("Valg 2 preference persistence & Overblik/Settings UI toggle", () => {
       onOpenIntake: vi.fn(),
     };
 
+    const defaultOnHtml = renderToString(h(OverblikTab, baseProps));
+    expect(defaultOnHtml).toContain("Lektier (1) ✓");
+    expect(defaultOnHtml).toContain("På månen");
+    expect(defaultOnHtml).toContain("Udført");
+
+    const cardOnDefaultHtml = renderToString(
+      h(NoiseLearningCard, {
+        noiseProfile: undefined,
+        onRemoveRule: vi.fn(),
+        onResetFilter: vi.fn(),
+      }),
+    );
+    expect(cardOnDefaultHtml).toContain(
+      "Vis hjemmelektier i Overblik (fx Læsebogen og ugens læse-/skrivelektier)",
+    );
+    expect(
+      cardOnDefaultHtml.match(/type="checkbox"[^>]*checked/g)?.length,
+    ).toBe(1);
+
+    writeShowHomeworkPreference(false);
+    expect(store.get(SHOW_HOMEWORK_STORAGE_KEY)).toBe("0");
+    expect(readShowHomeworkPreference()).toBe(false);
+    expect(events).toEqual([false]);
+
     const offHtml = renderToString(h(OverblikTab, baseProps));
     expect(offHtml).toContain("Lektier (1)");
     expect(offHtml).not.toContain("På månen");
@@ -242,32 +337,11 @@ describe("Valg 2 preference persistence & Overblik/Settings UI toggle", () => {
         onResetFilter: vi.fn(),
       }),
     );
-    expect(cardOffHtml).toContain(
-      "Vis hjemmelektier i Overblik (fx Læsebogen og ugens læse-/skrivelektier)",
-    );
     expect(cardOffHtml.match(/type="checkbox"[^>]*checked/g)).toBeNull();
 
     writeShowHomeworkPreference(true);
     expect(store.get(SHOW_HOMEWORK_STORAGE_KEY)).toBe("1");
     expect(readShowHomeworkPreference()).toBe(true);
-    expect(events).toEqual([true]);
-
-    const onHtml = renderToString(h(OverblikTab, baseProps));
-    expect(onHtml).toContain("Lektier (1) ✓");
-    expect(onHtml).toContain("På månen");
-    expect(onHtml).toContain("Udført");
-
-    const cardOnHtml = renderToString(
-      h(NoiseLearningCard, {
-        noiseProfile: undefined,
-        onRemoveRule: vi.fn(),
-        onResetFilter: vi.fn(),
-      }),
-    );
-    expect(cardOnHtml.match(/type="checkbox"[^>]*checked/g)?.length).toBe(1);
-
-    writeShowHomeworkPreference(false);
-    expect(store.get(SHOW_HOMEWORK_STORAGE_KEY)).toBe("0");
-    expect(readShowHomeworkPreference()).toBe(false);
+    expect(events).toEqual([false, true]);
   });
 });

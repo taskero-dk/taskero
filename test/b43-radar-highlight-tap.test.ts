@@ -265,13 +265,24 @@ describe("Build 43 tap-to-source on Ugens radar, hero rows & På skolen highligh
     };
 
     const html = renderToString(h(OverblikCircadianHeader, props));
-    expect((html.match(/aria-haspopup="dialog"/g) ?? []).length).toBe(1);
+    expect(html).toContain("Ugens radar");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("Skovtur i Dyrehaven");
+
+    const openHtml = renderToString(
+      h(OverblikCircadianHeader, { ...props, defaultOpen: true }),
+    );
+    expect((openHtml.match(/aria-haspopup="dialog"/g) ?? []).length).toBe(1);
 
     await withDom(async (root, mount, clickByText) => {
       await mount(h(OverblikCircadianHeader, props));
+      expect(
+        walkNodes(root).filter((n) => n.tagName === "BUTTON"),
+      ).toHaveLength(1);
+      expect(await clickByText("Ugens radar")).toBe(true);
       const buttons = walkNodes(root).filter((n) => n.tagName === "BUTTON");
-      expect(buttons).toHaveLength(1);
-      expect(buttons[0]?.attrs["aria-haspopup"]).toBe("dialog");
+      expect(buttons).toHaveLength(2);
+      expect(buttons[1]?.attrs["aria-haspopup"]).toBe("dialog");
       expect(await clickByText("Skovtur i Dyrehaven")).toBe(true);
       expect(await clickByText("Klassekasse")).toBe(false);
       expect(onOpenSource).toHaveBeenCalledWith(withSource);

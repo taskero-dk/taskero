@@ -1,5 +1,30 @@
+import { parseIsoParts } from "skole-parser";
+import {
+  toCopenhagenDateIso,
+  toCopenhagenTime,
+} from "../aula/aula-text-utils.ts";
 import type { MeetingItem } from "../types.ts";
 import { CheckIcon, UsersIcon } from "./Icons.tsx";
+
+const W_DAYS = "søn,man,tir,ons,tor,fre,lør".split(",");
+
+function formatMeetingWhen(m: MeetingItem): string {
+  const dateIso = toCopenhagenDateIso(m.startIso) ?? m.startIso.slice(0, 10);
+  const p = parseIsoParts(dateIso);
+  const w = p
+    ? (W_DAYS[new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()] ?? "")
+    : "";
+  const dateLabel = p
+    ? `${w.charAt(0).toUpperCase()}${w.slice(1)} ${p.day}/${p.month}`
+    : dateIso;
+  const startT = toCopenhagenTime(m.startIso);
+  const endT = toCopenhagenTime(m.endIso);
+  const timeRange =
+    startT && endT && endT !== startT ? `${startT}-${endT}` : startT;
+  return [dateLabel, timeRange ? `kl. ${timeRange}` : ""]
+    .filter(Boolean)
+    .join(" ");
+}
 
 export interface SkoleHjemMeetingsCardProps {
   meetings: MeetingItem[];
@@ -48,7 +73,7 @@ export function SkoleHjemMeetingsCard({
                   {m.childName}: {m.title}
                 </p>
                 <p class="mt-0.5 text-[11.5px] text-ink-muted">
-                  {m.startIso.slice(0, 16).replace("T", " kl. ")}
+                  {formatMeetingWhen(m)}
                   {m.location ? ` · ${m.location}` : ""}
                 </p>
               </div>

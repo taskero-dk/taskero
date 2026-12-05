@@ -1,0 +1,107 @@
+import { useState } from "preact/hooks";
+import { todayInCopenhagen } from "../aula/sync-helpers.ts";
+import { loadPersistedState } from "../aula/sync-state-persistence.ts";
+import { buildBenchmarkBundlePayload } from "../auth/benchmark-bundle.ts";
+import { APP_VERSION } from "../auth/beta-feedback-api.ts";
+import { getRegisteredLiveState } from "../local-backup-helper.ts";
+import type { TaskeroAppState } from "../types.ts";
+
+/** Builds the anonymized JSON preview matching what BetaSnapshotPromptModal sends. */
+export function buildSnapshotPreviewJson(params: {
+  state?: TaskeroAppState | null;
+  todayIso?: string;
+  note?: string;
+}): string {
+  let resolvedState: TaskeroAppState | null =
+    params.state ?? getRegisteredLiveState();
+  if (!resolvedState) {
+    try {
+      resolvedState = loadPersistedState();
+    } catch {
+      resolvedState = null;
+    }
+  }
+  const cleanNote = params.note?.trim().slice(0, 240) || undefined;
+  const noteParts = [
+    "anonymized=true",
+    "excludePrivateThreads=true",
+    ...(cleanNote ? [cleanNote] : []),
+  ];
+  const today = params.todayIso ?? todayInCopenhagen();
+  const payload = resolvedState
+    ? buildBenchmarkBundlePayload(resolvedState, today, true, {
+        excludePrivateThreads: true,
+        note: cleanNote,
+      })
+    : {
+        itemData: {
+          anonymized: true,
+          excludePrivateThreads: true,
+          ...(cleanNote ? { userNote: cleanNote } : {}),
+          note: "Indeholder skrubbede ugeplaner, opslag, tråde, bilagsudsnit, komme/gå-status og støjfilter.",
+        },
+      };
+  return JSON.stringify(
+    {
+      appVersion: APP_VERSION,
+      itemKind: "sync_snapshot",
+      reasonCode: "benchmark_capture",
+      assignedChild: null,
+      expectedChild: null,
+      note: noteParts.join(" | "),
+      payload,
+    },
+    null,
+    2,
+  );
+}
+
+/** Shared collapsible "Se JSON-data" + "Kopiér JSON" inspector for beta reporting modals. */
+export function BetaJsonPreviewPanel({
+  getPreviewJson,
+  previewJson,
+}: {
+  getPreviewJson?: () => string;
+  previewJson?: string;
+}) {
+  const [showJson, setShowJson] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const jsonText = showJson ? (previewJson ?? getPreviewJson?.() ?? "") : "";
+
+  function handleCopy() {
+    const text = previewJson ?? getPreviewJson?.() ?? "";
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => undefined);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div class="space-y-1.5">
+      <div class="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setShowJson((v) => !v)}
+          class="text-[11px] font-semibold text-ink-muted underline underline-offset-2"
+        >
+          {showJson ? "Skjul JSON-data" : "Se JSON-data"}
+        </button>
+        {showJson && (
+          <button
+            type="button"
+            onClick={handleCopy}
+            class="text-[11px] font-semibold text-pine underline underline-offset-2 dark:text-ok"
+          >
+            {copied ? "Kopieret ✓" : "Kopiér JSON"}
+          </button>
+        )}
+      </div>
+      {showJson && (
+        <pre class="tnum max-h-40 overflow-auto rounded-xl border border-hairline bg-tinted p-2.5 text-[11px] text-ink">
+          {jsonText}
+        </pre>
+      )}
+    </div>
+  );
+}

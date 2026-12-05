@@ -5,7 +5,7 @@ export function PrivacyAgplFooter({ bridge }: { bridge: TaskeroBridge }) {
   return (
     <div class="space-y-2 border-t border-hairline pt-2.5 text-[11px] leading-relaxed text-ink-muted">
       <p>
-        © 2026 Taskero · Åben app-kode (AGPLv3) + MIT-parser (skole-parser) —
+        © 2026 Taskero · Åben app-kode (AGPLv3) + MIT-parser (skole-parser) -
         leveres uden garanti.
       </p>
       <div class="flex flex-wrap gap-2">
@@ -32,8 +32,10 @@ export function PrivacyAgplFooter({ bridge }: { bridge: TaskeroBridge }) {
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span>
-          Taskero er et uafhængigt forældreværktøj og er ikke tilknyttet KOMBIT
-          A/S, Aula eller MitID.
+          Taskero er et selvstændigt udviklet open source-forældreværktøj
+          (AGPLv3 / MIT) og er hverken godkendt af, udviklet i samarbejde med
+          eller tilknyttet KOMBIT A/S, Netcompany, Aula, MitID eller andre
+          tredjepartstjenester.
         </span>
         <span class="tnum rounded-md border border-hairline bg-tinted px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
           v{APP_VERSION}

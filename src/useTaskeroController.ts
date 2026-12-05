@@ -1,28 +1,44 @@
 import { shouldFlipToTomorrow } from "skole-parser";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { isAulaAuthExpiredError } from "./aula/aula-api.ts";
 import { executeClearCacheAndReload } from "./aula/clear-cache-helper.ts";
-import { buildDemoState } from "./aula/demo-fixtures.ts";
 import { filterActionsWithNoiseProfile } from "./aula/noise-learning.ts";
+import type { SourceMessageView } from "./aula/source-message-lookup.ts";
 import {
-  applyUiThemePreference,
-  buildCalendarEventsFromState,
   consumePendingSchemaResync,
   loadPersistedState,
   mergeSyncedStatePreservingUserMutations,
   savePersistedState,
   syncLiveAula,
-  syncWidgetAndNotifications,
   todayInCopenhagen,
 } from "./aula/sync-engine.ts";
+import {
+  type AulaBindOverlapStatus,
+  readStoredAulaOverlapStatus,
+} from "./auth/aula-bind-client.ts";
 import { nativeBridge } from "./bridge/native-bridge.ts";
 import { shouldOpenBetaWelcomeAfterSync } from "./components/BetaWelcomeModal.tsx";
+import { setAulaClearCacheContext } from "./components/clear-cache-context.ts";
+import {
+  buildSourceOverlayHandlers,
+  consumeAndMergeNativeCheckedIds,
+  copyMobilePayBox,
+  createSessionResetHandlers,
+  performSyncCalendarNow,
+  toggleCheckedActionAndSync,
+  toggleUiThemeWithBridge,
+} from "./controller-action-helpers.ts";
+import {
+  applyMergedSyncResult,
+  handleAulaSyncFailure,
+  runLoginMitIdFlow,
+  runSyncPreChecks,
+} from "./sync-controller-helpers.ts";
 import type { StartLoginMode, TaskeroAppState } from "./types.ts";
 import { useAutoAndBackgroundSync } from "./useAutoAndBackgroundSync.ts";
 import { useNoiseAndFeedback } from "./useNoiseAndFeedback.ts";
 import { useSlipIntake } from "./useSlipIntake.ts";
 import { useSourceMessage } from "./useSourceMessage.ts";
-import { isAccountEntitled, useTaskeroAccount } from "./useTaskeroAccount.ts";
+import { useTaskeroAccount } from "./useTaskeroAccount.ts";
 
 export function useTaskeroController() {
   const acct = useTaskeroAccount(nativeBridge);
@@ -37,6 +53,12 @@ export function useTaskeroController() {
   >("overblik");
   const [selectedChild, setSelectedChild] = useState("ALL");
   const [syncing, setSyncing] = useState(false);
+  const [syncStep, setSyncStep] = useState<1 | 2 | 3 | null>(null);
+  const [syncStatusText, setSyncStatusText] = useState<string | null>(null);
+  const [aulaOverlapStatus, setAulaOverlapStatus] =
+    useState<AulaBindOverlapStatus | null>(() => readStoredAulaOverlapStatus());
+  const [directSourceView, setDirectSourceView] =
+    useState<SourceMessageView | null>(null);
   const [copiedBox, setCopiedBox] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const slipIntake = useSlipIntake({
@@ -109,14 +131,8 @@ export function useTaskeroController() {
     updateState,
   });
 
-  async function mergeNativeCheckedIds() {
-    const ids = await nativeBridge.consumeNativeCheckedIds();
-    if (ids.length === 0) return;
-    updateState((prev) => ({
-      ...prev,
-      checkedActionIds: [...new Set([...prev.checkedActionIds, ...ids])],
-    }));
-  }
+  const mergeNativeCheckedIds = () =>
+    consumeAndMergeNativeCheckedIds(nativeBridge, updateState);
 
   function requireEntitlement(): boolean {
     if (acct.isEntitled) return true;
@@ -130,10 +146,14 @@ export function useTaskeroController() {
   async function withForegroundSync<T>(fn: () => Promise<T>): Promise<T> {
     await nativeBridge.setForegroundSyncActive?.(true);
     setSyncing(true);
+    setSyncStep(1);
+    setSyncStatusText(null);
     try {
       return await fn();
     } finally {
       setSyncing(false);
+      setSyncStep(null);
+      setSyncStatusText(null);
       void nativeBridge.setForegroundSyncActive?.(false);
     }
   }
@@ -149,6 +169,12 @@ export function useTaskeroController() {
       {
         skipPersist: true,
         account: acct.account,
+        onProgress: (step, label) => {
+          setSyncStep(step);
+          setSyncStatusText(label);
+        },
+        onStatusNote: (msg) => setSyncStatusText(msg),
+        onOverlapStatus: (st) => setAulaOverlapStatus(st),
       },
     );
     const immediateMerged = mergeSyncedStatePreservingUserMutations(
@@ -156,22 +182,15 @@ export function useTaskeroController() {
       syncedNext,
       syncStartSnapshot,
     );
-    applyState((latestPrev) => {
-      const merged = mergeSyncedStatePreservingUserMutations(
-        latestPrev,
+    applyState((latestPrev) =>
+      applyMergedSyncResult({
+        latestState: latestPrev,
         syncedNext,
         syncStartSnapshot,
-      );
-      savePersistedState(merged);
-      if (
-        merged.checkedActionIds.join(",") !==
-          syncedNext.checkedActionIds.join(",") ||
-        merged.manualActions.length !== syncedNext.manualActions.length
-      ) {
-        void syncWidgetAndNotifications(merged, nativeBridge, todayIso, false);
-      }
-      return merged;
-    });
+        bridge: nativeBridge,
+        todayIso,
+      }),
+    );
     setNeedsReauth(false);
     if (
       shouldOpenBetaWelcomeAfterSync({
@@ -185,55 +204,36 @@ export function useTaskeroController() {
     return immediateMerged;
   }
 
-  async function handleSyncNow(opts?: { automatic?: boolean }) {
-    setBannerError(null);
-    if (!requireEntitlement()) return;
-
-    if (acct.account && Date.now() - acct.account.checkedAtMs > 300_000) {
-      const refreshed = await acct.refresh();
-      if (!isAccountEntitled(refreshed)) {
-        acct.setDemoPreview(false);
-        setBannerError(
-          "Din prøveadgang er udløbet. Forny på taskero.dk for at synkronisere.",
-        );
-        return;
-      }
-    }
-
-    const session = await nativeBridge.getAulaSessionStatus();
-    if (!session.connected) {
-      if (stateRef.current.mode === "live") {
-        setNeedsReauth(true);
-        updateState((prev) => ({ ...prev, session }));
-        setBannerError("Aula-sessionen er udløbet — log ind med MitID igen.");
-      } else {
-        setTab("privatliv");
-        setBannerError(
-          "Log ind i Aula med MitID under 'Indstillinger' for at hente dine egne data.",
-        );
-      }
-      return;
-    }
-
+  async function handleSyncNow(opts?: {
+    automatic?: boolean;
+  }): Promise<boolean> {
+    const okToSync = await runSyncPreChecks({
+      acct,
+      bridge: nativeBridge,
+      isLiveMode: stateRef.current.mode === "live",
+      requireEntitlement,
+      setBannerError,
+      setNeedsReauth,
+      setTab,
+      updateState,
+      missingSessionMsg:
+        "Log ind i Aula med MitID under 'Indstillinger' for at hente dine egne data.",
+    });
+    if (!okToSync) return false;
     try {
       await withForegroundSync(() => runSyncWithState(opts?.automatic));
+      return true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const expired = isAulaAuthExpiredError(err);
-      if (expired) setNeedsReauth(true);
-      setBannerError(msg);
-      updateState((prev) => ({
-        ...prev,
-        session: expired ? { ...prev.session, connected: false } : prev.session,
-        diagnostics: {
-          ...prev.diagnostics,
-          lastError: msg,
-          logLines: [
-            `[${todayIso}] Fejl: ${msg}`,
-            ...prev.diagnostics.logLines,
-          ].slice(0, 20),
-        },
-      }));
+      await handleAulaSyncFailure({
+        err,
+        bridge: nativeBridge,
+        isLiveMode: stateRef.current.mode === "live",
+        todayIso,
+        setNeedsReauth,
+        setBannerError,
+        updateState,
+      });
+      return false;
     }
   }
 
@@ -273,27 +273,40 @@ export function useTaskeroController() {
     void nativeBridge.setSystemBarTheme(isDark);
   }, [isDark]);
 
-  async function handleLoginMitId(authMode: StartLoginMode = "oauth") {
-    if (!requireEntitlement()) return;
-    const res = await nativeBridge.startAulaMitIdLogin(authMode);
-    if (!res.ok) throw new Error(res.error ?? "MitID-login blev annulleret");
-    setNeedsReauth(false);
-    setBannerError(null);
-    setTab("overblik");
-    try {
-      const next = await withForegroundSync(() => runSyncWithState());
-      const kidCount = next.children.length;
-      setLoginSuccessNotice(
-        `MitID-login gennemført — Aula forbundet (${kidCount} ${kidCount === 1 ? "barn" : "børn"} synkroniseret)`,
-      );
-      setTimeout(() => setLoginSuccessNotice(null), 7000);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (isAulaAuthExpiredError(err)) setNeedsReauth(true);
-      setBannerError(msg);
-      throw err;
-    }
-  }
+  useEffect(() => {
+    setAulaClearCacheContext({
+      sessionConnected: state.session.connected && !needsReauth,
+      reconnectMitId: () => void handleLoginMitId("oauth"),
+    });
+    return () => setAulaClearCacheContext(null);
+  }, [state.session.connected, needsReauth]);
+
+  const handleLoginMitId = (authMode: StartLoginMode = "oauth") =>
+    runLoginMitIdFlow({
+      authMode,
+      bridge: nativeBridge,
+      todayIso,
+      isLiveMode: () => stateRef.current.mode === "live",
+      requireEntitlement,
+      withForegroundSync,
+      runSyncWithState,
+      setNeedsReauth,
+      setBannerError,
+      setTab,
+      setLoginSuccessNotice,
+      updateState,
+    });
+
+  const resetHandlers = createSessionResetHandlers({
+    bridge: nativeBridge,
+    todayIso,
+    logoutAccount: acct.logout,
+    clearOverlap: () => setAulaOverlapStatus(null),
+    setNeedsReauth,
+    setLoginSuccessNotice,
+    setBannerError,
+    applyState,
+  });
 
   return {
     acct,
@@ -306,6 +319,9 @@ export function useTaskeroController() {
     selectedChild,
     setSelectedChild,
     syncing,
+    syncStep,
+    syncStatusText,
+    aulaOverlapStatus,
     copiedBox,
     ...slipIntake,
     bannerError,
@@ -318,49 +334,26 @@ export function useTaskeroController() {
     flipReason: autoFlip.reason,
     ...nf,
     ...sm,
+    ...buildSourceOverlayHandlers({
+      stateRef,
+      selectedChild,
+      sm,
+      directSourceView,
+      setDirectSourceView,
+    }),
     toggleTomorrow: () =>
       setManualTomorrow((v) => !(v ?? autoFlip.showTomorrow)),
     handleSyncNow,
-    handleToggleChecked(id: string) {
-      updateState((prev) => {
-        const checkedActionIds = prev.checkedActionIds.includes(id)
-          ? prev.checkedActionIds.filter((x) => x !== id)
-          : [...prev.checkedActionIds, id];
-        const next = { ...prev, checkedActionIds };
-        void syncWidgetAndNotifications(next, nativeBridge, todayIso, false);
-        return next;
-      });
-    },
-    handleCopyMobilePay(box: string) {
-      if (typeof navigator !== "undefined" && navigator.clipboard) {
-        navigator.clipboard.writeText(box).catch(() => undefined);
-      }
-      setCopiedBox(box);
-      setTimeout(() => setCopiedBox(null), 2000);
-    },
+    handleToggleChecked: (id: string) =>
+      toggleCheckedActionAndSync({
+        id,
+        bridge: nativeBridge,
+        todayIso,
+        updateState,
+      }),
+    handleCopyMobilePay: (box: string) => copyMobilePayBox(box, setCopiedBox),
     handleLoginMitId,
-    async handleLogout() {
-      await nativeBridge.logoutAulaAndWipeSession();
-      setNeedsReauth(false);
-      setLoginSuccessNotice(null);
-      setBannerError(null);
-      applyState((prev) => {
-        const demo: TaskeroAppState = {
-          ...buildDemoState(todayIso),
-          noiseProfile: prev.noiseProfile,
-        };
-        savePersistedState(demo);
-        return demo;
-      });
-    },
-    async handleWipeAll() {
-      await nativeBridge.logoutAulaAndWipeSession();
-      await acct.logout();
-      if (typeof localStorage !== "undefined") localStorage.clear();
-      setNeedsReauth(false);
-      setLoginSuccessNotice(null);
-      applyState(buildDemoState(todayIso));
-    },
+    ...resetHandlers,
     handleClearCacheAndReload: (clearManualSlips: boolean) =>
       executeClearCacheAndReload({
         bridge: nativeBridge,
@@ -368,29 +361,18 @@ export function useTaskeroController() {
         clearManualSlips,
         todayIso,
         applyState,
-        onReloadSync: () => syncNowRef.current(),
+        onReloadSync: () => syncNowRef.current().then(() => undefined),
       }),
-    async handleSyncCalendarNow() {
+    handleSyncCalendarNow: async () => {
       if (!requireEntitlement()) return;
-      const cur = stateRef.current;
-      if (!cur.selectedCalendarId) return;
-      const res = await nativeBridge.syncActionsToCalendar({
-        calendarId: cur.selectedCalendarId,
-        events: buildCalendarEventsFromState(cur),
+      await performSyncCalendarNow({
+        bridge: nativeBridge,
+        state: stateRef.current,
+        updateState,
       });
-      updateState((prev) => ({
-        ...prev,
-        lastCalendarSyncResult: res.ok
-          ? `Synkroniseret ${res.upserted} aftaler ✓`
-          : (res.error ?? "Kalenderfejl"),
-      }));
     },
-    handleToggleTheme() {
-      const next = !isDark;
-      setIsDark(next);
-      applyUiThemePreference(next);
-      void nativeBridge.setSystemBarTheme(next);
-    },
+    handleToggleTheme: () =>
+      toggleUiThemeWithBridge(isDark, setIsDark, nativeBridge),
     getVisibleActionsCount: () =>
       filterActionsWithNoiseProfile(state.actions, state.noiseProfile).visible
         .length,

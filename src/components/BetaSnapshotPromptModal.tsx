@@ -1,8 +1,15 @@
 import { useEffect, useState } from "preact/hooks";
+import type { TaskeroAppState } from "../types.ts";
+import {
+  BetaJsonPreviewPanel,
+  buildSnapshotPreviewJson,
+} from "./BetaJsonPreviewPanel.tsx";
 import { CheckIcon, FlaskIcon, RefreshIcon, XIcon } from "./Icons.tsx";
 
 export interface BetaSnapshotPromptModalProps {
   open: boolean;
+  state?: TaskeroAppState | null;
+  todayIso?: string;
   onClose: () => void;
   onSendSnapshot: (
     anonymize: boolean,
@@ -14,11 +21,11 @@ export interface BetaSnapshotPromptModalProps {
 /** 1-tap Danish modal for sending an anonymized weekly Aula-snapshot bundle. */
 export function BetaSnapshotPromptModal({
   open,
+  state,
+  todayIso,
   onClose,
   onSendSnapshot,
 }: BetaSnapshotPromptModalProps) {
-  const anonymize = true;
-  const excludePrivate = true;
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [sentId, setSentId] = useState<string | null>(null);
@@ -34,17 +41,13 @@ export function BetaSnapshotPromptModal({
 
   if (!open) return null;
   const locked = busy || Boolean(sentId);
-  const toggles = [
-    [anonymize, "Anonymisér navne"],
-    [excludePrivate, "Udelad private notater"],
-  ] as const;
 
   async function handleSend() {
     setBusy(true);
     setErrorMsg(null);
     try {
       const clean = note.trim().slice(0, 240) || undefined;
-      const res = await onSendSnapshot(anonymize, excludePrivate, clean);
+      const res = await onSendSnapshot(true, true, clean);
       if (res.ok) setSentId(res.reportId || "gemt");
       else setErrorMsg(res.error ?? "Kunne ikke sende beta-snapshot.");
     } catch (err) {
@@ -76,8 +79,9 @@ export function BetaSnapshotPromptModal({
               Send ugens Aula-snapshot
             </h2>
             <p class="mt-0.5 text-xs text-ink-muted">
-              Del et teknisk udtræk af synk og komme/gå-status. Kan slettes når
-              som helst.
+              Del et anonymiseret udtræk af synk og komme/gå-status (inkl.
+              skrubbede ugeplaner, opslag, tråde, bilagsudsnit og støjfilter).
+              Gemmes i maks. 60 dage og kan slettes fra din konto.
             </p>
           </div>
           <button
@@ -100,22 +104,18 @@ export function BetaSnapshotPromptModal({
           class="w-full rounded-xl border border-hairline bg-tinted px-3 py-2 text-xs text-ink placeholder:text-ink-subtle outline-none focus:border-pine focus:bg-card dark:focus:border-ok"
         />
 
-        <div class="space-y-2">
-          {toggles.map(([checked, label]) => (
-            <label
-              key={label}
-              class="flex items-center gap-2 text-xs font-medium text-ink"
-            >
-              <input
-                type="checkbox"
-                checked={checked}
-                disabled
-                class="h-4 w-4 rounded accent-pine opacity-75 dark:accent-ok"
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-        </div>
+        <p class="rounded-xl border border-hairline bg-tinted px-3 py-2 text-[11px] leading-relaxed text-ink-muted">
+          <strong>Anonymisering er altid slået til:</strong> Kendte børne-,
+          lærer- og afsendernavne, CPR, adresser, telefonnumre og e-mails
+          fjernes lokalt før afsendelse, og private 1:1-beskeder / kontaktbøger
+          samt private notater udelades altid.
+        </p>
+
+        <BetaJsonPreviewPanel
+          getPreviewJson={() =>
+            buildSnapshotPreviewJson({ state, todayIso, note })
+          }
+        />
 
         {sentId && (
           <p class="flex items-center gap-1.5 rounded-xl border border-pine-border bg-ok-tint px-3 py-2 text-xs font-semibold text-ok-ink">

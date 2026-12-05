@@ -9,12 +9,31 @@ android {
     namespace = "dk.taskero.app"
     compileSdk = 35
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("beta") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_BETA_OTA", "true")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"beta\"")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_BETA_OTA", "false")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
+        }
+    }
+
     defaultConfig {
         applicationId = "dk.taskero.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
+        versionCode = 52
         versionName = "0.3.14-beta"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
             abiFilters += (System.getenv("TASKERO_ABIS") ?: "arm64-v8a").split(",")
@@ -110,4 +129,13 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}
+
+tasks.register("testDebugUnitTest") {
+    group = "verification"
+    description = "Runs unit tests for both beta and play debug flavors."
+    dependsOn("testBetaDebugUnitTest", "testPlayDebugUnitTest")
 }

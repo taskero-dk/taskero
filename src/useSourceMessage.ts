@@ -99,10 +99,23 @@ export function useSourceMessage(params: {
   const { state, selectedChild, setSelectedChild, setTab, updateState } =
     params;
   const [sourceView, setSourceView] = useState<SourceMessageView | null>(null);
+  const [childFilterNotice, setChildFilterNotice] = useState<string | null>(
+    null,
+  );
   const [aulaSubTab, setAulaSubTab] = useState<AulaSubTabId>("ugeplaner");
   const [aulaFocusRequest, setAulaFocusRequest] =
     useState<AulaFocusRequest | null>(null);
   const focusSeqRef = useRef(0);
+
+  function applyChildFilter(nextChild: string) {
+    if (nextChild === selectedChild) return;
+    setSelectedChild(nextChild);
+    setChildFilterNotice(
+      nextChild === "ALL"
+        ? "Børnefilter blev skiftet til Alle børn for at vise kilden."
+        : `Børnefilter blev skiftet til ${nextChild}.`,
+    );
+  }
 
   function jumpToAula(target: AulaJumpTarget) {
     const resolved =
@@ -114,7 +127,9 @@ export function useSourceMessage(params: {
     setAulaFocusRequest({ ...resolved, seq: focusSeqRef.current });
     setAulaSubTab(resolved.subTab);
     if (resolved.nextSelectedChild) {
-      setSelectedChild(resolved.nextSelectedChild);
+      applyChildFilter(resolved.nextSelectedChild);
+    } else {
+      setChildFilterNotice(null);
     }
     setTab("aula");
   }
@@ -159,6 +174,9 @@ export function useSourceMessage(params: {
 
   return {
     sourceView,
+    childFilterNotice,
+    dismissChildFilterNotice: () => setChildFilterNotice(null),
+    openDirectSource: (source: SourceMessageView) => setSourceView(source),
     closeSourceView: () => setSourceView(null),
     aulaSubTab,
     aulaFocusRequest,
@@ -168,7 +186,7 @@ export function useSourceMessage(params: {
       setAulaSubTab(next);
     },
     openSfoForChild: (childName: string) => {
-      setSelectedChild(childName);
+      applyChildFilter(childName);
       setAulaFocusRequest(null);
       setAulaSubTab("sfo");
       setTab("aula");
@@ -189,7 +207,7 @@ export function useSourceMessage(params: {
         return;
       }
       if (highlight.child?.trim()) {
-        setSelectedChild(highlight.child);
+        applyChildFilter(highlight.child);
       }
       setAulaFocusRequest(null);
       setAulaSubTab(highlight.source === "skema" ? "skema" : "ugeplaner");

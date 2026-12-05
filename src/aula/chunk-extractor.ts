@@ -5,9 +5,9 @@ import {
   dedupeActions,
   type ExtractedAction,
   extractHeuristicActions,
-  hashContent,
   isActionableCalendarEntry,
   isLlmNoiseAction,
+  isUsablePhotoOcrText,
   normalizeLlmOutput,
   prepareTextChunks,
   selectActionDenseInput,
@@ -17,6 +17,8 @@ import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import {
   assignActionProvenance,
   buildChunkCacheHitPayload,
+  buildChunkCacheKey,
+  buildUnusablePhotoPayload,
   classifyNativeErrorReason,
   pruneExpiredActionsForToday,
 } from "./chunk-cache-helpers.ts";
@@ -85,9 +87,11 @@ export async function extractChunkWithCache(params: {
   const sourceId = params.sourceId ?? params.sourceLabel;
   const anchorDateIso =
     params.weekStartIso ?? params.publishedDateIso ?? params.todayIso;
-  const key = hashContent(
-    `v4-b${APP_VERSION_CODE}|${params.modelKey}|${anchorDateIso}|${params.subjectHint ?? ""}|${params.child ?? ""}|${params.source}|${params.text}`,
-  );
+  const key = buildChunkCacheKey({
+    ...params,
+    anchorDateIso,
+    versionCode: APP_VERSION_CODE,
+  });
   const cached = params.cache[key];
   if (cached) {
     return buildChunkCacheHitPayload({
@@ -101,6 +105,10 @@ export async function extractChunkWithCache(params: {
       prevActionProducedBy: params.prevActionProducedBy,
       useGemma: params.useGemma,
     });
+  }
+  if (params.source === "photo" && !isUsablePhotoOcrText(params.text)) {
+    params.cache[key] = [];
+    return buildUnusablePhotoPayload(key, sourceId, params.text.length);
   }
 
   let actions: ExtractedAction[] = [];

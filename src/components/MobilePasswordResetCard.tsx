@@ -68,6 +68,14 @@ function renderField(
   );
 }
 
+function toInAppResetNotice(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /\blink\b/i.test(trimmed)) {
+    return "Tjek din indbakke efter den 6-cifrede engangskode og indtast den nedenfor her i appen.";
+  }
+  return trimmed;
+}
+
 export function MobilePasswordResetCard(props: MobilePasswordResetCardProps) {
   const isMust = props.mode === "must_change";
   const [step, setStep] = useState<"request" | "confirm">(
@@ -113,7 +121,7 @@ export function MobilePasswordResetCard(props: MobilePasswordResetCardProps) {
     if (step === "request") {
       const msg = await props.onRequestReset?.(cleanEmail);
       if (msg) {
-        setSentNotice(msg);
+        setSentNotice(toInAppResetNotice(msg));
         setStep("confirm");
       }
       return;
@@ -134,8 +142,8 @@ export function MobilePasswordResetCard(props: MobilePasswordResetCardProps) {
   const intro = isMust
     ? "Du er logget ind med en midlertidig adgangskode. Vælg din egen adgangskode på mindst 8 tegn, før du fortsætter."
     : step === "request"
-      ? "Indtast din Taskero e-mail, så sender vi en 6-cifret engangskode (gyldig i 15 minutter)."
-      : "Indtast den 6-cifrede kode fra din e-mail og vælg en ny adgangskode.";
+      ? "Indtast din konto-e-mail for at få en 6-cifret engangskode (gyldig i 15 min.). Du vælger din nye adgangskode direkte her i appen, og andre enheder logges ud."
+      : "Indtast den 6-cifrede kode fra din e-mail og vælg en ny adgangskode her i appen (nulstilling logger andre enheder ud).";
   const submitLabel = props.busy
     ? showNewPwd
       ? "Gemmer…"

@@ -26,7 +26,63 @@ export const PRESENCE_LABELS: Record<number, string> = {
   6: "Til undervisning",
   7: "I SFO",
   8: "Hentet / Gået",
+  9: "Ikke mødt",
 };
+
+export const isAbsentPresenceStatus = (statusCode: number): boolean =>
+  statusCode === 0 || statusCode === 1 || statusCode === 2 || statusCode === 9;
+
+const REJECT_CLOCKS = new Set(" null 00:00 00:00:00 23:59 23:59:00".split(" "));
+
+export function parsePresenceClock(
+  raw: unknown,
+  todayIso?: string,
+): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (REJECT_CLOCKS.has(trimmed.toLowerCase())) return null;
+  if (
+    /^\d{4}-\d{2}-\d{2}/.test(trimmed) &&
+    todayIso &&
+    toCopenhagenDateIso(trimmed) !== todayIso
+  ) {
+    return null;
+  }
+  const hhmm = toCopenhagenTime(trimmed);
+  return hhmm && hhmm !== "00:00" && hhmm !== "23:59" ? hhmm : null;
+}
+
+export function toClockMins(hhmm: string | null): number | null {
+  const m = hhmm ? /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim()) : null;
+  if (!m?.[1] || !m[2]) return null;
+  const [h, min] = [Number(m[1]), Number(m[2])];
+  return h >= 0 && h <= 23 && min >= 0 && min <= 59 ? h * 60 + min : null;
+}
+
+export function isSleepIntervalConsistent(
+  sM: number,
+  eM: number | null,
+  inM: number | null,
+  outM: number | null,
+  nowM: number | null,
+): boolean {
+  if (outM !== null && (sM >= outM || (eM !== null && eM > outM + 10)))
+    return false;
+  if (inM !== null && (sM < inM - 10 || (eM !== null && eM <= inM)))
+    return false;
+  if (nowM !== null && (sM > nowM + 10 || (eM !== null && eM > nowM + 10)))
+    return false;
+  return true;
+}
+
+const hasMismatchedDate = (values: unknown[], todayIso?: string): boolean =>
+  Boolean(todayIso) &&
+  values.some(
+    (v) =>
+      typeof v === "string" &&
+      /^\d{4}-\d{2}-\d{2}/.test(v.trim()) &&
+      toCopenhagenDateIso(v.trim()) !== todayIso,
+  );
 
 const ACTIVITY_TYPE_LABELS: Record<number, string> = {
   0: "Hentes af",
@@ -87,46 +143,86 @@ function parseActivityType(raw: unknown): string | null {
   return null;
 }
 
-function formatSleepSummary(rawIntervals: unknown): string | null {
+const SLEEP_DATE_KEYS =
+  "date day createdAt updatedAt startTime start from endTime end to".split(" ");
+
+export function formatSleepSummary(
+  rawIntervals: unknown,
+  opts?: {
+    todayIso?: string;
+    nowTimeHHMM?: string;
+    checkInTime?: string | null;
+    checkOutTime?: string | null;
+  },
+): string | null {
   if (!Array.isArray(rawIntervals) || rawIntervals.length === 0) return null;
+  const { todayIso, nowTimeHHMM, checkInTime, checkOutTime } = opts ?? {};
+  const [inM, outM, nowM] = [
+    toClockMins(checkInTime ?? null),
+    toClockMins(checkOutTime ?? null),
+    toClockMins(nowTimeHHMM ?? null),
+  ];
   const intervals: Array<{ start: string | null; end: string | null }> = [];
   for (const item of rawIntervals) {
     if (!item || typeof item !== "object") continue;
-    const rec = item as Record<string, unknown>;
-    const start = toCopenhagenTime(
-      String(rec.startTime ?? rec.start ?? rec.from ?? ""),
+    const r = item as Record<string, unknown>;
+    const dates = SLEEP_DATE_KEYS.map((k) => r[k]);
+    if (hasMismatchedDate(dates, todayIso)) continue;
+    const start = parsePresenceClock(
+      r.startTime ?? r.start ?? r.from ?? null,
+      todayIso,
     );
-    const end = toCopenhagenTime(
-      String(rec.endTime ?? rec.end ?? rec.to ?? ""),
+    const sM = toClockMins(start);
+    if (!start || sM === null) continue;
+    const end = parsePresenceClock(
+      r.endTime ?? r.end ?? r.to ?? null,
+      todayIso,
     );
+    if (!isSleepIntervalConsistent(sM, toClockMins(end), inM, outM, nowM))
+      continue;
     intervals.push({ start, end });
   }
   return formatSleepIntervalsSummary(intervals);
 }
 
+function resolvePresenceStatusCode(raw: Record<string, unknown>): number {
+  if (
+    raw.isSick === true ||
+    raw.sick === true ||
+    (typeof raw.status === "string" &&
+      /^\s*syg(?:emeldt)?\s*$/i.test(raw.status))
+  ) {
+    return 1;
+  }
+  const n = Number(raw.status ?? -1);
+  return raw.isOnVacation === true && (n <= 0 || !Number.isFinite(n)) ? 2 : n;
+}
+
 export function normalizePresence(
   raw: Record<string, unknown>,
   child: AulaChild,
+  ctx?: { todayIso?: string; nowTimeHHMM?: string },
 ): ChildPresence {
-  const statusCode = Number(raw.status ?? -1);
-  const rawEntry = typeof raw.entryTime === "string" ? raw.entryTime : null;
-  const entryTime =
-    rawEntry && rawEntry !== "00:00:00" && rawEntry !== "23:59:00"
-      ? toCopenhagenTime(rawEntry)
-      : null;
-  const rawExit = typeof raw.exitTime === "string" ? raw.exitTime : null;
-  const exitTime =
-    rawExit && rawExit !== "23:59:00" ? toCopenhagenTime(rawExit) : null;
-  const checkInTime = toCopenhagenTime(
-    typeof raw.checkInTime === "string" ? raw.checkInTime : null,
-  );
-  const checkOutTime = toCopenhagenTime(
-    typeof raw.checkOutTime === "string" ? raw.checkOutTime : null,
-  );
-  const sleepSummary = formatSleepSummary(raw.sleepIntervals);
-  const activityType = parseActivityType(raw.activityType);
-  const location = parseLocationName(raw.location);
-  const isPickedUp = statusCode === 8 || checkOutTime !== null;
+  const statusCode = resolvePresenceStatusCode(raw);
+  const { todayIso, nowTimeHHMM } = ctx ?? {};
+  const staleDate = hasMismatchedDate([raw.date, raw.byDate], todayIso);
+  const sickOrVac = statusCode === 1 || statusCode === 2;
+  const suppress = isAbsentPresenceStatus(statusCode) || staleDate;
+  const ck = parsePresenceClock;
+  const entryTime = sickOrVac ? null : ck(raw.entryTime);
+  const exitTime = sickOrVac ? null : ck(raw.exitTime);
+  const checkInTime = suppress ? null : ck(raw.checkInTime, todayIso);
+  const checkOutTime = suppress ? null : ck(raw.checkOutTime, todayIso);
+  const sleepSummary = suppress
+    ? null
+    : formatSleepSummary(raw.sleepIntervals, {
+        todayIso,
+        nowTimeHHMM,
+        checkInTime,
+        checkOutTime,
+      });
+  const location = suppress ? null : parseLocationName(raw.location);
+  const isPickedUp = !suppress && (statusCode === 8 || checkOutTime !== null);
   const statusLabel =
     PRESENCE_LABELS[statusCode] ??
     (Number.isFinite(statusCode) &&
@@ -135,7 +231,6 @@ export function normalizePresence(
     (Boolean(checkInTime) || Boolean(location))
       ? "Til stede"
       : "Ukendt");
-
   const rawComment =
     typeof raw.comment === "string" && raw.comment.trim()
       ? raw.comment.trim()
@@ -152,22 +247,16 @@ export function normalizePresence(
     entryTime,
     exitTime,
     exitWith:
-      typeof raw.exitWith === "string" && raw.exitWith.trim()
+      !sickOrVac && typeof raw.exitWith === "string" && raw.exitWith.trim()
         ? raw.exitWith.trim()
         : null,
-    selfDeciderStartTime: toCopenhagenTime(
-      typeof raw.selfDeciderStartTime === "string"
-        ? raw.selfDeciderStartTime
-        : null,
-    ),
-    selfDeciderEndTime: toCopenhagenTime(
-      typeof raw.selfDeciderEndTime === "string"
-        ? raw.selfDeciderEndTime
-        : null,
-    ),
-    spareTimeActivity: parseSpareTimeActivity(raw.spareTimeActivity),
+    selfDeciderStartTime: sickOrVac ? null : ck(raw.selfDeciderStartTime),
+    selfDeciderEndTime: sickOrVac ? null : ck(raw.selfDeciderEndTime),
+    spareTimeActivity: sickOrVac
+      ? null
+      : parseSpareTimeActivity(raw.spareTimeActivity),
     sleepSummary,
-    activityType,
+    activityType: parseActivityType(raw.activityType),
     comment: rawComment ? annotateLurTextWithDuration(rawComment) : null,
     isPickedUp,
   };

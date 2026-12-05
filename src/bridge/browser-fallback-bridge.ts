@@ -166,6 +166,8 @@ export function createBrowserFallbackBridge(): TaskeroBetaPromptBridge {
     postPackNotification: async () => ({ ok: true }),
     updateHomeWidget: async () => undefined,
     configureBackgroundSync: async () => undefined,
+    pollSfoPresenceNow: noopBool,
+    openBatteryOptimizationSettings: noopBool,
     setSystemBarTheme: async () => undefined,
     openExternalUrl: async (url) => {
       if (typeof window !== "undefined") window.open(url, "_blank", "noopener");

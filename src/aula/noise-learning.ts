@@ -5,7 +5,11 @@ import type {
   UserNoiseProfile,
 } from "../types.ts";
 
-export const EMPTY_NOISE_PROFILE: UserNoiseProfile = {
+export type NoiseProfileWithRestored = UserNoiseProfile & {
+  restoredIds?: string[];
+};
+
+export const EMPTY_NOISE_PROFILE: NoiseProfileWithRestored = {
   dismissedIds: [],
   flagEvents: [],
   learnedRules: [],
@@ -101,12 +105,14 @@ function matchesStemsAndSource(
 
 /** Normalizes a possibly undefined or partial persisted noise profile. */
 export function normalizeNoiseProfile(
-  profile?: UserNoiseProfile | null,
-): UserNoiseProfile {
+  profile?: NoiseProfileWithRestored | null,
+): NoiseProfileWithRestored {
+  const restoredIds = [...new Set(profile?.restoredIds ?? [])].slice(-200);
   return {
     dismissedIds: [...(profile?.dismissedIds ?? [])],
     flagEvents: [...(profile?.flagEvents ?? [])],
     learnedRules: [...(profile?.learnedRules ?? [])],
+    ...(restoredIds.length > 0 ? { restoredIds } : {}),
   };
 }
 
@@ -136,18 +142,21 @@ function buildRuleLabel(
  * a generalized learned noise rule when similar items are marked 2+ times.
  */
 export function recordNoiseFlag(
-  rawProfile: UserNoiseProfile | undefined,
+  rawProfile: NoiseProfileWithRestored | undefined,
   action: Pick<
     ExtractedAction,
     "id" | "title" | "quote" | "source" | "type" | "child"
   >,
   nowIso: string,
 ): {
-  nextProfile: UserNoiseProfile;
+  nextProfile: NoiseProfileWithRestored;
   promotedRule: LearnedNoiseRule | null;
   reinforcedRule: LearnedNoiseRule | null;
 } {
   const profile = normalizeNoiseProfile(rawProfile);
+  const restoredIds = (profile.restoredIds ?? []).filter(
+    (id) => id !== action.id,
+  );
   const { stems, wordsByStem } = extractNoiseFeatures(action);
   const event: NoiseFlagEvent = {
     id: action.id,
@@ -235,20 +244,29 @@ export function recordNoiseFlag(
   }
 
   return {
-    nextProfile: { dismissedIds, flagEvents, learnedRules },
+    nextProfile: {
+      dismissedIds,
+      flagEvents,
+      learnedRules,
+      ...(restoredIds.length > 0 ? { restoredIds } : {}),
+    },
     promotedRule,
     reinforcedRule,
   };
 }
 
-/** Reverses a single noise flag and prunes any learned rule lacking 2+ examples. */
+/** Reverses a single noise flag, adds an explicit restore override, and prunes weak rules. */
 export function undoNoiseFlag(
-  rawProfile: UserNoiseProfile | undefined,
+  rawProfile: NoiseProfileWithRestored | undefined,
   actionId: string,
-): UserNoiseProfile {
+): NoiseProfileWithRestored {
   const profile = normalizeNoiseProfile(rawProfile);
   const dismissedIds = profile.dismissedIds.filter((id) => id !== actionId);
   const flagEvents = profile.flagEvents.filter((e) => e.id !== actionId);
+  const prevRestored = profile.restoredIds ?? [];
+  const restoredIds = prevRestored.includes(actionId)
+    ? prevRestored
+    : [...prevRestored, actionId].slice(-200);
   const learnedRules = profile.learnedRules
     .map((rule) => {
       const supportCount = flagEvents.filter((ev) =>
@@ -257,14 +275,14 @@ export function undoNoiseFlag(
       return { ...rule, matchCount: supportCount };
     })
     .filter((rule) => rule.matchCount >= 2);
-  return { dismissedIds, flagEvents, learnedRules };
+  return { dismissedIds, flagEvents, learnedRules, restoredIds };
 }
 
 /** Removes one learned noise rule while leaving individually dismissed items intact. */
 export function removeLearnedNoiseRule(
-  rawProfile: UserNoiseProfile | undefined,
+  rawProfile: NoiseProfileWithRestored | undefined,
   ruleId: string,
-): UserNoiseProfile {
+): NoiseProfileWithRestored {
   const profile = normalizeNoiseProfile(rawProfile);
   return {
     ...profile,
@@ -273,7 +291,7 @@ export function removeLearnedNoiseRule(
 }
 
 /** Returns an empty per-user noise profile. */
-export function clearNoiseProfile(): UserNoiseProfile {
+export function clearNoiseProfile(): NoiseProfileWithRestored {
   return { dismissedIds: [], flagEvents: [], learnedRules: [] };
 }
 
@@ -281,34 +299,30 @@ export interface SuppressedNoiseItem {
   action: ExtractedAction;
   reason: "dismissed" | "learned_rule";
   ruleLabel?: string;
+  ruleId?: string;
 }
 
 /** Splits actions into visible items and locally suppressed noise with explanation. */
 export function filterActionsWithNoiseProfile(
   actions: ExtractedAction[],
-  rawProfile?: UserNoiseProfile | null,
+  rawProfile?: NoiseProfileWithRestored | null,
 ): { visible: ExtractedAction[]; suppressed: SuppressedNoiseItem[] } {
   const profile = normalizeNoiseProfile(rawProfile);
-  if (
-    profile.dismissedIds.length === 0 &&
-    profile.flagEvents.length === 0 &&
-    profile.learnedRules.length === 0
-  ) {
+  if (profile.dismissedIds.length === 0 && profile.learnedRules.length === 0) {
     return { visible: actions, suppressed: [] };
   }
 
+  const restoredSet = new Set(profile.restoredIds ?? []);
   const dismissedSet = new Set(profile.dismissedIds);
-  const flaggedTitleSet = new Set(
-    profile.flagEvents.map((e) => e.normalizedTitle).filter(Boolean),
-  );
   const visible: ExtractedAction[] = [];
   const suppressed: SuppressedNoiseItem[] = [];
 
   for (const action of actions) {
-    if (
-      dismissedSet.has(action.id) ||
-      flaggedTitleSet.has(normalizeTitle(action.title))
-    ) {
+    if (restoredSet.has(action.id)) {
+      visible.push(action);
+      continue;
+    }
+    if (dismissedSet.has(action.id)) {
       suppressed.push({ action, reason: "dismissed" });
       continue;
     }
@@ -320,6 +334,7 @@ export function filterActionsWithNoiseProfile(
         action,
         reason: "learned_rule",
         ruleLabel: matchedRule.label,
+        ruleId: matchedRule.id,
       });
       continue;
     }

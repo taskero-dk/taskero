@@ -72,6 +72,7 @@ describe("week-grouping for OverblikTab", () => {
     expect(groups.map((g) => g.key)).toEqual([
       "2026-W48",
       "2026-W49",
+      "2026-W51",
       "2027-W04",
       "no-date",
     ]);
@@ -85,13 +86,17 @@ describe("week-grouping for OverblikTab", () => {
 
     expect(groups[1]?.label).toBe("Næste uge · Uge 49");
     expect(groups[1]?.defaultCollapsed).toBe(false);
-    expect(groups[1]?.items[0]?.id).toBe("bday-early-deadline");
+    expect(groups[1]?.items[0]?.id).toBe("bday-early-deadline:deadline");
 
-    expect(groups[2]?.label).toBe("Uge 4 (2027)");
-    expect(groups[2]?.defaultCollapsed).toBe(true);
+    expect(groups[2]?.label).toBe("Uge 51");
+    expect(groups[2]?.defaultCollapsed).toBe(false);
+    expect(groups[2]?.items[0]?.id).toBe("bday-early-deadline");
 
-    expect(groups[3]?.label).toBe("Uden fast dato");
-    expect(groups[3]?.defaultCollapsed).toBe(false);
+    expect(groups[3]?.label).toBe("Uge 4 (2027)");
+    expect(groups[3]?.defaultCollapsed).toBe(true);
+
+    expect(groups[4]?.label).toBe("Uden fast dato");
+    expect(groups[4]?.defaultCollapsed).toBe(false);
   });
 
   it("identifies today-only non-deadline actions as passed in evening tomorrow-focus mode", () => {

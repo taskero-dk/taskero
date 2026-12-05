@@ -1,3 +1,4 @@
+import { formatDanishTimestamp } from "../aula/source-message-types.ts";
 import type { AulaAttachment, AulaPostItem, AulaThreadItem } from "../types.ts";
 import {
   CheckIcon,
@@ -78,9 +79,11 @@ function ExpandableInboxBody({
 function CardHeaderActions({
   onReport,
   onMarkSeen,
+  isSeen,
 }: {
   onReport?: () => void;
   onMarkSeen: () => void;
+  isSeen?: boolean;
 }) {
   return (
     <div class="flex shrink-0 items-center gap-1">
@@ -94,14 +97,21 @@ function CardHeaderActions({
           <span>Rapportér</span>
         </button>
       )}
-      <button
-        type="button"
-        onClick={onMarkSeen}
-        class="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-hairline bg-tinted px-2.5 py-1 text-[11px] font-semibold text-ink"
-      >
-        <span>Set</span>
-        <CheckIcon class="h-3.5 w-3.5 shrink-0" />
-      </button>
+      {isSeen ? (
+        <span class="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-pine-border bg-pine-soft px-2.5 py-1 text-[11px] font-semibold text-pine-soft-ink">
+          <span>Set</span>
+          <CheckIcon class="h-3.5 w-3.5 shrink-0" />
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={onMarkSeen}
+          class="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-hairline bg-tinted px-2.5 py-1 text-[11px] font-semibold text-ink"
+        >
+          <span>Set</span>
+          <CheckIcon class="h-3.5 w-3.5 shrink-0" />
+        </button>
+      )}
     </div>
   );
 }
@@ -167,6 +177,7 @@ export function InboxThreadCard({
   th,
   focused,
   expanded,
+  isSeen,
   highlightQuery,
   scanningId,
   setCardRef,
@@ -178,6 +189,7 @@ export function InboxThreadCard({
   th: AulaThreadItem;
   focused: boolean;
   expanded: boolean;
+  isSeen?: boolean;
   highlightQuery?: string;
   scanningId?: string | null;
   setCardRef: (el: HTMLElement | null) => void;
@@ -186,6 +198,7 @@ export function InboxThreadCard({
   onReport?: () => void;
   onScanAtt?: (att: AulaAttachment, child?: string) => void;
 }) {
+  const timeLabel = formatDanishTimestamp(th.publishedAt);
   return (
     <article
       ref={setCardRef}
@@ -214,9 +227,16 @@ export function InboxThreadCard({
           <h4 class="break-words font-display text-base font-semibold leading-snug tracking-[-0.012em] text-ink">
             {th.subject}
           </h4>
-          <p class="text-[11px] text-ink-subtle">Fra {th.sender}</p>
+          <p class="tnum text-[11px] text-ink-subtle">
+            Fra {th.sender}
+            {timeLabel ? ` · ${timeLabel}` : ""}
+          </p>
         </div>
-        <CardHeaderActions onReport={onReport} onMarkSeen={onMarkSeen} />
+        <CardHeaderActions
+          onReport={onReport}
+          onMarkSeen={onMarkSeen}
+          isSeen={isSeen}
+        />
       </div>
       <ExpandableInboxBody
         text={th.bodyText}
@@ -238,6 +258,7 @@ export function InboxPostCard({
   post,
   focused,
   expanded,
+  isSeen,
   highlightQuery,
   scanningId,
   setCardRef,
@@ -250,6 +271,7 @@ export function InboxPostCard({
   post: AulaPostItem;
   focused: boolean;
   expanded: boolean;
+  isSeen?: boolean;
   highlightQuery?: string;
   scanningId: string | null;
   setCardRef: (el: HTMLElement | null) => void;
@@ -259,6 +281,7 @@ export function InboxPostCard({
   onScanAtt: (att: AulaAttachment, child?: string) => void;
   onOpenUrl: (url: string) => void;
 }) {
+  const timeLabel = formatDanishTimestamp(post.publishedAt);
   return (
     <article
       ref={setCardRef}
@@ -287,12 +310,17 @@ export function InboxPostCard({
           <h4 class="break-words font-display text-base font-semibold leading-snug tracking-[-0.012em] text-ink">
             {post.title}
           </h4>
-          <p class="text-[11px] text-ink-subtle">
+          <p class="tnum text-[11px] text-ink-subtle">
             {post.author}
             {post.institution ? ` · ${post.institution}` : ""}
+            {timeLabel ? ` · ${timeLabel}` : ""}
           </p>
         </div>
-        <CardHeaderActions onReport={onReport} onMarkSeen={onMarkSeen} />
+        <CardHeaderActions
+          onReport={onReport}
+          onMarkSeen={onMarkSeen}
+          isSeen={isSeen}
+        />
       </div>
       <ExpandableInboxBody
         text={post.bodyText}

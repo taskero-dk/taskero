@@ -149,7 +149,11 @@ describe("Part A: default light theme across WebView, controller, Android, and i
 
     const ctrlSrc = readMobile("src/useTaskeroController.ts");
     expect(ctrlSrc).toContain("nativeBridge.setSystemBarTheme(isDark)");
-    expect(ctrlSrc).toContain("nativeBridge.setSystemBarTheme(next)");
+    expect(ctrlSrc).toContain(
+      "toggleUiThemeWithBridge(isDark, setIsDark, nativeBridge)",
+    );
+    const helperSrc = readMobile("src/controller-action-helpers.ts");
+    expect(helperSrc).toContain("bridge.setSystemBarTheme(next)");
   });
 
   it("locks Android MainActivity and iOS WKWebView host to light mode on startup", () => {

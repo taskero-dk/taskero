@@ -1,6 +1,6 @@
 import type { ExtractedAction } from "skole-parser";
-import type { ComponentType } from "preact";
 import { useState } from "preact/hooks";
+import { formatMilestoneShortTitle } from "../aula/action-milestones.ts";
 import type { SuppressedNoiseItem } from "../aula/noise-learning.ts";
 import type { LunchMenuNote } from "../types.ts";
 import type { NoiseToastInfo } from "../useNoiseAndFeedback.ts";
@@ -8,14 +8,13 @@ import {
   ActionTypeIcon,
   BookOpenIcon,
   CheckIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
-  ChevronUpIcon,
   FilterIcon,
   UsersIcon,
   UtensilsIcon,
   XIcon,
 } from "./Icons.tsx";
+import { BarChip, FoldChevron } from "./OverblikBarChip.tsx";
 import { formatDoneActionsSummary } from "./OverblikHeroCard.tsx";
 import {
   LunchMenusList,
@@ -23,6 +22,16 @@ import {
 } from "./OverblikLunchMenus.tsx";
 
 export { LunchMenusList, selectVisibleLunchMenus };
+
+export const REMOVE_NOISE_RULE_EVENT = "taskero-remove-noise-rule";
+
+function dispatchRemoveNoiseRule(ruleId: string): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent?.(
+      new CustomEvent(REMOVE_NOISE_RULE_EVENT, { detail: ruleId }),
+    );
+  }
+}
 
 export function NoiseToastBanner({
   toast,
@@ -38,7 +47,11 @@ export function NoiseToastBanner({
   onDismiss?: () => void;
 }) {
   return (
-    <div class="paper-card flex items-center justify-between gap-2 rounded-[18px] border border-brand-border bg-brand-tint px-3.5 py-2.5 text-xs text-ink">
+    <div
+      role="status"
+      aria-live="polite"
+      class="paper-card fixed bottom-20 left-3 right-3 z-30 mx-auto flex max-w-xl items-center justify-between gap-2 rounded-[18px] border border-brand-border bg-brand-tint px-3.5 py-2.5 text-xs text-ink shadow-lg"
+    >
       <div class="min-w-0 flex-1">
         <p class="truncate font-semibold">Skjult som støj: {toast.title}</p>
         {toast.learnedRuleLabel && (
@@ -98,51 +111,6 @@ export function DoneActionsAccordion(p: {
       lunchMenus={[]}
       onToggleChecked={p.onToggleChecked}
     />
-  );
-}
-
-const BAR_PILL =
-  "inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition active:scale-95 tnum";
-const CHIP_IDLE = "border border-hairline bg-card text-ink-muted";
-const CHIP_SAGE = "border border-pine-border bg-pine-soft text-pine-soft-ink";
-
-function FoldChevron({ open }: { open: boolean }) {
-  return open ? (
-    <ChevronUpIcon class="h-3.5 w-3.5 shrink-0" />
-  ) : (
-    <ChevronDownIcon class="h-3.5 w-3.5 shrink-0" />
-  );
-}
-
-function BarChip(c: {
-  label: string;
-  active: boolean;
-  tone?: "sage" | "ochre";
-  extraClass?: string;
-  expanded?: boolean;
-  pressed?: boolean;
-  Icon: ComponentType<{ class?: string }>;
-  fold?: boolean;
-  onClick: () => void;
-}) {
-  const activeCls =
-    c.tone === "ochre"
-      ? "border border-ochre-border bg-ochre-tint text-ochre-ink"
-      : CHIP_SAGE;
-  return (
-    <button
-      type="button"
-      aria-pressed={c.pressed}
-      aria-expanded={c.expanded}
-      onClick={c.onClick}
-      class={`${c.extraClass ? `${c.extraClass} ` : ""}${BAR_PILL} ${c.active ? activeCls : CHIP_IDLE}`}
-    >
-      <c.Icon
-        class={`h-3.5 w-3.5 shrink-0 ${c.active ? "" : "text-ink-subtle"}`}
-      />
-      <span>{c.label}</span>
-      {c.fold && <FoldChevron open={c.active} />}
-    </button>
   );
 }
 
@@ -248,7 +216,7 @@ export function DoneAndMenusBar(p: {
               class="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-card px-2.5 py-1.5 text-xs font-semibold text-ink transition active:scale-95"
             >
               <ActionTypeIcon type={a.type} class="h-3.5 w-3.5 shrink-0" />
-              <span>{a.title.slice(0, 26)} · Fortryd</span>
+              <span>{formatMilestoneShortTitle(a).slice(0, 26)} · Fortryd</span>
             </button>
           ))}
         </div>
@@ -263,11 +231,13 @@ export function DoneAndMenusBar(p: {
 export function SuppressedNoiseSection({
   suppressed,
   onRestore,
+  onRemoveRule,
   onOpenSource,
   canOpenSource,
 }: {
   suppressed: SuppressedNoiseItem[];
   onRestore?: (actionId: string) => void;
+  onRemoveRule?: (ruleId: string) => void;
   onOpenSource?: (action: ExtractedAction) => void;
   canOpenSource?: (action: ExtractedAction) => boolean;
 }) {
@@ -290,7 +260,7 @@ export function SuppressedNoiseSection({
       </button>
       {open && (
         <ul class="paper-card space-y-1.5 rounded-[20px] border border-hairline bg-card p-3 text-[13.5px]">
-          {suppressed.map(({ action, reason, ruleLabel }) => {
+          {suppressed.map(({ action, reason, ruleLabel, ruleId }) => {
             const hasSource = Boolean(
               onOpenSource && (!canOpenSource || canOpenSource(action)),
             );
@@ -310,7 +280,7 @@ export function SuppressedNoiseSection({
             return (
               <li
                 key={action.id}
-                class="flex items-center justify-between gap-2 rounded-xl bg-tinted px-2.5 py-2"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-tinted px-2.5 py-2"
               >
                 {hasSource && onOpenSource ? (
                   <button
@@ -327,14 +297,31 @@ export function SuppressedNoiseSection({
                 ) : (
                   infoContent
                 )}
-                {onRestore && (
-                  <button
-                    type="button"
-                    onClick={() => onRestore(action.id)}
-                    class="shrink-0 rounded-lg border border-hairline bg-card px-2.5 py-1 text-xs font-semibold text-ink"
-                  >
-                    Gendan
-                  </button>
+                {(onRestore || (reason === "learned_rule" && ruleId)) && (
+                  <div class="flex shrink-0 items-center gap-1.5">
+                    {reason === "learned_rule" && ruleId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRemoveRule
+                            ? onRemoveRule(ruleId)
+                            : dispatchRemoveNoiseRule(ruleId)
+                        }
+                        class="shrink-0 rounded-lg border border-clay-border bg-clay-tint px-2.5 py-1 text-xs font-semibold text-clay-ink"
+                      >
+                        Fjern regel
+                      </button>
+                    )}
+                    {onRestore && (
+                      <button
+                        type="button"
+                        onClick={() => onRestore(action.id)}
+                        class="shrink-0 rounded-lg border border-hairline bg-card px-2.5 py-1 text-xs font-semibold text-ink"
+                      >
+                        Gendan
+                      </button>
+                    )}
+                  </div>
                 )}
               </li>
             );

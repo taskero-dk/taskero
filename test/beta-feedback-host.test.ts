@@ -37,7 +37,7 @@ describe("beta-feedback host policy (taskero.dk only, zero workers.dev fallback)
     expect(src).not.toContain("workers.dev");
     expect(src).not.toContain("TASKERO_BETA_PREVIEW_BASE");
     expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(46);
+    expect(APP_VERSION_CODE).toBe(52);
     expect(typeof submitBetaFeedback).toBe("function");
     expect(typeof buildSyncSnapshotTarget).toBe("function");
     expect(typeof buildActionReportTarget).toBe("function");

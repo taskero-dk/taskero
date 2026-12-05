@@ -1,8 +1,9 @@
-import {
-  type ExtractedAction,
-  resolveActionCompletionKind,
-} from "skole-parser";
+import type { ExtractedAction } from "skole-parser";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import {
+  formatMilestoneShortTitle,
+  resolveMilestoneCompletionKind,
+} from "../aula/action-milestones.ts";
 import { CheckIcon } from "./Icons.tsx";
 
 export const UNDO_TOAST_DURATION_MS = 4000;
@@ -27,7 +28,7 @@ export function triggerLightHaptic(): void {
 /** Resolves the short Danish confirmation label for a checked Overblik item. */
 export function resolveCompletionToastLabel(action?: ExtractedAction): string {
   if (!action) return "Udført ✓";
-  const kind = resolveActionCompletionKind(action);
+  const kind = resolveMilestoneCompletionKind(action);
   if (kind === "pakket") return "Pakket ✓";
   if (kind === "set") return "Set ✓";
   return "Udført ✓";
@@ -82,7 +83,7 @@ export function useCompletionUndo(
       setToast({
         id,
         label: resolveCompletionToastLabel(action),
-        title: action?.title ?? "",
+        title: action ? formatMilestoneShortTitle(action) : "",
       });
       timerRef.current = setTimeout(() => {
         timerRef.current = null;

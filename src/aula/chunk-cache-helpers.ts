@@ -3,12 +3,34 @@ import {
   diffDaysIso,
   type ExtractedAction,
   hashContent,
+  resolveRecurringMonthlyWeekday,
 } from "skole-parser";
 import type {
   ActionProvenance,
   LlmAbortReason,
   LlmChunkTrace,
 } from "./telemetry-types.ts";
+
+/** Builds the chunk extraction cache key, including the next occurrence of any recurring monthly rule so it rolls over next month. */
+export function buildChunkCacheKey(params: {
+  versionCode: number;
+  modelKey: string;
+  anchorDateIso: string;
+  todayIso: string;
+  subjectHint?: string | undefined;
+  child?: string | undefined;
+  source: "prose" | "post" | "photo";
+  text: string;
+}): string {
+  const monthlyOccurrence = resolveRecurringMonthlyWeekday(
+    params.text,
+    params.todayIso,
+  );
+  const monthlyTag = monthlyOccurrence ? `|m:${monthlyOccurrence}` : "";
+  return hashContent(
+    `v4-b${params.versionCode}|${params.modelKey}|${params.anchorDateIso}${monthlyTag}|${params.subjectHint ?? ""}|${params.child ?? ""}|${params.source}|${params.text}`,
+  );
+}
 
 export function isRecentForLocalLlm(
   publishedDateIso: string | undefined,
@@ -185,6 +207,40 @@ export function buildChunkCacheHitPayload(params: {
       ms: 0,
       outcome: "cache_hit",
       actionCount: pruned.length,
+    },
+  };
+}
+
+/** Builds the deterministic empty OCR payload for unusable/short scanned text. */
+export function buildUnusablePhotoPayload(
+  key: string,
+  sourceId: string,
+  charsIn: number,
+): {
+  actions: ExtractedAction[];
+  cacheHit: false;
+  cacheKey: string;
+  engine: string;
+  producedBy: ActionProvenance;
+  actionProducedBy: Record<string, ActionProvenance>;
+  trace: LlmChunkTrace;
+} {
+  return {
+    actions: [],
+    cacheHit: false,
+    cacheKey: key,
+    engine: "Dansk Hybrid-motor",
+    producedBy: "ocr",
+    actionProducedBy: {},
+    trace: {
+      sourceId,
+      source: "photo",
+      charsIn,
+      truncated: false,
+      cacheHit: false,
+      ms: 0,
+      outcome: "ocr",
+      actionCount: 0,
     },
   };
 }

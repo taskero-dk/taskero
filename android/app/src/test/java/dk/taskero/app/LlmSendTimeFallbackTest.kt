@@ -202,4 +202,45 @@ class LlmSendTimeFallbackTest {
             ordered,
         )
     }
+
+    @Test
+    fun `orders two-column flyer blocks left-column-first and falls back on single-column text`() {
+        val twoCol = PdfAndImageOcrHelper.orderOcrBlocksColumnAware(
+            blocks = listOf(
+                PdfAndImageOcrHelper.OcrBlock(top = 20, left = 100, right = 900, bottom = 90, text = "UGEBREV 2.A"),
+                PdfAndImageOcrHelper.OcrBlock(top = 200, left = 40, right = 420, bottom = 240, text = "Mandag: Tur i skoven"),
+                PdfAndImageOcrHelper.OcrBlock(top = 205, left = 540, right = 940, bottom = 245, text = "Torsdag: Juleklip"),
+                PdfAndImageOcrHelper.OcrBlock(top = 310, left = 40, right = 420, bottom = 350, text = "Husk gummistøvler"),
+                PdfAndImageOcrHelper.OcrBlock(top = 315, left = 540, right = 940, bottom = 355, text = "Medbring saks"),
+                PdfAndImageOcrHelper.OcrBlock(top = 420, left = 40, right = 420, bottom = 460, text = "Madpakke med"),
+                PdfAndImageOcrHelper.OcrBlock(top = 425, left = 540, right = 940, bottom = 465, text = "Kl. 14:00-16:00"),
+                PdfAndImageOcrHelper.OcrBlock(top = 600, left = 100, right = 900, bottom = 650, text = "Mvh Lærerteamet"),
+            ),
+            imageWidth = 1000,
+            imageHeight = 1400,
+        )
+        assertEquals(
+            listOf(
+                "UGEBREV 2.A",
+                "Mandag: Tur i skoven",
+                "Husk gummistøvler",
+                "Madpakke med",
+                "Torsdag: Juleklip",
+                "Medbring saks",
+                "Kl. 14:00-16:00",
+                "Mvh Lærerteamet",
+            ).joinToString("\n"),
+            twoCol,
+        )
+
+        val singleCol = PdfAndImageOcrHelper.orderOcrBlocksColumnAware(
+            blocks = listOf(
+                PdfAndImageOcrHelper.OcrBlock(top = 300, left = 60, right = 820, bottom = 340, text = "Husk drikkedunk"),
+                PdfAndImageOcrHelper.OcrBlock(top = 80, left = 60, right = 820, bottom = 120, text = "Kære forældre"),
+            ),
+            imageWidth = 1000,
+            imageHeight = 1400,
+        )
+        assertEquals("Kære forældre\nHusk drikkedunk", singleCol)
+    }
 }

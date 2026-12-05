@@ -19,6 +19,7 @@ import java.util.Locale
 class OtaSelfUpdater(
     private val context: Context,
     private val store: AulaSessionStore,
+    private val otaEnabled: Boolean = BuildConfig.ENABLE_BETA_OTA,
     private val emitEvent: (JSONObject) -> Unit
 ) {
     private data class Candidate(
@@ -40,6 +41,11 @@ class OtaSelfUpdater(
         } catch (_: Exception) {
             false
         }
+
+        internal fun shouldRunOtaAction(otaEnabled: Boolean): Boolean = otaEnabled
+
+        internal fun resolveEffectiveOtaState(otaEnabled: Boolean, rawState: String): String =
+            if (otaEnabled) rawState else "idle"
     }
 
     @Volatile private var state: String = "idle"
@@ -87,7 +93,25 @@ class OtaSelfUpdater(
         return getStatusJson()
     }
 
+    fun isOtaEnabled(): Boolean = otaEnabled
+
     fun getStatusJson(): JSONObject {
+        if (!otaEnabled) {
+            return JSONObject()
+                .put("state", "idle")
+                .put("currentVersionCode", installedVersionCode())
+                .put("currentVersionName", installedVersionName())
+                .put("availableVersionCode", JSONObject.NULL)
+                .put("availableVersionName", JSONObject.NULL)
+                .put("sizeBytes", 0L)
+                .put("bytesDownloaded", 0L)
+                .put("percent", 0)
+                .put("uploadedAt", JSONObject.NULL)
+                .put("canInstallPackages", false)
+                .put("hasDownloadedApk", false)
+                .put("otaEnabled", false)
+                .put("error", JSONObject.NULL)
+        }
         val cand = candidate
         return JSONObject()
             .put("state", state)
@@ -101,6 +125,7 @@ class OtaSelfUpdater(
             .put("uploadedAt", cand?.uploadedAt?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             .put("canInstallPackages", true)
             .put("hasDownloadedApk", false)
+            .put("otaEnabled", true)
             .put("error", if (state == "error" && lastError != null) lastError else JSONObject.NULL)
     }
 
@@ -111,6 +136,7 @@ class OtaSelfUpdater(
     }
 
     fun checkForUpdate(baseUrlOverride: String? = null, fromNotification: Boolean = false): JSONObject {
+        if (!shouldRunOtaAction(otaEnabled)) return getStatusJson()
         if (state == "checking") return getStatusJson()
         val token = store.getTaskeroAccountToken()?.trim().orEmpty()
         if (token.isBlank()) {
@@ -168,6 +194,7 @@ class OtaSelfUpdater(
     fun installDownloadedApk(): JSONObject = openUpdateInBrowser()
 
     private fun openUpdateInBrowser(): JSONObject {
+        if (!shouldRunOtaAction(otaEnabled)) return getStatusJson()
         if (state == "checking") return getStatusJson()
         val activeCand = candidate ?: run {
             checkForUpdate(activeBaseUrl)

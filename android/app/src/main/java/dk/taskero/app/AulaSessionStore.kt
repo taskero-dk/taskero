@@ -348,10 +348,10 @@ class AulaSessionStore internal constructor(
         return renewAccessToken() ?: current
     }
 
-    fun renewAccessToken(): String? = refreshLock.withLock {
+    fun renewAccessToken(force: Boolean = false): String? = refreshLock.withLock {
         val currentExp = getExpiresAt()
         val currentTok = getAccessToken()
-        if (!currentTok.isNullOrBlank() && currentExp - System.currentTimeMillis() > 300_000L) return currentTok
+        if (!force && !currentTok.isNullOrBlank() && currentExp - System.currentTimeMillis() > 300_000L) return currentTok
         val refresh = getRefreshToken() ?: return null
         var conn: HttpURLConnection? = null
         try {

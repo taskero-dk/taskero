@@ -38,7 +38,7 @@ const PARENT_OBLIGATION_RE =
 const ROUTINE_SUBJECT_RE =
   /^(?:dansk|matematik|engelsk|idræt|billedkunst|musik|kristendom(?:skundskab)?|natur\/teknologi|historie|håndværk\s+og\s+design|madkundskab|svømning|tysk|fransk|samfundsfag|geografi|biologi|fysik\/kemi|mini[-\s]?sfo|sfo|usu|understøttende\s+undervisning|børnehaveklassen?|stille\s+morgen|10(?:'er)?[-\s]?mad|12(?:'er)?[-\s]?mad|vælg\s+selv|trivsel(?:\/tirsdag\s+på\s+tværs)?|tirsdag\s+på\s+tværs|klassens\s+tid|faglig\s+fordybelse|bevægelse|pædagog|støtte|tima|vikar|lektion|bibliotek)$/i;
 const SPECIAL_HIGHLIGHT_RE =
-  /(?<![\p{L}\d])(?:(?:musik)?koncert\w*|juleværksted\w*|julemorgensang|julehygge|julegudstjeneste|adventssamling|adventshygge|fed\s+fredag|trivselsdag|motionsdag|emnedag|temadag|fagdag|projekt(?:dag|uge)|skolefest|nisserunde|nissefest|luciaoptog\w*|gå\s+lucia|biblioteksbesøg\w*|bibliotek\s+og\s+mini-?bib\w*|(?:gå|går|skal(?:\s+vi)?)\s+(?:på|i)\s+(?:skole)?biblioteket|teater(?:forestilling|besøg|stykke)?|skolebio(?![\p{L}\d])|biograf(?:tur|en)?|bio(?=\s|$|[·:-])|besøg\s+(?:i|på|af|fra)\s+(?!forældre)[a-zæøå0-9.-]+)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(?:(?:musik)?koncert\w*|juleværksted\w*|julemorgensang|julehygge|julegudstjeneste|julebag\w*|bagning\s+af\s+(?:pebernødder|småkager|julekager|boller)|adventssamling|adventshygge|fed\s+fredag|trivselsdag|motionsdag|emnedag|temadag|fagdag|projekt(?:dag|uge)|skolefest|nisserunde|nissefest|luciaoptog\w*|gå\s+lucia|biblioteksbesøg\w*|bibliotek\s+og\s+mini-?bib\w*|(?:gå|går|skal(?:\s+vi)?)\s+(?:på|i)\s+(?:skole)?biblioteket|teater(?:forestilling|besøg|stykke)?|skolebio(?![\p{L}\d])|biograf(?:tur|en)?|bio(?=\s|$|[·:-])|besøg\s+(?:i|på|af|fra)\s+(?!forældre)[a-zæøå0-9.-]+)(?![\p{L}\d])/iu;
 
 const TITLE_DROP_RES: readonly RegExp[] = [
   /^(?:mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag)(?:\s+d\.?\s*\d{1,2}[./]\d{1,2})?\s*[:\-–]?\s*/i,
@@ -56,6 +56,10 @@ const TOPIC_MAP: ReadonlyArray<readonly [RegExp, string]> = [
   [/(?<![\p{L}\d])bibliotek\w*|mini-?bib(?![\p{L}\d])/u, "bibliotek"],
   [/(?<![\p{L}\d])juleværksted\w*/u, "julevaerksted"],
   [/(?<![\p{L}\d])juleklip\w*/u, "juleklip"],
+  [
+    /(?<![\p{L}\d])(?:julebag\w*|bagning\s+af\s+(?:pebernødder|småkager|julekager|boller))(?![\p{L}\d])/u,
+    "julebag",
+  ],
   [/(?<![\p{L}\d])fed\s+fredag(?![\p{L}\d])/u, "fed-fredag"],
   [/(?<![\p{L}\d])trivselsdag(?![\p{L}\d])/u, "trivselsdag"],
   [/(?<![\p{L}\d])motionsdag(?![\p{L}\d])/u, "motionsdag"],

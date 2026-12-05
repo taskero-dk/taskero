@@ -1,5 +1,6 @@
 import type { ExtractedAction } from "skole-parser";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { unwrapBaseAction } from "../aula/action-milestones.ts";
 import { shareActionWithParent } from "../aula/share-summary.ts";
 import type { BetaReportReasonCode } from "../aula/telemetry-types.ts";
 import {
@@ -20,7 +21,7 @@ export function ActionCardMenuTrigger(p: {
       aria-label="Flere handlinger"
       aria-expanded={p.open}
       onClick={p.onToggle}
-      class="ml-auto inline-flex h-[22px] w-7 shrink-0 items-center justify-center rounded-md text-ink-subtle transition hover:bg-tinted hover:text-ink active:scale-95"
+      class="ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-tinted hover:text-ink active:scale-95"
     >
       <svg
         viewBox="0 0 24 24"
@@ -49,10 +50,13 @@ interface ActionCardMenuProps {
 
 export function ActionCardMenu(p: ActionCardMenuProps) {
   const { action, showQuote, onOpenSource, onReport, onQuickFlag } = p;
-  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pill =
-    "inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-hairline bg-card px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-tinted active:scale-95";
+    "inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-hairline bg-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-tinted active:scale-95";
   const QuoteIcon = showQuote ? ChevronUpIcon : ChevronDownIcon;
 
   useEffect(() => {
@@ -62,16 +66,29 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
   }, []);
 
   async function handleShare() {
-    const res = await shareActionWithParent(action);
-    if (!res.ok) return;
+    const res = await shareActionWithParent(unwrapBaseAction(action));
+    if (!res.ok && res.cancelled) return;
     if (timerRef.current !== null) clearTimeout(timerRef.current);
     setShareFeedback(
-      res.method === "clipboard" ? "Kopieret til udklipsholder ✓" : "Delt ✓",
+      res.ok
+        ? {
+            text:
+              res.method === "clipboard"
+                ? "Kopieret til udklipsholder ✓"
+                : "Delt ✓",
+          }
+        : {
+            text: "Kunne ikke dele - prøv igen",
+            isError: true,
+          },
     );
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      setShareFeedback(null);
-    }, 2200);
+    timerRef.current = setTimeout(
+      () => {
+        timerRef.current = null;
+        setShareFeedback(null);
+      },
+      res.ok ? 2200 : 3200,
+    );
   }
 
   return (
@@ -85,7 +102,7 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
             <button
               type="button"
               onClick={() => onOpenSource(action)}
-              class="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-2.5 py-1 text-[11px] font-semibold text-pine-soft-ink transition active:scale-95"
+              class="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-3 py-1.5 text-xs font-semibold text-pine-soft-ink transition active:scale-95"
             >
               <span>Vis hele kildebeskeden</span>
               <ChevronRightIcon class="h-3.5 w-3.5 shrink-0" />
@@ -101,12 +118,14 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
             type="button"
             onClick={() => void handleShare()}
             class={
-              shareFeedback
-                ? "inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-2.5 py-1 text-[11px] font-semibold text-pine-soft-ink transition active:scale-95"
-                : pill
+              shareFeedback?.isError
+                ? "inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-clay-border bg-clay-tint px-3 py-1.5 text-xs font-semibold text-clay-ink transition active:scale-95"
+                : shareFeedback
+                  ? "inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-3 py-1.5 text-xs font-semibold text-pine-soft-ink transition active:scale-95"
+                  : pill
             }
           >
-            {shareFeedback ? (
+            {shareFeedback && !shareFeedback.isError ? (
               <CheckIcon class="h-3.5 w-3.5 shrink-0" />
             ) : (
               <svg
@@ -125,17 +144,23 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
                 <path d="m8.59 13.51 6.83 3.98m-.01-10.98-6.82 3.98" />
               </svg>
             )}
-            <span>{shareFeedback ?? "Del med medforælder"}</span>
+            <span>{shareFeedback?.text ?? "Del med medforælder"}</span>
           </button>
         </div>
       </div>
+      {shareFeedback?.isError && (
+        <p role="alert" class="text-xs font-medium text-clay-ink">
+          Kunne ikke dele opgaven - udklipsholder og deling er ikke tilgængelig
+          her.
+        </p>
+      )}
       {(onQuickFlag || onReport) && (
         <div class="flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2">
           {onQuickFlag && (
             <button
               type="button"
               onClick={() => onQuickFlag(action, "noise")}
-              class="inline-flex min-h-[30px] items-center rounded-lg border border-clay-border bg-clay-tint px-2.5 py-1 text-[11px] font-semibold text-clay-ink transition active:scale-95"
+              class="inline-flex min-h-[40px] items-center rounded-lg border border-clay-border bg-clay-tint px-3 py-1.5 text-xs font-semibold text-clay-ink transition active:scale-95"
             >
               Støj
             </button>
@@ -164,7 +189,7 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
               <button
                 type="button"
                 onClick={() => onReport(action)}
-                class="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-ochre-border bg-ochre-tint px-2.5 py-1 text-[11px] font-semibold text-ochre-ink transition active:scale-95"
+                class="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-ochre-border bg-ochre-tint px-3 py-1.5 text-xs font-semibold text-ochre-ink transition active:scale-95"
               >
                 <FlagIcon class="h-3.5 w-3.5 shrink-0" />
                 <span>Rapportér</span>

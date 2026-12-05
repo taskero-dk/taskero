@@ -137,13 +137,15 @@ class PdfAndImageOcrHelper(
     }
 
     private fun recognizeBitmapSync(bitmap: Bitmap, rotationDegrees: Int = 0): String {
+        val uprightW = if (rotationDegrees == 90 || rotationDegrees == 270) bitmap.height else bitmap.width
+        val uprightH = if (rotationDegrees == 90 || rotationDegrees == 270) bitmap.width else bitmap.height
         val image = InputImage.fromBitmap(bitmap, rotationDegrees)
         val latch = CountDownLatch(1)
         var out = ""
         var failure: Exception? = null
         recognizer.process(image)
             .addOnSuccessListener { result ->
-                out = formatMlKitResult(result)
+                out = formatMlKitResult(result, uprightW, uprightH)
                 latch.countDown()
             }
             .addOnFailureListener { err ->
@@ -155,12 +157,29 @@ class PdfAndImageOcrHelper(
         return out
     }
 
-    private fun formatMlKitResult(result: Text): String {
+    private fun formatMlKitResult(
+        result: Text,
+        imageWidth: Int = 0,
+        imageHeight: Int = 0,
+    ): String {
         val blocks = result.textBlocks
         if (blocks.isEmpty()) return result.text
-        val ordered = orderOcrBlocks(
-            blocks.map { Triple(it.boundingBox?.top, it.boundingBox?.left, it.text) },
-        )
+        val ocrBlocks = blocks.mapNotNull { block ->
+            val trimmed = block.text.trim()
+            if (trimmed.isEmpty()) {
+                null
+            } else {
+                val box = block.boundingBox
+                OcrBlock(
+                    top = box?.top ?: Int.MAX_VALUE,
+                    left = box?.left ?: Int.MAX_VALUE,
+                    right = box?.right ?: (box?.left ?: Int.MAX_VALUE),
+                    bottom = box?.bottom ?: (box?.top ?: Int.MAX_VALUE),
+                    text = trimmed,
+                )
+            }
+        }
+        val ordered = orderOcrBlocksColumnAware(ocrBlocks, imageWidth, imageHeight)
         return ordered.ifEmpty { result.text }
     }
 
@@ -171,6 +190,14 @@ class PdfAndImageOcrHelper(
         put("engine", "error")
         put("error", message)
     }
+
+    internal data class OcrBlock(
+        val top: Int,
+        val left: Int,
+        val right: Int,
+        val bottom: Int,
+        val text: String,
+    )
 
     companion object {
         internal fun orderOcrBlocks(blocks: List<Triple<Int?, Int?, String>>): String =
@@ -184,5 +211,44 @@ class PdfAndImageOcrHelper(
                 .map { it.third.trim() }
                 .filter { it.isNotEmpty() }
                 .joinToString("\n")
+
+        internal fun orderOcrBlocksColumnAware(
+            blocks: List<OcrBlock>,
+            imageWidth: Int,
+            imageHeight: Int = 0,
+        ): String {
+            val cleaned = blocks.mapNotNull {
+                val trimmed = it.text.trim()
+                if (trimmed.isEmpty()) null else it.copy(text = trimmed)
+            }
+            if (cleaned.isEmpty()) return ""
+            val rowFirst = compareBy<OcrBlock>({ it.top / 36 }, { it.left })
+            if (imageWidth <= 0 || cleaned.size < 6) {
+                return cleaned.sortedWith(rowFirst).joinToString("\n") { it.text }
+            }
+
+            val mid = imageWidth * 0.48
+            val margin = maxOf(30.0, imageWidth * 0.025)
+            val leftBlocks = mutableListOf<OcrBlock>()
+            val rightBlocks = mutableListOf<OcrBlock>()
+            val spanning = mutableListOf<OcrBlock>()
+            for (b in cleaned) {
+                val centerX = (b.left + b.right) / 2.0
+                when {
+                    b.right <= mid + margin && centerX < mid -> leftBlocks.add(b)
+                    b.left >= mid - margin && centerX >= mid -> rightBlocks.add(b)
+                    else -> spanning.add(b)
+                }
+            }
+            if (leftBlocks.size >= 3 && rightBlocks.size >= 3) {
+                val topCutoff = if (imageHeight > 0) (imageHeight * 0.14).toInt().coerceIn(100, 240) else 160
+                val topSpan = spanning.filter { it.top < topCutoff }.sortedWith(rowFirst)
+                val botSpan = spanning.filter { it.top >= topCutoff }.sortedWith(rowFirst)
+                val leftSorted = leftBlocks.sortedWith(rowFirst)
+                val rightSorted = rightBlocks.sortedWith(rowFirst)
+                return (topSpan + leftSorted + rightSorted + botSpan).joinToString("\n") { it.text }
+            }
+            return cleaned.sortedWith(rowFirst).joinToString("\n") { it.text }
+        }
     }
 }

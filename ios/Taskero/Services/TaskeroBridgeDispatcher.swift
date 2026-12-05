@@ -231,6 +231,10 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
         case "reportBackgroundSyncResult":
             onBackgroundReport?(args)
             return true
+        case "pollSfoPresenceNow":
+            return SfoPresencePoller.pollIfStale(services: services, minIntervalMs: 180_000)
+        case "openBatteryOptimizationSettings":
+            return false
         case "getAppUpdateStatus", "checkAppUpdate", "downloadAndInstallAppUpdate", "installDownloadedAppUpdate":
             let appVer = Self.appVersionInfo()
             let versionName = appVer.shortVersion.contains("-") ? appVer.shortVersion : "\(appVer.shortVersion)-beta"
@@ -284,7 +288,7 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
                 "gpuInitFailed": false,
                 "gpuInitError": NSNull(),
                 "lastInitMs": NSNull(),
-                "lastError": NSNull()
+                "lastError": aiState.diagnosticErrorValue
             ]
         }
         return [
@@ -305,7 +309,7 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
     }
 
     private static func appVersionInfo() -> (shortVersion: String, versionCode: Int) {
-        let versionCode = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 46
+        let versionCode = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 52
         let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.14"
         return (shortVersion, versionCode)
     }

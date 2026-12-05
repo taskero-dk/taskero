@@ -219,7 +219,7 @@ export function ModelCatalogPicker({
             onClick={() => setShowExperimentalCpu((v) => !v)}
             class="inline-flex min-h-[34px] items-center gap-1.5 text-[11px] font-semibold text-ink-muted underline-offset-2 hover:underline"
           >
-            <span>Vis eksperimentelle CPU-modeller (langsom på mobil)</span>
+            <span>Vis eksperimentelle modeller (langsommere på mobil)</span>
             {showExperimentalCpu ? (
               <ChevronUpIcon class="h-3.5 w-3.5 shrink-0" />
             ) : (
@@ -229,8 +229,8 @@ export function ModelCatalogPicker({
           {showExperimentalCpu && (
             <div class="space-y-2 rounded-2xl border border-ochre-border bg-ochre-tint p-2.5">
               <p class="text-[11px] text-ochre-ink">
-                Eksperimentel CPU-inferens tager typisk 30–50 sek. pr. besked på
-                mobil — brug hellere Dansk Hybrid-motor eller Gemma LiteRT-LM.
+                Langsommere testmodeller tager typisk 30-50 sek. pr. besked på
+                mobil - brug hellere standardmotoren (Dansk Hybrid-motor).
               </p>
               <div class="grid grid-cols-1 gap-2">
                 {cpuModels.map(renderCard)}

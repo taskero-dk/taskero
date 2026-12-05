@@ -99,9 +99,9 @@ final class CoreMlGateTests: XCTestCase {
         XCTAssertEqual(status["available"] as? Bool, false)
         XCTAssertEqual(status["ready"] as? Bool, false)
         XCTAssertEqual(status["backend"] as? String, "CoreML")
-        XCTAssertEqual(status["version"] as? Int, 2)
-        XCTAssertEqual(status["noiseThreshold"] as? Double ?? 0, 0.65, accuracy: 1e-6)
-        XCTAssertEqual(status["rescueThreshold"] as? Double ?? 0, 0.85, accuracy: 1e-6)
+        XCTAssertEqual(status["version"] as? Int, 7)
+        XCTAssertEqual(status["noiseThreshold"] as? Double ?? 0, 0.80, accuracy: 1e-6)
+        XCTAssertEqual(status["rescueThreshold"] as? Double ?? 0, 0.99, accuracy: 1e-6)
         XCTAssertTrue(status["modelId"] is NSNull)
 
         let classify = engine.classifyBatch(["Husk drikkedunk og skiftetøj i morgen"])
@@ -119,7 +119,7 @@ final class CoreMlGateTests: XCTestCase {
 
         let status = dispatcher.executeSyncMethod(method: "getOnnxGateStatus", args: [:]) as? [String: Any]
         XCTAssertEqual(status?["backend"] as? String, "CoreML")
-        XCTAssertEqual(status?["version"] as? Int, 2)
+        XCTAssertEqual(status?["version"] as? Int, 7)
         XCTAssertEqual(status?["available"] as? Bool, hasBundledModel)
 
         let classify = dispatcher.executeSyncMethod(
@@ -147,18 +147,18 @@ final class CoreMlGateTests: XCTestCase {
             osMajorVersion: 17,
             physicalMemoryBytes: 6 * 1024 * 1024 * 1024,
             aiState: .unsupportedOs,
-            coreMlModelId: "skole-gate-da-v2"
+            coreMlModelId: "skole-gate-da-v7"
         )
         XCTAssertEqual(fallbackCoreMlInfo["modelFormat"] as? String, "onnx-gate")
         XCTAssertEqual(fallbackCoreMlInfo["backend"] as? String, "CoreML")
-        XCTAssertEqual(fallbackCoreMlInfo["activeModelKey"] as? String, "skole-gate-da-v2")
+        XCTAssertEqual(fallbackCoreMlInfo["activeModelKey"] as? String, "skole-gate-da-v7")
 
         let aiPriorityInfo = TaskeroBridgeDispatcher.buildDeviceAndLlmInfoDict(
             model: "iPhone",
             osMajorVersion: 26,
             physicalMemoryBytes: 8 * 1024 * 1024 * 1024,
             aiState: .available,
-            coreMlModelId: "skole-gate-da-v2"
+            coreMlModelId: "skole-gate-da-v7"
         )
         XCTAssertEqual(aiPriorityInfo["modelFormat"] as? String, "foundation-models")
         XCTAssertEqual(aiPriorityInfo["backend"] as? String, "ANE")

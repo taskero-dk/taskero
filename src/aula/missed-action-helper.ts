@@ -13,6 +13,7 @@ import { createAnonContext, scrubText } from "../auth/bundle-anonymizer.ts";
 import { isPrivateSnapshotThread } from "../auth/bundle-privacy.ts";
 import {
   getBridgePlatform,
+  recordBetaFeedbackSubmittedSafe,
   type TaskeroBridge,
 } from "../bridge/native-bridge.ts";
 import type { TaskeroAppState, TaskeroPlatform } from "../types.ts";
@@ -48,6 +49,7 @@ export interface BuildMissedActionParams {
   anonymize: boolean;
   excludePrivate?: boolean;
   addToChecklist: boolean;
+  sendToBeta?: boolean;
   platform?: TaskeroPlatform;
   bridge?: TaskeroBridge;
 }
@@ -163,6 +165,7 @@ function resolveLinkedSource(
 export function buildMissedActionSubmission(params: BuildMissedActionParams): {
   draft: SlipDraftItem | null;
   report: BetaFeedbackPayload;
+  sendToBeta: boolean;
 } {
   const cleanTitle = params.title.trim();
   const cleanNote = params.extraNote.trim();
@@ -211,7 +214,7 @@ export function buildMissedActionSubmission(params: BuildMissedActionParams): {
         : params.child;
   const rawSummary = `[Overset fra ${params.channel}] ${cleanTitle}${
     dateVal ? ` (${dateVal})` : ""
-  }${cleanNote ? ` — ${cleanNote}` : ""}`;
+  }${cleanNote ? ` - ${cleanNote}` : ""}`;
 
   const platform: TaskeroPlatform =
     params.platform ??
@@ -245,7 +248,7 @@ export function buildMissedActionSubmission(params: BuildMissedActionParams): {
     },
   };
 
-  return { draft, report };
+  return { draft, report, sendToBeta: params.sendToBeta !== false };
 }
 
 export async function dispatchMissedActionSubmission(params: {
@@ -256,7 +259,11 @@ export async function dispatchMissedActionSubmission(params: {
   demoPreview: boolean;
   applyState?: (next: TaskeroAppState) => void;
   updateState: (updater: (prev: TaskeroAppState) => TaskeroAppState) => void;
-  submission: ReturnType<typeof buildMissedActionSubmission>;
+  submission: {
+    draft: SlipDraftItem | null;
+    report: BetaFeedbackPayload;
+    sendToBeta?: boolean;
+  };
 }): Promise<{
   ok: boolean;
   addedLocal: boolean;
@@ -289,6 +296,9 @@ export async function dispatchMissedActionSubmission(params: {
       else updateState(() => nextState);
     }
   }
+  if (submission.sendToBeta === false) {
+    return { ok: addedLocal, addedLocal };
+  }
   if (!accountToken) {
     return {
       ok: addedLocal,
@@ -307,6 +317,9 @@ export async function dispatchMissedActionSubmission(params: {
     ),
   };
   const res = await submitBetaFeedback(bridge, accountToken, enrichedReport);
+  if (res.ok) {
+    await recordBetaFeedbackSubmittedSafe(bridge);
+  }
   return {
     ok: res.ok,
     addedLocal,

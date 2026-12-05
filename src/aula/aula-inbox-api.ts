@@ -19,7 +19,9 @@ import {
   extractInlineAulaImageAttachments,
   fetchThreadMessagesDetail,
   hasAttachmentOcrCue,
+  isRecurringDigestThread,
   mergeAulaAttachments,
+  needsThreadAttachmentRefresh,
   parseAulaAttachments,
 } from "./aula-thread-detail.ts";
 import { resolveChildAttribution } from "./child-attribution.ts";
@@ -36,6 +38,8 @@ const THREAD_EVENT_RE =
 
 const asObj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+const pickStr = (a: unknown, b: unknown): string | null =>
+  typeof a === "string" ? a : typeof b === "string" ? b : null;
 
 function buildAulaPostItem(
   p: Record<string, unknown>,
@@ -54,12 +58,7 @@ function buildAulaPostItem(
   const owner = asObj(p.ownerProfile);
   const instObj = asObj(owner.institution);
   const inst = String(instObj.institutionName ?? "");
-  const postInstCode =
-    typeof instObj.institutionCode === "string"
-      ? instObj.institutionCode
-      : typeof p.institutionCode === "string"
-        ? p.institutionCode
-        : null;
+  const postInstCode = pickStr(instObj.institutionCode, p.institutionCode);
   const groups = Array.isArray(p.sharedWithGroups)
     ? (p.sharedWithGroups as Array<Record<string, unknown>>)
         .map((g) => String(g.name ?? ""))
@@ -198,23 +197,17 @@ export async function fetchSilentInboxAndPosts(params: {
         prevThread.bodyText.trim().length > 0 &&
         prevThread.debugMeta,
     );
-    const needsAttachmentRefresh = Boolean(
-      reusePrev &&
-        prevThread &&
-        params.attCache &&
-        !EXCLUDED_POST_RE.test(subject) &&
-        (THREAD_EVENT_RE.test(`${subject} ${prevThread.bodyText}`) ||
-          prevThread.actionable ||
-          hasAttachmentOcrCue(subject, prevThread.bodyText)) &&
-        prevThread.attachments.some(
-          (att) =>
-            att.kind !== "other" &&
-            !params.attCache?.[att.id] &&
-            !freshLmAttachments.some(
-              (fresh) => fresh.id === att.id && fresh.url.trim().length > 0,
-            ),
-        ),
-    );
+    const needsAttachmentRefresh = needsThreadAttachmentRefresh({
+      reusePrev,
+      prevThread,
+      subject,
+      attCache: params.attCache,
+      freshLmAttachments,
+      isExcluded: EXCLUDED_POST_RE.test(subject),
+      isEventThread: Boolean(
+        prevThread && THREAD_EVENT_RE.test(`${subject} ${prevThread.bodyText}`),
+      ),
+    });
 
     if (
       detailBudget > 0 &&
@@ -224,13 +217,15 @@ export async function fetchSilentInboxAndPosts(params: {
         (!reusePrev &&
           (!th.read ||
             THREAD_EVENT_RE.test(`${subject} ${bodyText}`) ||
-            hasAttachmentOcrCue(subject, bodyText))))
+            hasAttachmentOcrCue(subject, bodyText) ||
+            Boolean(prevThread?.attachments.length))))
     ) {
       detailBudget -= 1;
       const detail = await fetchThreadMessagesDetail({
         bridge: params.bridge,
         apiUrl: params.apiUrl,
         threadId: tid,
+        subject,
         rawThread: th,
         latestMessage: lm,
         publishedAt,
@@ -246,12 +241,10 @@ export async function fetchSilentInboxAndPosts(params: {
       rawMergedKeys = detail.rawMergedKeys;
     }
 
-    const threadInstCode =
-      typeof creatorObj.institutionCode === "string"
-        ? creatorObj.institutionCode
-        : typeof th.institutionCode === "string"
-          ? th.institutionCode
-          : null;
+    const threadInstCode = pickStr(
+      creatorObj.institutionCode,
+      th.institutionCode,
+    );
 
     let mergedRecipients: Array<Record<string, unknown>>;
     let childName: string | undefined;
@@ -291,6 +284,9 @@ export async function fetchSilentInboxAndPosts(params: {
       });
       childName = attribution.childName;
       debugMeta = attribution.debugMeta;
+      if (prevThread?.attachments.length && !isRecurringDigestThread(subject)) {
+        attachments = mergeAulaAttachments(attachments, prevThread.attachments);
+      }
     }
 
     const pubDateIso = toCopenhagenDateIso(publishedAt) ?? undefined;
@@ -321,7 +317,7 @@ export async function fetchSilentInboxAndPosts(params: {
         takeaway: triage.takeaway,
         isMenu: triage.isMenu,
         attachments,
-        contentHash: hashContent(`th|${tid}|${mid}|${bodyText}`),
+        contentHash: `th2:${hashContent(`th|${tid}|${mid}|${bodyText}`)}`,
       },
       recipients: mergedRecipients,
     });

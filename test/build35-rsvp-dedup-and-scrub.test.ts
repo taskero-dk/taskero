@@ -38,7 +38,7 @@ const mkAct = (
 });
 
 describe("Build 35 S.U.-frist UI, manualActions soft dedup & appositive PII scrub", () => {
-  it("shows S.U. senest / Frist before Afholdes in ActionCard and (event dd/mm) in OverblikHeroCard", () => {
+  it("shows S.U. senest / Frist before Afholdes in ActionCard and (afholdes dd/mm) in OverblikHeroCard", () => {
     const baseHandlers = {
       copiedBox: null,
       onCheck: vi.fn(),
@@ -92,8 +92,8 @@ describe("Build 35 S.U.-frist UI, manualActions soft dedup & appositive PII scru
         onOpenIntake: vi.fn(),
       }),
     );
-    expect(heroHtml).toContain("S.U. senest (event 19/12)");
-    expect(heroHtml).toContain("Frist (event 19/12)");
+    expect(heroHtml).toContain("S.U. senest (afholdes 19/12)");
+    expect(heroHtml).toContain("Frist (afholdes 19/12)");
   });
 
   it("softly deduplicates duplicate photo manualActions on hydration and persistence into the richest entry", () => {

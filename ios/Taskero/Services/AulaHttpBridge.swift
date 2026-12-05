@@ -76,6 +76,13 @@ public final class AulaHttpBridge {
         }
     }
 
+    private func clearAulaCoreCookies() {
+        guard store.getAuthMode() == "oauth" else { return }
+        sharedCookieStorage.cookies?
+            .filter { $0.domain.lowercased().contains("aula.dk") }
+            .forEach { sharedCookieStorage.deleteCookie($0) }
+    }
+
     public func clearSharedCookies() {
         sharedCookieStorage.cookies?.forEach { sharedCookieStorage.deleteCookie($0) }
         cookieLock.lock()
@@ -88,6 +95,7 @@ public final class AulaHttpBridge {
         let method = (args["method"] as? String ?? "GET").uppercased()
         let body = args["body"] as? String
         let attachToken = args["attachAulaToken"] as? Bool ?? false
+        let forceRefreshAulaToken = args["forceRefreshAulaToken"] as? Bool ?? false
         let followRedirects = args["followRedirects"] as? Bool ?? true
         let sessionKey = (args["sessionKey"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var headers: [String: String] = [:]
@@ -104,7 +112,8 @@ public final class AulaHttpBridge {
             attachAulaToken: attachToken,
             allowRetry: true,
             sessionKey: sessionKey,
-            followRedirects: followRedirects
+            followRedirects: followRedirects,
+            forceRefreshAulaToken: forceRefreshAulaToken
         )
         var out: [String: Any] = ["status": res.status, "body": res.bodyText]
         if !res.headers.isEmpty {
@@ -121,7 +130,8 @@ public final class AulaHttpBridge {
         attachAulaToken: Bool = false,
         allowRetry: Bool = true,
         sessionKey: String = "",
-        followRedirects: Bool = true
+        followRedirects: Bool = true,
+        forceRefreshAulaToken: Bool = false
     ) -> HttpResult {
         guard Self.isAllowedUrl(rawUrl) else {
             return HttpResult(status: 403, bodyText: #"{"error":"Domain not in Taskero Aula allowlist"}"#, headers: [:])
@@ -133,23 +143,27 @@ public final class AulaHttpBridge {
             body: body,
             attachAulaToken: attachAulaToken,
             sessionKey: sessionKey,
-            followRedirects: followRedirects
+            followRedirects: followRedirects,
+            forceRefreshAulaToken: forceRefreshAulaToken
         )
         if (binRes.status == 401 || binRes.status == 403) &&
             allowRetry &&
             attachAulaToken &&
-            store.getAuthMode() == "oauth",
-           let renewed = store.renewAccessToken(), !renewed.isEmpty {
-            return performTextRequest(
-                rawUrl: rawUrl,
-                method: method,
-                customHeaders: customHeaders,
-                body: body,
-                attachAulaToken: true,
-                allowRetry: false,
-                sessionKey: sessionKey,
-                followRedirects: followRedirects
-            )
+            store.getAuthMode() == "oauth" {
+            clearAulaCoreCookies()
+            if let renewed = store.renewAccessToken(force: true), !renewed.isEmpty {
+                return performTextRequest(
+                    rawUrl: rawUrl,
+                    method: method,
+                    customHeaders: customHeaders,
+                    body: body,
+                    attachAulaToken: true,
+                    allowRetry: false,
+                    sessionKey: sessionKey,
+                    followRedirects: followRedirects,
+                    forceRefreshAulaToken: false
+                )
+            }
         }
         let text = String(data: binRes.bytes, encoding: .utf8) ?? ""
         return HttpResult(status: binRes.status, bodyText: text, headers: binRes.headers)
@@ -171,18 +185,20 @@ public final class AulaHttpBridge {
         )
         if (res.status == 401 || res.status == 403) &&
             isAulaHost &&
-            store.getAuthMode() == "oauth",
-           let renewed = store.renewAccessToken(), !renewed.isEmpty {
-            let retry = performBinaryRequest(
-                rawUrl: rawUrl,
-                method: "GET",
-                customHeaders: [:],
-                body: nil,
-                attachAulaToken: true,
-                sessionKey: "",
-                followRedirects: true
-            )
-            return (retry.status, retry.bytes)
+            store.getAuthMode() == "oauth" {
+            clearAulaCoreCookies()
+            if let renewed = store.renewAccessToken(force: true), !renewed.isEmpty {
+                let retry = performBinaryRequest(
+                    rawUrl: rawUrl,
+                    method: "GET",
+                    customHeaders: [:],
+                    body: nil,
+                    attachAulaToken: true,
+                    sessionKey: "",
+                    followRedirects: true
+                )
+                return (retry.status, retry.bytes)
+            }
         }
         return (res.status, res.bytes)
     }
@@ -194,7 +210,8 @@ public final class AulaHttpBridge {
         body: String?,
         attachAulaToken: Bool,
         sessionKey: String,
-        followRedirects: Bool
+        followRedirects: Bool,
+        forceRefreshAulaToken: Bool = false
     ) -> BinaryResult {
         guard let parsed = URL(string: rawUrl), let host = parsed.host?.lowercased() else {
             return BinaryResult(status: 400, bytes: Data(), headers: [:])
@@ -203,11 +220,19 @@ public final class AulaHttpBridge {
         let isTaskeroBackend = host == "taskero.dk" || host.hasSuffix(".taskero.dk")
 
         var targetUrlStr = rawUrl
-        if !isTaskeroBackend && attachAulaToken && isCoreAulaApi && store.getAuthMode() == "oauth",
-           let token = store.ensureValidAccessToken(), !token.isEmpty,
-           !targetUrlStr.contains("access_token=") {
-            let sep = targetUrlStr.contains("?") ? "&" : "?"
-            targetUrlStr = "\(targetUrlStr)\(sep)access_token=\(HttpSessionHelper.urlEnc(token))"
+        if !isTaskeroBackend && attachAulaToken && isCoreAulaApi && store.getAuthMode() == "oauth" {
+            let resolvedToken: String?
+            if forceRefreshAulaToken {
+                clearAulaCoreCookies()
+                resolvedToken = store.renewAccessToken(force: true) ?? store.ensureValidAccessToken()
+            } else {
+                resolvedToken = store.ensureValidAccessToken()
+            }
+            if let token = resolvedToken, !token.isEmpty,
+               !targetUrlStr.contains("access_token=") {
+                let sep = targetUrlStr.contains("?") ? "&" : "?"
+                targetUrlStr = "\(targetUrlStr)\(sep)access_token=\(HttpSessionHelper.urlEnc(token))"
+            }
         }
         guard let targetUrl = URL(string: targetUrlStr) else {
             return BinaryResult(status: 400, bytes: Data(), headers: [:])

@@ -285,6 +285,7 @@ export function SourceMessageModal(props: SourceMessageModalProps) {
         {showAttachmentsFirst && attachmentsSection}
         {(normalizedBody || (!hasLinks && ocrNotes.length === 0)) && (
           <SourceHighlightedBody
+            key={source.sourceKey}
             bodyText={normalizedBody}
             focusQuote={source.focusQuote}
             focusTitle={source.focusTitle}
@@ -300,6 +301,12 @@ export function SourceMessageModal(props: SourceMessageModalProps) {
           focusTitle={source.focusTitle}
           focusDate={source.focusDate}
         />
+
+        {jumpTarget?.nextSelectedChild && (
+          <p class="rounded-xl border border-hairline bg-tinted px-3 py-2 text-xs font-medium text-ink-muted">
+            Skifter børnefilter til Alle børn for at vise beskeden i Aula-fanen.
+          </p>
+        )}
 
         <div class="flex flex-wrap gap-2 pt-1">
           {jumpTarget && (

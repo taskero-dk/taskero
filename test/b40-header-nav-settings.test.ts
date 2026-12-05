@@ -98,14 +98,14 @@ async function runDom(
 afterEach(() => vi.restoreAllMocks());
 
 describe("Build 40 header, BottomDockNav & compact Settings", () => {
-  it("bumps Build 46 versionCode while keeping 0.3.14-beta & formats TopHeader", () => {
+  it("bumps Build 52 versionCode while keeping 0.3.14-beta & formats TopHeader", () => {
     const gr = readFileSync(
       resolve(ROOT, "android/app/build.gradle.kts"),
       "utf8",
     );
     expect(
-      `${APP_VERSION}|${APP_VERSION_CODE}|${fbApi.APP_VERSION_CODE}|${gr.includes("versionCode = 46")}|${gr.includes('versionName = "0.3.14-beta"')}`,
-    ).toBe("0.3.14-beta|46|46|true|true");
+      `${APP_VERSION}|${APP_VERSION_CODE}|${fbApi.APP_VERSION_CODE}|${gr.includes("versionCode = 52")}|${gr.includes('versionName = "0.3.14-beta"')}`,
+    ).toBe("0.3.14-beta|52|52|true|true");
 
     vi.stubGlobal("navigator", { onLine: false });
     expect(formatSyncClockLabel("2026-11-30T14:25:00+01:00", TODAY)).toBe(

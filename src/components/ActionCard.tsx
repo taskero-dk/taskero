@@ -1,11 +1,14 @@
-import {
-  type ActionCompletionKind,
-  type ExtractedAction,
-  resolveActionCompletionKind,
-} from "skole-parser";
+import type { ExtractedAction } from "skole-parser";
 import { useRef, useState } from "preact/hooks";
+import {
+  formatMilestoneShortTitle,
+  getMilestoneEventDate,
+  getOverdueDeadlineIso,
+  resolveMilestoneCompletionKind,
+} from "../aula/action-milestones.ts";
 import type { BetaReportReasonCode } from "../aula/telemetry-types.ts";
 import { ActionCardMenu, ActionCardMenuTrigger } from "./ActionCardMenu.tsx";
+import { resolveAccentPill, resolveCtaMeta } from "./action-card-meta.ts";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -16,7 +19,7 @@ import {
   MessageCircleIcon,
 } from "./Icons.tsx";
 import { resolveChildDotVar } from "./SchoolHighlightsStrip.tsx";
-import { formatShortDate, isRsvpDeadlineAction } from "./week-grouping.ts";
+import { formatShortDate } from "./week-grouping.ts";
 
 const SOURCE_LABEL: Record<ExtractedAction["source"], string> = {
   prose: "Ugeplan / Besked",
@@ -44,65 +47,9 @@ interface ActionCardProps {
   ) => void;
   defaultMenuOpen?: boolean;
   childColorOrder?: readonly string[];
-}
-
-function resolveCtaMeta(
-  action: ExtractedAction,
-  completionKind: ActionCompletionKind,
-  hasEarlyDeadline: boolean,
-): { label: string; buttonClass: string } {
-  if (completionKind === "pakket") {
-    const isUrgent = action.type === "aendring" || hasEarlyDeadline;
-    return {
-      label: "Pakket",
-      buttonClass: isUrgent
-        ? "bg-pine text-pine-ink"
-        : "border border-pine-border bg-pine-soft text-pine-soft-ink",
-    };
-  }
-  return {
-    label: completionKind === "udfoert" ? "Udført" : "Set",
-    buttonClass: "border border-hairline bg-tinted text-ink",
-  };
-}
-
-function resolveAccentPill(
-  action: ExtractedAction,
-  dateTag: string | null,
-  deadlineTag: string | null,
-): { label: string; toneClass: string } | null {
-  if (deadlineTag) {
-    const prefix = isRsvpDeadlineAction(action) ? "S.U. senest" : "Frist";
-    return {
-      label: `${prefix} ${deadlineTag}`,
-      toneClass: "bg-clay-tint text-clay-ink",
-    };
-  }
-  if (action.type === "aendring") {
-    return {
-      label: dateTag ? `Ændring · ${dateTag}` : "Ændring",
-      toneClass: "bg-clay-tint text-clay-ink",
-    };
-  }
-  if (action.type === "tur") {
-    return {
-      label: dateTag ? `Tur · ${dateTag}` : "Tur",
-      toneClass: "bg-pine-soft text-pine-soft-ink",
-    };
-  }
-  if (action.type === "foedselsdag") {
-    return {
-      label: dateTag ? `Fødselsdag · ${dateTag}` : "Fødselsdag",
-      toneClass: "bg-pine-soft text-pine-soft-ink",
-    };
-  }
-  if (dateTag) {
-    return {
-      label: dateTag,
-      toneClass: "bg-pine-soft text-pine-soft-ink",
-    };
-  }
-  return null;
+  embedded?: boolean;
+  hideDateInPill?: boolean;
+  checked?: boolean;
 }
 
 export const SWIPE_COMPLETE_MIN_DX = 76;
@@ -136,6 +83,9 @@ export function ActionCard({
   onQuickFlag,
   defaultMenuOpen = false,
   childColorOrder,
+  embedded = false,
+  hideDateInPill = false,
+  checked = false,
 }: ActionCardProps) {
   const [showQuote, setShowQuote] = useState(false);
   const [menuOpen, setMenuOpen] = useState(defaultMenuOpen);
@@ -149,17 +99,23 @@ export function ActionCard({
     lastY: 0,
   });
   const suppressClickUntilRef = useRef(0);
-  const completionKind = resolveActionCompletionKind(action);
-  const dateTag = formatShortDate(action.date);
+  const completionKind = resolveMilestoneCompletionKind(action);
+  const eventDate = getMilestoneEventDate(action);
+  const dateTag = formatShortDate(eventDate);
   const deadlineTag = formatShortDate(action.deadline);
+  const overdueTag = !checked
+    ? formatShortDate(getOverdueDeadlineIso(action))
+    : null;
   const hasEarlyDeadline = Boolean(
-    action.deadline &&
-      action.date &&
-      action.deadline < action.date &&
-      deadlineTag,
+    action.deadline && eventDate && action.deadline < eventDate && deadlineTag,
   );
   const cta = resolveCtaMeta(action, completionKind, hasEarlyDeadline);
-  const accentPill = resolveAccentPill(action, dateTag, deadlineTag);
+  const accentPill = resolveAccentPill(
+    action,
+    dateTag,
+    deadlineTag,
+    hideDateInPill,
+  );
   const childDot = resolveChildDotVar(action.child, childColorOrder);
   const eventNote =
     hasEarlyDeadline && dateTag
@@ -225,7 +181,7 @@ export function ActionCard({
   const mainContent = (
     <>
       <h3 class="mt-1.5 break-words text-[16px] font-bold leading-[1.25] tracking-[-0.01em] text-ink tnum">
-        {action.title}
+        {formatMilestoneShortTitle(action)}
       </h3>
       {eventNote && (
         <p class="mt-0.5 flex items-center gap-1 text-[13.5px] leading-[1.35] text-ink-muted tnum">
@@ -238,153 +194,189 @@ export function ActionCard({
     </>
   );
 
+  const cardSurface = embedded
+    ? "bg-card px-3.5 py-2.5 text-ink"
+    : "paper-card rounded-[20px] border border-hairline bg-card p-3.5 text-ink";
+
   return (
-    <article
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={resetSwipe}
-      style={dragX > 0 ? { transform: `translateX(${dragX}px)` } : undefined}
-      class={`paper-card rounded-[20px] border border-hairline bg-card p-3.5 text-ink ${
-        dragX > 0
-          ? "transition-none"
-          : "transition-transform duration-150 ease-out"
-      }`}
+    <div
+      class={
+        embedded
+          ? "relative overflow-hidden"
+          : "relative overflow-hidden rounded-[20px]"
+      }
     >
-      <div class="flex items-start justify-between gap-2.5">
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="inline-flex items-center gap-[5px] rounded-[7px] bg-tinted px-2 py-[2.5px] text-xs font-semibold text-ink">
-              <span
-                class="h-[6px] w-[6px] shrink-0 rounded-full"
-                style={{ backgroundColor: childDot }}
+      {dragX > 0 && (
+        <div
+          aria-hidden="true"
+          data-testid="swipe-complete-bg"
+          class="absolute inset-0 flex items-center bg-pine px-4 text-sm font-semibold text-pine-ink"
+        >
+          <span>{`✓ ${cta.label}`}</span>
+        </div>
+      )}
+      <article
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={resetSwipe}
+        style={dragX > 0 ? { transform: `translateX(${dragX}px)` } : undefined}
+        class={`relative ${cardSurface} ${
+          dragX > 0
+            ? "transition-none"
+            : "transition-transform duration-150 ease-out"
+        }`}
+      >
+        <div class="flex items-start justify-between gap-2.5">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              {embedded ? (
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+                  <span
+                    class="h-[6.5px] w-[6.5px] shrink-0 rounded-full"
+                    style={{ backgroundColor: childDot }}
+                  />
+                  <span>{action.child?.trim() || "Fælles"}</span>
+                </span>
+              ) : (
+                <span class="inline-flex items-center gap-[5px] rounded-[7px] bg-tinted px-2 py-[2.5px] text-xs font-semibold text-ink">
+                  <span
+                    class="h-[6px] w-[6px] shrink-0 rounded-full"
+                    style={{ backgroundColor: childDot }}
+                  />
+                  <span>{action.child?.trim() || "Fælles"}</span>
+                </span>
+              )}
+              {accentPill && (
+                <span
+                  class={`inline-flex items-center rounded-[7px] px-2 py-[2.5px] text-xs font-semibold tnum ${accentPill.toneClass}`}
+                >
+                  {accentPill.label}
+                </span>
+              )}
+              {overdueTag && (
+                <span class="inline-flex items-center rounded-[7px] bg-clay-tint px-2 py-[2.5px] text-xs font-semibold text-clay-ink tnum">
+                  {`Frist overskredet (d. ${overdueTag})`}
+                </span>
+              )}
+              <ActionCardMenuTrigger
+                open={menuOpen}
+                onToggle={() => setMenuOpen((v) => !v)}
               />
-              <span>{action.child?.trim() || "Fælles"}</span>
-            </span>
-            {accentPill && (
-              <span
-                class={`inline-flex items-center rounded-[7px] px-2 py-[2.5px] text-xs font-semibold tnum ${accentPill.toneClass}`}
+            </div>
+
+            {canTapContent ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (Date.now() < suppressClickUntilRef.current) return;
+                  if (onOpenSource) onOpenSource(action);
+                  else setShowQuote((v) => !v);
+                }}
+                aria-expanded={onOpenSource ? undefined : showQuote}
+                aria-haspopup={onOpenSource ? "dialog" : undefined}
+                class="block w-full rounded-xl text-left transition hover:opacity-85 active:scale-[0.99]"
               >
-                {accentPill.label}
-              </span>
+                {mainContent}
+              </button>
+            ) : (
+              mainContent
             )}
-            <ActionCardMenuTrigger
-              open={menuOpen}
-              onToggle={() => setMenuOpen((v) => !v)}
-            />
           </div>
 
-          {canTapContent ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (Date.now() < suppressClickUntilRef.current) return;
-                if (onOpenSource) onOpenSource(action);
-                else setShowQuote((v) => !v);
-              }}
-              aria-expanded={onOpenSource ? undefined : showQuote}
-              aria-haspopup={onOpenSource ? "dialog" : undefined}
-              class="block w-full rounded-xl text-left transition hover:opacity-85 active:scale-[0.99]"
-            >
-              {mainContent}
-            </button>
-          ) : (
-            mainContent
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onCheck(action.id)}
-          class={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 self-center rounded-[13px] px-3.5 text-[13.5px] font-semibold transition active:scale-95 ${cta.buttonClass}`}
-        >
-          <span>{cta.label}</span>
-          {completionKind === "set" ? (
-            <EyeIcon class="h-[15px] w-[15px] shrink-0" />
-          ) : (
-            <CheckIcon class="h-[15px] w-[15px] shrink-0" />
-          )}
-        </button>
-      </div>
-
-      {(action.mobilePayBox || action.smsRsvpHref || action.url) && (
-        <div class="mt-2.5 flex flex-wrap items-center gap-2">
-          {action.mobilePayBox && (
-            <button
-              type="button"
-              onClick={() => onCopyMobilePay(action.mobilePayBox ?? "")}
-              class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] bg-ochre-tint px-3 text-[13px] font-semibold text-ochre-ink transition active:scale-95 tnum"
-            >
-              {copiedBox === action.mobilePayBox ? (
-                <>
-                  <span>Kopieret {action.mobilePayBox}</span>
-                  <CheckIcon class="h-3.5 w-3.5 shrink-0" />
-                </>
-              ) : (
-                <>
-                  <CreditCardIcon class="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    MobilePay {action.mobilePayBox}
-                    {action.amountDkk ? ` (${action.amountDkk} kr.)` : ""}
-                  </span>
-                </>
-              )}
-            </button>
-          )}
-          {action.smsRsvpHref && action.rsvpPhone && (
-            <button
-              type="button"
-              onClick={() => onOpenUrl(action.smsRsvpHref ?? "")}
-              class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] bg-ok-tint px-3 text-[13px] font-semibold text-ok-ink transition active:scale-95 tnum"
-            >
-              <MessageCircleIcon class="h-3.5 w-3.5 shrink-0" />
-              <span>1-klik SMS SU ({action.rsvpPhone})</span>
-            </button>
-          )}
-          {action.url && (
-            <button
-              type="button"
-              onClick={() => onOpenUrl(action.url ?? "")}
-              class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-hairline bg-tinted px-3 text-[13px] font-semibold text-ink transition active:scale-95"
-            >
-              <span>Åbn link</span>
-              <ExternalLinkIcon class="h-3.5 w-3.5 shrink-0" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {menuOpen && (
-        <ActionCardMenu
-          action={action}
-          sourceLabel={SOURCE_LABEL[action.source]}
-          showQuote={showQuote}
-          quickFlagged={quickFlagged}
-          onToggleQuote={() => setShowQuote((v) => !v)}
-          onOpenSource={onOpenSource}
-          onReport={onReport}
-          onQuickFlag={onQuickFlag}
-        />
-      )}
-
-      {showQuote &&
-        (onOpenSource ? (
           <button
             type="button"
-            onClick={() => onOpenSource(action)}
-            class="mt-2 block w-full space-y-1.5 rounded-xl border border-hairline bg-tinted p-2.5 text-left text-[13.5px] text-ink-muted transition hover:opacity-90 active:scale-[0.99]"
+            onClick={() => onCheck(action.id)}
+            class={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 self-center rounded-[13px] px-3.5 text-[13.5px] font-semibold transition active:scale-95 ${cta.buttonClass}`}
           >
-            <p class="break-words">“{action.quote}”</p>
-            <span class="inline-flex items-center gap-1 text-xs font-semibold text-pine-soft-ink">
-              <span>Vis hele kildebeskeden</span>
-              <ChevronRightIcon class="h-3.5 w-3.5 shrink-0" />
-            </span>
+            <span>{cta.label}</span>
+            {completionKind === "set" ? (
+              <EyeIcon class="h-[15px] w-[15px] shrink-0" />
+            ) : (
+              <CheckIcon class="h-[15px] w-[15px] shrink-0" />
+            )}
           </button>
-        ) : (
-          <div class="mt-2 rounded-xl border border-hairline bg-tinted p-2.5 text-[13.5px] text-ink-muted">
-            <p class="break-words">“{action.quote}”</p>
+        </div>
+
+        {(action.mobilePayBox || action.smsRsvpHref || action.url) && (
+          <div class="mt-2.5 flex flex-wrap items-center gap-2">
+            {action.mobilePayBox && (
+              <button
+                type="button"
+                onClick={() => onCopyMobilePay(action.mobilePayBox ?? "")}
+                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] bg-ochre-tint px-3 py-1 text-left text-[13px] font-semibold text-ochre-ink transition active:scale-95 tnum"
+              >
+                {copiedBox === action.mobilePayBox ? (
+                  <>
+                    <span>Kopieret - husk at trykke Udført efter betaling</span>
+                    <CheckIcon class="h-3.5 w-3.5 shrink-0" />
+                  </>
+                ) : (
+                  <>
+                    <CreditCardIcon class="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      MobilePay {action.mobilePayBox}
+                      {action.amountDkk ? ` (${action.amountDkk} kr.)` : ""}
+                    </span>
+                  </>
+                )}
+              </button>
+            )}
+            {action.smsRsvpHref && action.rsvpPhone && (
+              <button
+                type="button"
+                onClick={() => onOpenUrl(action.smsRsvpHref ?? "")}
+                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] bg-ok-tint px-3 text-[13px] font-semibold text-ok-ink transition active:scale-95 tnum"
+              >
+                <MessageCircleIcon class="h-3.5 w-3.5 shrink-0" />
+                <span>Åbn SMS-svar ({action.rsvpPhone})</span>
+              </button>
+            )}
+            {action.url && (
+              <button
+                type="button"
+                onClick={() => onOpenUrl(action.url ?? "")}
+                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-hairline bg-tinted px-3 text-[13px] font-semibold text-ink transition active:scale-95"
+              >
+                <span>Åbn link</span>
+                <ExternalLinkIcon class="h-3.5 w-3.5 shrink-0" />
+              </button>
+            )}
           </div>
-        ))}
-    </article>
+        )}
+
+        {menuOpen && (
+          <ActionCardMenu
+            action={action}
+            sourceLabel={SOURCE_LABEL[action.source]}
+            showQuote={showQuote}
+            quickFlagged={quickFlagged}
+            onToggleQuote={() => setShowQuote((v) => !v)}
+            onOpenSource={onOpenSource}
+            onReport={onReport}
+            onQuickFlag={onQuickFlag}
+          />
+        )}
+
+        {showQuote &&
+          (onOpenSource ? (
+            <button
+              type="button"
+              onClick={() => onOpenSource(action)}
+              class="mt-2 block w-full space-y-1.5 rounded-xl border border-hairline bg-tinted p-2.5 text-left text-[13.5px] text-ink-muted transition hover:opacity-90 active:scale-[0.99]"
+            >
+              <p class="break-words">“{action.quote}”</p>
+              <span class="inline-flex items-center gap-1 text-xs font-semibold text-pine-soft-ink">
+                <span>Vis hele kildebeskeden</span>
+                <ChevronRightIcon class="h-3.5 w-3.5 shrink-0" />
+              </span>
+            </button>
+          ) : (
+            <div class="mt-2 rounded-xl border border-hairline bg-tinted p-2.5 text-[13.5px] text-ink-muted">
+              <p class="break-words">“{action.quote}”</p>
+            </div>
+          ))}
+      </article>
+    </div>
   );
 }

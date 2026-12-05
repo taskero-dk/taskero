@@ -258,6 +258,12 @@ export const nativeBridge: TaskeroBetaPromptBridge = {
     run("configureBackgroundSync", { enabled }, (fb) =>
       fb.configureBackgroundSync(enabled),
     ),
+  pollSfoPresenceNow: () =>
+    run("pollSfoPresenceNow", {}, () => Promise.resolve(false))
+      .then((v) => v === true)
+      .catch(() => false),
+  openBatteryOptimizationSettings: () =>
+    runAndroidBoolean("openBatteryOptimizationSettings"),
   setSystemBarTheme: (isDark) =>
     run("setSystemBarTheme", { isDark }, (fb) => fb.setSystemBarTheme(isDark)),
   openExternalUrl: (url) =>

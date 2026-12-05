@@ -211,7 +211,7 @@ describe("Kombi-skema, Dagsbanner, uge-historik & samtale-frister", () => {
 
     const html = renderToString(h(AulaSkemaCard, { model: view }));
     for (const s of [
-      "Dagsbanner",
+      "Hele dagen",
       "Trivselsdag",
       "Heldags",
       "Teaterbesøg",

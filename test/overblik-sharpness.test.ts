@@ -158,7 +158,7 @@ describe("Overblik sharpness upgrade: Hero presence, Ugens radar & floating thum
       }),
     ];
 
-    const radarHtml = renderToString(
+    const collapsedHtml = renderToString(
       h(OverblikCircadianHeader, {
         circadian,
         selectedChild: "ALL",
@@ -166,10 +166,23 @@ describe("Overblik sharpness upgrade: Hero presence, Ugens radar & floating thum
         checkedIds: ["bday-1", "pack-1"],
       }),
     );
+    expect(collapsedHtml).toContain("Ugens radar");
+    expect(collapsedHtml).toContain('aria-expanded="false"');
+    expect(collapsedHtml).not.toContain("Skovtur");
+
+    const radarHtml = renderToString(
+      h(OverblikCircadianHeader, {
+        circadian,
+        selectedChild: "ALL",
+        upcomingWeekActions: upcoming,
+        checkedIds: ["bday-1", "pack-1"],
+        defaultOpen: true,
+      }),
+    );
     expect(radarHtml).toContain("Ugens radar");
     expect(radarHtml).not.toContain("Vis alle");
     expect(radarHtml).not.toContain("Hele overblikket");
-    expect(radarHtml).not.toContain("<button");
+    expect(radarHtml.match(/<button\b/g) ?? []).toHaveLength(1);
     expect(radarHtml).toContain("🎂");
     expect(radarHtml).toContain("Tor 3/12");
     expect(radarHtml).toContain("Freja");

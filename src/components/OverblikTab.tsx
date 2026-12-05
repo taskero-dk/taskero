@@ -1,10 +1,14 @@
-import {
-  type ActionCompletionKind,
-  type ExtractedAction,
-  resolveActionCompletionKind,
-  type TimetableLesson,
+import type {
+  ActionCompletionKind,
+  ExtractedAction,
+  TimetableLesson,
 } from "skole-parser";
 import { useState } from "preact/hooks";
+import {
+  expandDualDateMilestones,
+  unwrapActionCallback,
+  unwrapBaseAction,
+} from "../aula/action-milestones.ts";
 import { doesChildFilterMatch } from "../aula/child-attribution.ts";
 import { resolveCircadianPhase } from "../aula/circadian-rhythm.ts";
 import { resolveOverblikDaycareOnly } from "../aula/daycare-mode.ts";
@@ -17,8 +21,10 @@ import {
   extractSchoolDayHighlights,
   type SchoolDayHighlight,
 } from "../aula/school-highlights.ts";
+import type { BetaReportReasonCode } from "../aula/telemetry-types.ts";
 import type {
   AulaChild,
+  AulaPostItem,
   ChildPresence,
   LunchMenuNote,
   SchoolPioneerAccountStatus,
@@ -27,6 +33,7 @@ import type {
 } from "../types.ts";
 import type { NoiseToastInfo } from "../useNoiseAndFeedback.ts";
 import { ActionCard } from "./ActionCard.tsx";
+import type { ActionCardRenderOptions } from "./action-card-meta.ts";
 import {
   CompletionUndoToast,
   useCompletionUndo,
@@ -49,11 +56,7 @@ import {
   OverblikWeekGroups,
 } from "./OverblikWeekGroups.tsx";
 import { SchoolPioneerCard } from "./SchoolPioneerCard.tsx";
-import {
-  groupActionsByWeek,
-  isPassedTodayOnlyAction,
-  mergeHighlightWeekGroups,
-} from "./week-grouping.ts";
+import { buildOverblikActionLists } from "./week-grouping.ts";
 
 interface OverblikTabProps {
   todayIso: string;
@@ -63,6 +66,7 @@ interface OverblikTabProps {
   childrenList?: AulaChild[];
   lessons?: TimetableLesson[];
   ugeplaner?: UgeplanDocument[];
+  posts?: AulaPostItem[];
   now?: Date | string | number;
   defaultShowAll?: boolean;
   lunchMenus: LunchMenuNote[];
@@ -84,7 +88,10 @@ interface OverblikTabProps {
   onOpenActionSource?: (action: ExtractedAction) => void;
   canOpenActionSource?: (action: ExtractedAction) => boolean;
   onOpenHighlight?: (highlight: SchoolDayHighlight) => void;
-  onReportAction?: (action: ExtractedAction) => void;
+  onReportAction?: (
+    action: ExtractedAction,
+    initialReasonCode?: BetaReportReasonCode,
+  ) => void;
   onQuickFlagAction?: (
     action: ExtractedAction,
     reasonCode: "noise" | "wrong_child",
@@ -106,7 +113,7 @@ interface OverblikTabProps {
 
 export function OverblikTab(props: OverblikTabProps) {
   const { todayIso, checkedIds, presence, selectedChild, showTomorrow } = props;
-  const [showSharedOnChild, setShowSharedOnChild] = useState(false);
+  const [showSharedOnChild, setShowSharedOnChild] = useState(true);
   const [streamFilter, setStreamFilter] = useState<
     "all" | ActionCompletionKind
   >("all");
@@ -120,6 +127,7 @@ export function OverblikTab(props: OverblikTabProps) {
   const [showHomework, setShowHomework] = useShowHomeworkPreference();
   const hwActions = extractExplicitHomeworkActions({
     ugeplaner: props.ugeplaner ?? [],
+    posts: props.posts,
     todayIso,
   });
   const matchingHomeworkCount = filterActionsWithNoiseProfile(
@@ -130,14 +138,18 @@ export function OverblikTab(props: OverblikTabProps) {
   const sourceActions = showHomework
     ? [...props.actions, ...hwActions.filter((h) => !existingIds.has(h.id))]
     : props.actions;
+  const { visible: noiseFilteredAll, suppressed: allSuppressed } =
+    filterActionsWithNoiseProfile(sourceActions, props.noiseProfile);
+  const childFiltered = expandDualDateMilestones(
+    noiseFilteredAll.filter((a) => childMatch(a.child)),
+    todayIso,
+    checkedSet,
+  );
   const undo = useCompletionUndo(
-    sourceActions,
+    childFiltered,
     checkedIds,
     props.onToggleChecked,
   );
-  const { visible: noiseFilteredAll, suppressed: allSuppressed } =
-    filterActionsWithNoiseProfile(sourceActions, props.noiseProfile);
-  const childFiltered = noiseFilteredAll.filter((a) => childMatch(a.child));
   const suppressedForChild = allSuppressed.filter((s) =>
     childMatch(s.action.child),
   );
@@ -162,58 +174,49 @@ export function OverblikTab(props: OverblikTabProps) {
     eveningWindowEnabled: props.eveningWindowEnabled,
   });
 
-  const pending = childFiltered
-    .filter((a) => !checkedSet.has(a.id))
-    .sort((a, b) =>
-      (a.date ?? a.deadline ?? "9").localeCompare(b.date ?? b.deadline ?? "9"),
-    );
-  const doneActions = childFiltered.filter((a) => checkedSet.has(a.id));
-  const isFocusingFuture = circadian.focusIso > todayIso;
-  const passedToday = isFocusingFuture
-    ? pending.filter((a) => isPassedTodayOnlyAction(a, todayIso))
-    : [];
-  const activePending = isFocusingFuture
-    ? pending.filter((a) => !isPassedTodayOnlyAction(a, todayIso))
-    : pending;
-  const kindCounts = { pakket: 0, udfoert: 0, set: 0 };
-  for (const a of activePending)
-    kindCounts[resolveActionCompletionKind(a)] += 1;
-  const streamPending =
-    streamFilter === "all"
-      ? activePending
-      : activePending.filter(
-          (a) => resolveActionCompletionKind(a) === streamFilter,
-        );
   const visibleHighlights = extractSchoolDayHighlights({
     ugeplaner: props.ugeplaner ?? [],
     lessons: props.lessons ?? [],
     todayIso,
   }).filter((h) => childMatch(h.child));
+  const highlightsByWeek = groupHighlightsByWeek(visibleHighlights);
   const focusHighlights = visibleHighlights.filter(
     (h) => h.date === circadian.focusIso,
   );
-  const highlightsByWeek = groupHighlightsByWeek(visibleHighlights);
-  const baseWeekGroups = groupActionsByWeek(streamPending, todayIso);
-  const weekGroups =
-    streamFilter === "all"
-      ? mergeHighlightWeekGroups(
-          baseWeekGroups,
-          highlightsByWeek.keys(),
-          todayIso,
-        )
-      : baseWeekGroups;
+  const {
+    doneActions,
+    isFocusingFuture,
+    passedToday,
+    activePending,
+    kindCounts,
+    weekGroups,
+  } = buildOverblikActionLists({
+    childFiltered,
+    checkedSet,
+    focusIso: circadian.focusIso,
+    todayIso,
+    streamFilter,
+    highlightWeeks: highlightsByWeek.keys(),
+  });
   const toggleWeek = (key: string, nextCollapsed: boolean) =>
     setCollapsedWeeks((p) => ({ ...p, [key]: nextCollapsed }));
 
   const childColorOrder = presence.map((p) => p.childName);
-  const openSrc = props.onOpenActionSource;
-  const canSrc = props.canOpenActionSource;
-  const renderCard = (action: ExtractedAction) => (
+  const openSrc = unwrapActionCallback(props.onOpenActionSource);
+  const canSrc = unwrapActionCallback(props.canOpenActionSource);
+  const onReport = unwrapActionCallback(props.onReportAction);
+  const onQuickFlag = unwrapActionCallback(props.onQuickFlagAction);
+  const renderCard = (
+    action: ExtractedAction,
+    opts?: ActionCardRenderOptions,
+  ) => (
     <ActionCard
       key={action.id}
       action={action}
       copiedBox={props.copiedBox}
-      quickFlagged={Boolean(props.quickFlaggedIds?.includes(action.id))}
+      quickFlagged={Boolean(
+        props.quickFlaggedIds?.includes(unwrapBaseAction(action).id),
+      )}
       childColorOrder={childColorOrder}
       onCheck={undo.toggleWithUndo}
       onCopyMobilePay={props.onCopyMobilePay}
@@ -221,8 +224,10 @@ export function OverblikTab(props: OverblikTabProps) {
       onOpenSource={
         openSrc && (!canSrc || canSrc(action)) ? openSrc : undefined
       }
-      onReport={props.onReportAction}
-      onQuickFlag={props.onQuickFlagAction}
+      onReport={onReport}
+      onQuickFlag={onQuickFlag}
+      embedded={opts?.embedded}
+      hideDateInPill={opts?.hideDateInPill}
     />
   );
 
@@ -255,13 +260,14 @@ export function OverblikTab(props: OverblikTabProps) {
         todayIso={todayIso}
         showTomorrow={isFocusingFuture}
         pendingActions={circadian.activePending}
-        doneCount={doneActions.length}
-        doneActions={doneActions}
+        doneCount={circadian.activeDoneActions.length}
+        doneActions={circadian.activeDoneActions}
         presence={presence}
         childColorOrder={childColorOrder}
         onOpenIntake={props.onOpenIntake}
         onOpenMissedReport={props.onOpenMissedReport}
         onOpenSfo={props.onOpenSfo}
+        onToggleChecked={undo.toggleWithUndo}
         onOpenActionSource={openSrc}
         canOpenActionSource={canSrc}
         onOpenHighlight={props.onOpenHighlight}
@@ -295,9 +301,7 @@ export function OverblikTab(props: OverblikTabProps) {
         done={doneActions}
         lunchMenus={props.lunchMenus}
         selectedChild={selectedChild}
-        showMenusAllowed={
-          circadian.phase !== "night_calm" || Boolean(props.defaultShowAll)
-        }
+        showMenusAllowed={true}
         showHomework={showHomework}
         matchingHomeworkCount={matchingHomeworkCount}
         unassignedCount={unassignedCount}
@@ -324,6 +328,7 @@ export function OverblikTab(props: OverblikTabProps) {
           renderCard={renderCard}
           onOpenHighlight={props.onOpenHighlight}
           isDaycareOnly={isDaycareOnly}
+          todayIso={todayIso}
         />
       ) : (
         <>
@@ -347,6 +352,7 @@ export function OverblikTab(props: OverblikTabProps) {
                 renderCard={renderCard}
                 onOpenHighlight={props.onOpenHighlight}
                 isDaycareOnly={isDaycareOnly}
+                todayIso={todayIso}
               />
             </div>
           )}

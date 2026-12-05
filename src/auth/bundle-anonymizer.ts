@@ -1,6 +1,14 @@
 import type { TaskeroAppState } from "../types.ts";
 import { scrubDanishAddressesAndPostalCodes } from "./bundle-address-scrub.ts";
 import {
+  buildBoundaryRegex,
+  buildClassRegex,
+  collectChildAnonEntries,
+  collectPersonNameParts,
+  GENERIC_GROUP_LABELS,
+  GENERIC_PERSON_LABELS,
+} from "./bundle-name-parts.ts";
+import {
   collectInlineSignatureNames,
   scrubInlineSignatures,
 } from "./bundle-signature-scrub.ts";
@@ -18,58 +26,6 @@ export interface AnonContext {
   institutionCodeTokens: Map<string, string>;
   classTokens: Map<string, string>;
   groupTokens: Map<string, string>;
-}
-
-const GENERIC_PERSON_LABELS = new Set([
-  "ukendt",
-  "kontoret",
-  "lærer",
-  "klasselærer",
-  "skole/sfo",
-  "skolen",
-  "madbod",
-  "mor",
-  "far",
-  "mor/far",
-  "forældre",
-]);
-
-const NON_PERSON_NAME_PARTS = new Set([
-  ...GENERIC_PERSON_LABELS,
-  ..."skole|klasse|klassen|team|teamet|kontor|ledelse|ledelsen|bestyrelse|bestyrelsen|afdeling|afdelingen|børnehave|børnehaven|børnehaveklasse|børnehaveklassen|vuggestue|vuggestuen|fritidshjem|fritidshjemmet|dansk|matematik|engelsk|tysk|idræt|musik|natur|vikar|pædagog|pædagoger|pædagogerne|lærere|lærerne|skoleleder|forældreråd|forældrerådet|børn|børnene|elever|eleverne|alle|aula|klub|klubben|person|barn|mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|januar|februar|marts|april|maj|juni|juli|august|september|oktober|november|december".split(
-    "|",
-  ),
-]);
-
-const PERSON_PART_RE = /^[A-ZÆØÅ][a-zæøåéèüäö]{3,}$/;
-
-const GENERIC_GROUP_LABELS = new Set(["alle forældre", "alle", "forældre"]);
-
-function escapeRegExp(val: string): string {
-  return val.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function buildBoundaryRegex(needle: string, allowPossessive = false): RegExp {
-  const escaped = escapeRegExp(needle);
-  const poss = allowPossessive ? "(s)?" : "";
-  return new RegExp(`(?<!\\p{L})${escaped}${poss}(?![\\p{L}\\d])`, "giu");
-}
-
-function buildClassRegex(className: string): RegExp {
-  const clean = className.trim();
-  const gradeLetter = /^(\d{1,2})\s*\.?\s*([a-zæøå])$/i.exec(clean);
-  if (gradeLetter?.[1] && gradeLetter[2]) {
-    const g = escapeRegExp(gradeLetter[1]);
-    const l = escapeRegExp(gradeLetter[2]);
-    return new RegExp(
-      `(?<![\\p{L}\\d])${g}\\s*\\.?\\s*${l}(?![\\p{L}\\d])`,
-      "giu",
-    );
-  }
-  return new RegExp(
-    `(?<![\\p{L}\\d])${escapeRegExp(clean).replace(/\s+/g, "\\s+")}(?![\\p{L}\\d])`,
-    "giu",
-  );
 }
 
 function getOrAssignToken(
@@ -129,33 +85,16 @@ export function createAnonContext(
   };
   if (!anonymize) return ctx;
 
-  const childPairs: Array<[string, string]> = [];
-  const childNamesLower = new Set<string>();
-  state.children.forEach((c, idx) => {
-    const label = `Barn ${String.fromCharCode(65 + idx)}`;
-    if (c.name.trim().length >= 2) {
-      childPairs.push([c.name.trim(), label]);
-      childNamesLower.add(c.name.trim().toLowerCase());
-    }
-    if (c.firstName.trim().length >= 2) {
-      childPairs.push([c.firstName.trim(), label]);
-      childNamesLower.add(c.firstName.trim().toLowerCase());
-    }
-  });
-  childPairs.sort((a, b) => b[0].length - a[0].length);
-  for (const [needle, label] of childPairs) {
-    ctx.childReplacements.push({
-      re: buildBoundaryRegex(needle, true),
-      label,
-    });
-  }
+  const { childReplacements, childSplitEntries, childNamesLower } =
+    collectChildAnonEntries(state.children);
+  ctx.childReplacements.push(...childReplacements);
 
   const textEntries: Array<{
     needle: string;
     re: RegExp;
     label: string;
     allowPossessive?: boolean;
-  }> = [];
+  }> = [...childSplitEntries];
   const registerClass = (rawClass: string | null | undefined) => {
     const clean = (rawClass ?? "").trim();
     if (clean.length < 2) return;
@@ -212,27 +151,17 @@ export function createAnonContext(
       re: buildBoundaryRegex(clean),
       label: tok,
     });
-    for (const rawPart of clean.split(/[\s-]+/)) {
-      const part = rawPart.replace(/^[.,:;!?()"']+|[.,:;!?()"']+$/g, "");
-      const low = part.toLowerCase();
-      if (
-        part.length < 4 ||
-        !PERSON_PART_RE.test(part) ||
-        NON_PERSON_NAME_PARTS.has(low) ||
-        ctx.institutionTokens.has(low) ||
-        ctx.classTokens.has(low) ||
-        ctx.groupTokens.has(low) ||
-        childNamesLower.has(low)
-      ) {
-        continue;
-      }
-      textEntries.push({
-        needle: part,
-        re: buildBoundaryRegex(part, true),
-        label: tok,
-        allowPossessive: true,
-      });
-    }
+    textEntries.push(
+      ...collectPersonNameParts(
+        clean,
+        tok,
+        childNamesLower,
+        (low) =>
+          ctx.institutionTokens.has(low) ||
+          ctx.classTokens.has(low) ||
+          ctx.groupTokens.has(low),
+      ),
+    );
   };
 
   const registerSignatures = (
@@ -317,6 +246,13 @@ function scrubTextCore(
   }
   out = out.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, "[email]");
   if (!opts.skipPhoneScrub) {
+    out = out.replace(/(?<!\d)\d{6}-?\d{4}(?!\d)/g, (match) =>
+      /^20\d{2}-\d{2}-\d{2}$/.test(match) ? match : "[cpr]",
+    );
+    out = out.replace(
+      /(?<!\d)(?:\+45\s*)?\d{2}\.\d{2}\.\d{2}\.\d{2}(?!\d)/g,
+      "[tlf]",
+    );
     out = out.replace(
       /(?<!\d)(?:\+45\s*)?\d{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,
       (match) => (/^20\d{2}-\d{2}-\d{2}$/.test(match) ? match : "[tlf]"),

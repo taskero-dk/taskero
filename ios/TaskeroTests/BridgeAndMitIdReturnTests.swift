@@ -51,7 +51,7 @@ final class BridgeAndMitIdReturnTests: XCTestCase {
         let devInfo = dispatcher.executeSyncMethod(method: "getDeviceInfo", args: [:]) as? [String: Any]
         XCTAssertEqual(devInfo?["platform"] as? String, "ios")
         XCTAssertEqual(devInfo?["appVersion"] as? String, "0.3.14")
-        XCTAssertEqual(devInfo?["versionCode"] as? Int, 46)
+        XCTAssertEqual(devInfo?["versionCode"] as? Int, 52)
     }
 
     func testMitIdAppSwitchRewritesBrowserCallbackParamsToTaskeroReturn() {

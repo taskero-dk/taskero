@@ -99,7 +99,7 @@ describe("Build 43 daycare Komme & Gå UI parity", () => {
     c(
       Ch,
       { ...base, activeSubTab: "sfo" },
-      "Note fra institution/forælder: Sov godt|hvert 15. min i åbningstiden",
+      "Note fra institution/forælder: Sov godt|Opdateres automatisk i åbningstiden",
       "SFO-ugen|SFO-tiden",
     );
     c(

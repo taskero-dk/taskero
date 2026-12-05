@@ -65,6 +65,9 @@ export function parseAppUpdateEvent(
       typeof detail.uploadedAt === "string" ? detail.uploadedAt : null,
     canInstallPackages: Boolean(detail.canInstallPackages),
     hasDownloadedApk: Boolean(detail.hasDownloadedApk),
+    ...(typeof detail.otaEnabled === "boolean"
+      ? { otaEnabled: detail.otaEnabled }
+      : {}),
     error: typeof detail.error === "string" ? detail.error : null,
   };
 }
@@ -163,6 +166,10 @@ export function useAppUpdate(
 
   const syncModalState = useCallback(
     (next: AppUpdateStatus, fromNotification = false) => {
+      if (next.otaEnabled === false) {
+        setModalOpen(false);
+        return;
+      }
       if (
         shouldOpenOtaModal(next, fromNotification) ||
         (fromNotification &&
@@ -195,7 +202,13 @@ export function useAppUpdate(
 
   const runSilentCheck = useCallback(
     async (force = false) => {
-      if (!isAndroid || !isEntitled || !hasToken || silentInFlightRef.current) {
+      if (
+        !isAndroid ||
+        !isEntitled ||
+        !hasToken ||
+        silentInFlightRef.current ||
+        statusRef.current?.otaEnabled === false
+      ) {
         return;
       }
       const nowMs = Date.now();
@@ -210,7 +223,20 @@ export function useAppUpdate(
 
       silentInFlightRef.current = true;
       try {
+        if (statusRef.current == null) {
+          const initialStatus = await bridge
+            .getAppUpdateStatus()
+            .catch(() => null);
+          if (initialStatus?.otaEnabled === false) {
+            setStatus(initialStatus);
+            return;
+          }
+        }
         const res = await bridge.checkAppUpdate();
+        if (res.otaEnabled === false) {
+          setStatus(res);
+          return;
+        }
         if (res.state !== "error") {
           writeStoredInt(OTA_LAST_CHECK_STORAGE_KEY, Date.now());
           applyCheckResult(res);

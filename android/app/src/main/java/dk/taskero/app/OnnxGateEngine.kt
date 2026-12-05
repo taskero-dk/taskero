@@ -19,13 +19,15 @@ import kotlin.math.exp
 class OnnxGateEngine(private val context: Context) {
     companion object {
         private const val ASSET_DIR = "models"
+        private const val DEFAULT_MODEL_ID = "skole-gate-da-v7"
+        private const val DEFAULT_VERSION = 7
         private const val DEFAULT_MODEL_FILE = "skole-gate-da-fp16.onnx"
         private const val VOCAB_ASSET = "$ASSET_DIR/vocab.txt"
         private const val META_ASSET = "$ASSET_DIR/model_meta.json"
         private const val MAX_BATCH = 32
         private const val DEFAULT_MAX_LEN = 96
-        private const val DEFAULT_NOISE_THRESHOLD = 0.65
-        private const val DEFAULT_RESCUE_THRESHOLD = 0.85
+        private const val DEFAULT_NOISE_THRESHOLD = 0.80
+        private const val DEFAULT_RESCUE_THRESHOLD = 0.99
         private val DEFAULT_LABELS = listOf("stoej", "pakke", "opgave", "aendring")
     }
 
@@ -63,12 +65,12 @@ class OnnxGateEngine(private val context: Context) {
         JSONObject().apply {
             put("available", assetReady)
             put("ready", ortSession != null)
-            put("modelId", meta?.modelId ?: if (assetReady) "skole-gate-da-v1" else JSONObject.NULL)
-            put("version", meta?.version ?: 1)
+            put("modelId", meta?.modelId ?: if (assetReady) DEFAULT_MODEL_ID else JSONObject.NULL)
+            put("version", meta?.version ?: DEFAULT_VERSION)
             put("sizeBytes", meta?.sizeBytes ?: 0L)
             put("backend", "CPU")
-            put("noiseThreshold", meta?.noiseThreshold ?: 0.82)
-            put("rescueThreshold", meta?.rescueThreshold ?: 0.85)
+            put("noiseThreshold", meta?.noiseThreshold ?: DEFAULT_NOISE_THRESHOLD)
+            put("rescueThreshold", meta?.rescueThreshold ?: DEFAULT_RESCUE_THRESHOLD)
             put("lastLatencyMs", lastLatencyMs ?: JSONObject.NULL)
             put("error", lastError ?: JSONObject.NULL)
         }
@@ -79,10 +81,10 @@ class OnnxGateEngine(private val context: Context) {
             val meta = tryLoadMeta()
             return@synchronized JSONObject()
                 .put("available", isAssetPresent())
-                .put("modelId", meta?.modelId ?: "skole-gate-da-v1")
+                .put("modelId", meta?.modelId ?: DEFAULT_MODEL_ID)
                 .put("latencyMs", 0L)
-                .put("noiseThreshold", meta?.noiseThreshold ?: 0.82)
-                .put("rescueThreshold", meta?.rescueThreshold ?: 0.85)
+                .put("noiseThreshold", meta?.noiseThreshold ?: DEFAULT_NOISE_THRESHOLD)
+                .put("rescueThreshold", meta?.rescueThreshold ?: DEFAULT_RESCUE_THRESHOLD)
                 .put("results", JSONArray())
         }
         return@synchronized try {
@@ -160,10 +162,10 @@ class OnnxGateEngine(private val context: Context) {
                 DEFAULT_LABELS
             }
             MetaConfig(
-                modelId = json.optString("modelId", "skole-gate-da-v2"),
-                version = json.optInt("version", 2),
+                modelId = json.optString("modelId", DEFAULT_MODEL_ID),
+                version = json.optInt("version", DEFAULT_VERSION),
                 modelFile = json.optString("modelFile", DEFAULT_MODEL_FILE),
-                sha256 = json.optString("sha256", "v2"),
+                sha256 = json.optString("sha256", "v4"),
                 sizeBytes = json.optLong("sizeBytes", 0L),
                 maxLength = json.optInt("maxLength", DEFAULT_MAX_LEN),
                 labels = labels,
@@ -177,10 +179,10 @@ class OnnxGateEngine(private val context: Context) {
 
     private fun ensureInitialized(): Triple<OrtSession, WordPieceTokenizer, MetaConfig> {
         val meta = tryLoadMeta() ?: MetaConfig(
-            modelId = "skole-gate-da-v2",
-            version = 2,
+            modelId = DEFAULT_MODEL_ID,
+            version = DEFAULT_VERSION,
             modelFile = DEFAULT_MODEL_FILE,
-            sha256 = "v2",
+            sha256 = "v4",
             sizeBytes = 0L,
             maxLength = DEFAULT_MAX_LEN,
             labels = DEFAULT_LABELS,

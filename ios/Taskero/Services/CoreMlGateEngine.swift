@@ -7,8 +7,8 @@ public final class CoreMlGateEngine {
     private static let maxBatchSize = 32
     private static let defaultMaxLen = 96
     private static let defaultLabels = ["stoej", "pakke", "opgave", "aendring"]
-    private static let defaultModelName = "SkoleGateV2"
-    private static let defaultModelId = "skole-gate-da-v2"
+    private static let defaultModelName = "SkoleGateV7"
+    private static let defaultModelId = "skole-gate-da-v7"
 
     public struct MetaConfig {
         public let modelId: String
@@ -278,13 +278,13 @@ public final class CoreMlGateEngine {
         if let existing = metaConfig { return existing }
         let fallback = MetaConfig(
             modelId: Self.defaultModelId,
-            version: 2,
+            version: 7,
             iosModelName: Self.defaultModelName,
-            sizeBytes: 27_762_431,
+            sizeBytes: 27_777_267,
             maxLength: Self.defaultMaxLen,
             labels: Self.defaultLabels,
-            noiseThreshold: 0.65,
-            rescueThreshold: 0.85
+            noiseThreshold: 0.80,
+            rescueThreshold: 0.99
         )
         guard let url = bundle.url(forResource: "model_meta", withExtension: "json", subdirectory: "models")
             ?? bundle.url(forResource: "model_meta", withExtension: "json"),
@@ -297,13 +297,13 @@ public final class CoreMlGateEngine {
         let resolvedLabels = (labelsArr?.count == 4) ? labelsArr! : Self.defaultLabels
         let loaded = MetaConfig(
             modelId: json["modelId"] as? String ?? Self.defaultModelId,
-            version: json["version"] as? Int ?? 2,
+            version: json["version"] as? Int ?? 7,
             iosModelName: json["iosModelName"] as? String ?? Self.defaultModelName,
-            sizeBytes: json["sizeBytes"] as? Int ?? 27_762_431,
+            sizeBytes: json["sizeBytes"] as? Int ?? 27_777_267,
             maxLength: json["maxLength"] as? Int ?? Self.defaultMaxLen,
             labels: resolvedLabels,
-            noiseThreshold: json["noiseThreshold"] as? Double ?? 0.65,
-            rescueThreshold: json["rescueThreshold"] as? Double ?? 0.85
+            noiseThreshold: json["noiseThreshold"] as? Double ?? 0.80,
+            rescueThreshold: json["rescueThreshold"] as? Double ?? 0.99
         )
         metaConfig = loaded
         return loaded

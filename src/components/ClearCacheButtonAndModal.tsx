@@ -1,10 +1,13 @@
 import { useState } from "preact/hooks";
+import { getAulaClearCacheContext } from "./clear-cache-context.ts";
 import { RefreshIcon } from "./Icons.tsx";
 
 export interface ClearCacheButtonAndModalProps {
   manualSlipsCount: number;
   busy?: boolean;
   defaultOpen?: boolean;
+  sessionConnected?: boolean;
+  onReconnectMitId?: () => void;
   onClearCacheAndReload: (clearManualSlips: boolean) => Promise<unknown>;
 }
 
@@ -13,13 +16,18 @@ export function ClearCacheButtonAndModal({
   manualSlipsCount,
   busy = false,
   defaultOpen = false,
+  sessionConnected,
+  onReconnectMitId,
   onClearCacheAndReload,
 }: ClearCacheButtonAndModalProps) {
   const [open, setOpen] = useState(defaultOpen);
   const [clearSlips, setClearSlips] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const isDisabled = busy || submitting;
+  const ctx = getAulaClearCacheContext();
+  const isAulaConnected = sessionConnected ?? ctx?.sessionConnected ?? true;
+  const handleReconnect = onReconnectMitId ?? ctx?.reconnectMitId;
+  const isDisabled = busy || submitting || !isAulaConnected;
 
   const openModal = () => {
     setClearSlips(false);
@@ -49,6 +57,21 @@ export function ClearCacheButtonAndModal({
         />
         <span>Ryd cache &amp; genindlæs</span>
       </button>
+
+      {!isAulaConnected && (
+        <p class="mt-2 text-xs leading-relaxed text-ink-muted">
+          Log ind med MitID igen for at rydde cache og hente på ny.{" "}
+          {handleReconnect && (
+            <button
+              type="button"
+              onClick={handleReconnect}
+              class="font-semibold text-brand-tint-ink underline underline-offset-2"
+            >
+              Log ind med MitID
+            </button>
+          )}
+        </p>
+      )}
 
       {open && (
         <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-3 backdrop-blur-xs sm:items-center">

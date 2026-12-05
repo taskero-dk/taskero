@@ -3,9 +3,11 @@ import { resolve } from "node:path";
 import { h, options, render } from "preact";
 import { renderToString as rts } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
+import { expandDualDateMilestones } from "../src/aula/action-milestones.ts";
 import { fetchBirthdaysForChildren as fetchBdays } from "../src/aula/aula-calendar-api.ts";
 import { normalizePresence } from "../src/aula/aula-presence-bday-parser.ts";
 import { buildCalendarSlimEvents as buildCal } from "../src/aula/calendar-events-model.ts";
+import { resolveCircadianPhase } from "../src/aula/circadian-rhythm.ts";
 import { buildDemoState } from "../src/aula/demo-fixtures.ts";
 import { mergeSfoPresenceSnapshot as mergeSfo } from "../src/aula/sfo-timeline.ts";
 import { resolveActionSource as resolveSrc } from "../src/aula/source-message-lookup.ts";
@@ -14,6 +16,7 @@ import * as nb from "../src/bridge/native-bridge.ts";
 import { AulaChannelsTab } from "../src/components/AulaChannelsTab.tsx";
 import * as sched from "../src/components/AulaInboxAndSchedule.tsx";
 import { CalendarEventsTab } from "../src/components/CalendarEventsTab.tsx";
+import { OverblikCircadianHeader } from "../src/components/OverblikCircadianHeader.tsx";
 import { OverblikTab } from "../src/components/OverblikTab.tsx";
 import { SchoolPioneerCard } from "../src/components/SchoolPioneerCard.tsx";
 import { SourceMessageModal } from "../src/components/SourceMessageModal.tsx";
@@ -57,6 +60,7 @@ class N {
   parentNode?: N;
   childNodes: N[] = [];
   on: Record<string, Fn[]> = {};
+  style: Record<string, string> = {};
   setAttribute = noop;
   removeAttribute = noop;
   removeEventListener = noop;
@@ -115,13 +119,75 @@ describe("Build 42 3-sibling mixed household audit & iOS WebKit parity", () => {
 
     const ovHtml = ov(mkA(FIX.uActs), ["a-m"]);
     const ri = ovHtml.indexOf("Ugens radar");
-    const radar = ovHtml.slice(ri, ovHtml.indexOf("</section>", ri));
-    ord(radar, "Tir 1/12|Emil|Betal klassekasse|Ons 2/12|Alma");
-    ord(radar, 'Tilmelding luciaoptog|Lør 5/12|Mille|aria-label="Klaret"');
-    chk(radar, "Julehygge i vuggestuen|+1 pakke-punkter", "<button");
-    chk(ovHtml, 'aria-label="Klaret"', "Vis alle");
+    const secStart = ovHtml.lastIndexOf("<section", ri);
+    const collapsedRadar = ovHtml.slice(
+      secStart,
+      ovHtml.indexOf("</section>", ri),
+    );
+    chk(
+      collapsedRadar,
+      'aria-expanded="false"|3 på vej|+1 pak',
+      "Tir 1/12|Betal klassekasse|Tilmelding luciaoptog",
+    );
+    chk(ovHtml, "Denne uge · Uge 49", "Vis alle");
     ord(ovHtml, "Denne uge · Uge 49|Betal klassekasse|Husk flyverdragt");
     ord(ovHtml, "Næste uge · Uge 50|Teatertur|Uge 51|Aflevér biblioteksbøger");
+
+    const expandedActs = expandDualDateMilestones(
+      mkA(FIX.uActs),
+      TODAY,
+      new Set(["a-m"]),
+    );
+    const circ = resolveCircadianPhase({
+      actions: expandedActs,
+      doneIds: ["a-m"],
+      todayIso: TODAY,
+      now: FIX.ov.now,
+      showTomorrowOverride: FIX.ov.showTomorrow,
+    });
+    const openRadar = rnd(OverblikCircadianHeader, {
+      circadian: circ,
+      upcomingWeekActions: expandedActs,
+      checkedIds: ["a-m"],
+      defaultOpen: true,
+    });
+    const radarBody = openRadar.slice(openRadar.indexOf("</button>"));
+    ord(radarBody, "Tir 1/12|Emil|Betal klassekasse|Ons 2/12|Alma");
+    ord(radarBody, 'Tilmelding luciaoptog|Lør 5/12|Mille|aria-label="Klaret"');
+    chk(radarBody, "Julehygge i vuggestuen|+1 pakke-punkter", "<button");
+
+    const g0 = globalThis as Record<string, unknown>;
+    const [prevDoc, prevRaf] = [g0.document, options.requestAnimationFrame];
+    g0.document = {
+      createElement: (t: string) => new N(t.toUpperCase()),
+      createElementNS: (_: string, t: string) => new N(t.toUpperCase()),
+      createTextNode: (d: string) => new N("#text", d),
+    };
+    options.requestAnimationFrame = (cb: () => void) => setTimeout(cb, 0);
+    const radarRoot = new N("DIV");
+    try {
+      render(
+        h(OverblikCircadianHeader, {
+          circadian: circ,
+          upcomingWeekActions: expandedActs,
+          checkedIds: ["a-m"],
+        }),
+        radarRoot as unknown as Element,
+      );
+      await flush();
+      chk(txt(radarRoot), "Ugens radar|3 på vej", "Betal klassekasse");
+      must(find(radarRoot, "BUTTON")[0]).dispatch("click");
+      await flush();
+      ord(
+        txt(radarRoot),
+        "Tir 1/12|Emil|Betal klassekasse|Julehygge i vuggestuen|+1 pakke-punkter",
+      );
+    } finally {
+      render(null, radarRoot as unknown as Element);
+      await flush();
+      g0.document = prevDoc;
+      options.requestAnimationFrame = prevRaf;
+    }
 
     const cActs = mkA(FIX.cActs);
     const slim = (c: string) =>

@@ -1,9 +1,11 @@
 import { parseIsoParts } from "skole-parser";
 import { useState } from "preact/hooks";
+import type { KombiWarning } from "../aula/aula-kombi-skema.ts";
 import { toMinutes } from "../aula/aula-skema-normalizer.ts";
 import type {
   SkemaChildSpan,
   SkemaParsedLesson,
+  SkemaWeekBucket,
   SkemaWeekKey,
   SkemaWeekView,
 } from "./AulaScheduleSection.tsx";
@@ -147,8 +149,42 @@ export function resolveChildOrder(
   return [...seen.values()].sort((a, b) => compareChildNames(a, b, idx));
 }
 
+function formatWarningWithChild(
+  w: KombiWarning,
+  act: SkemaWeekBucket,
+  childOrder?: string[],
+  warningChildren?: Partial<Record<KombiWarning["kind"], string[]>>,
+): string {
+  const fromDays = [
+    ...new Set(
+      act.days
+        .flatMap((d) => [...d.banners, ...d.lessons])
+        .filter((l) => l.overrideReason === w.text && l.child?.trim())
+        .map((l) => l.child?.trim() ?? ""),
+    ),
+  ].filter(Boolean);
+  const fromProp = warningChildren?.[w.kind]?.filter(Boolean) ?? [];
+  const names =
+    fromDays.length > 0
+      ? fromDays
+      : fromProp.length > 0
+        ? fromProp
+        : childOrder?.length === 1 && childOrder[0] && childOrder[0] !== "Skema"
+          ? [childOrder[0]]
+          : [];
+  if (names.length === 0) return w.text;
+  const prefix = `${names.join(", ")}: `;
+  return w.text.startsWith(prefix) ? w.text : `${prefix}${w.text}`;
+}
+
 /** Renders the two-week Ugeskema card with Kombi-skema warnings and per-day blocks. */
-export function AulaSkemaCard({ model }: { model: SkemaWeekView }) {
+export function AulaSkemaCard({
+  model,
+  warningChildren,
+}: {
+  model: SkemaWeekView;
+  warningChildren?: Partial<Record<KombiWarning["kind"], string[]>>;
+}) {
   const [sel, setSel] = useState<SkemaWeekKey | null>(null);
   const wkKey = sel ?? model.defaultWeek;
   const act = wkKey === "denne_uge" ? model.thisWeek : model.nextWeek;
@@ -197,7 +233,12 @@ export function AulaSkemaCard({ model }: { model: SkemaWeekView }) {
         <div class="mt-2.5 space-y-1">
           {act.warnings.map((w) => (
             <div key={w.kind} class={C.warn}>
-              {w.text}
+              {formatWarningWithChild(
+                w,
+                act,
+                model.childOrder,
+                warningChildren,
+              )}
             </div>
           ))}
         </div>

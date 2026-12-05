@@ -6,7 +6,10 @@ import type {
   ProviderRouteAttempt,
 } from "./telemetry-types.ts";
 
-const SAFE_AULA_METHODS = new Set(["aulaToken.getAulaToken"]);
+const SAFE_AULA_METHODS = new Set([
+  "aulaToken.getAulaToken",
+  "profiles.getProfilesByLogin",
+]);
 
 export function sanitizeProviderRoute(rawUrl: string): string {
   try {

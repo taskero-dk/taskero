@@ -140,6 +140,9 @@ export async function runSyncExtractionPipeline(params: {
     const thPubIso = toCopenhagenDateIso(th.publishedAt) ?? undefined;
     const thDropUndated = isOlderThanDays(thPubIso, params.todayIso, 21);
     const hasImgOrPdf = th.attachments.some((a) => a.kind !== "other");
+    const hasCachedAttachment = th.attachments.some((a) =>
+      Boolean(params.attCache[a.id]),
+    );
     const shouldOcrAttachments =
       hasImgOrPdf &&
       !th.isSensitive403 &&
@@ -151,7 +154,9 @@ export async function runSyncExtractionPipeline(params: {
         thisWeek: params.thisWeek,
         todayIso: params.todayIso,
       }) &&
-      (th.actionable || hasAttachmentOcrCue(th.subject, th.bodyText));
+      (th.actionable ||
+        hasAttachmentOcrCue(th.subject, th.bodyText) ||
+        hasCachedAttachment);
     const canOnnxRescueThread = Boolean(
       params.onnxGateActive &&
         !th.actionable &&

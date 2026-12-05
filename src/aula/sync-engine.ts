@@ -1,17 +1,12 @@
-import { enforceAulaHouseholdBinding } from "../auth/aula-bind-client.ts";
+import {
+  type AulaBindOverlapStatus,
+  enforceAulaHouseholdBinding,
+  readStoredAulaOverlapStatus,
+} from "../auth/aula-bind-client.ts";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type { TaskeroAccountState, TaskeroAppState } from "../types.ts";
-import {
-  discoverAndBootstrapAula,
-  fetchBirthdaysForChildren,
-  fetchCalendarData,
-  fetchPresenceForChildrenWithStatus,
-  resolvePresenceFallback,
-} from "./aula-api.ts";
-import { resolveCalendarAndBirthdayFallback } from "./aula-calendar-api.ts";
-import { fetchSilentInboxAndPosts } from "./aula-inbox-api.ts";
+import { discoverAndBootstrapAula } from "./aula-api.ts";
 import { getIsoWeekString } from "./aula-text-utils.ts";
-import { fetchAllProviderWeekplans } from "./aula-widgets.ts";
 import {
   boundChunkCache,
   buildLlmRunStats,
@@ -23,10 +18,10 @@ import {
 import { syncAndBackfillSfoHistory } from "./sfo-history-backfill.ts";
 import { stripDemoSfoHistory } from "./sfo-timeline.ts";
 import {
-  appendLlmSummaryLogs,
-  buildSyncChannels,
-  type SyncChannelStatuses,
-} from "./sync-diagnostics.ts";
+  fetchAndResolveSyncChannels,
+  resolveSyncRuntimeConfig,
+} from "./sync-channel-runner.ts";
+import { appendLlmSummaryLogs, buildSyncChannels } from "./sync-diagnostics.ts";
 import {
   buildCalendarEventsFromState,
   CURRENT_ATTRIBUTION_SCHEMA_VERSION,
@@ -38,11 +33,9 @@ import {
 import { runSyncExtractionPipeline } from "./sync-pipeline-helpers.ts";
 import {
   type ExtendedSyncDiagnostics,
-  getDeviceAndLlmInfoSafe,
   readExtendedDiagnostics,
   type SyncedTaskeroAppState,
 } from "./telemetry-types.ts";
-import { resolveWeekplanFallback } from "./weekplan-resilience.ts";
 
 export { mergeSyncedStatePreservingUserMutations } from "./state-merge.ts";
 export {
@@ -67,43 +60,46 @@ export async function syncLiveAula(
     isBackground?: boolean;
     skipPersist?: boolean;
     account?: TaskeroAccountState | null;
+    onProgress?: (step: 1 | 2 | 3, label: string) => void;
+    onStatusNote?: (msg: string) => void;
+    onOverlapStatus?: (status: AulaBindOverlapStatus) => void;
   },
 ): Promise<SyncedTaskeroAppState> {
   const logs: string[] = [];
   const log = (msg: string) => logs.push(`[${todayIso}] ${msg}`);
-  const [devInfo, runtimeDeviceInfo] = await Promise.all([
-    bridge.getDeviceInfo(),
-    getDeviceAndLlmInfoSafe(bridge),
-  ]);
-  const useGemma = Boolean(devInfo.modelPath);
-  const modelKey = devInfo.modelPath
-    ? devInfo.modelPath.split("/").pop() || "local-llm"
-    : runtimeDeviceInfo?.modelFormat === "onnx-gate"
-      ? "onnx-gate"
-      : "heuristic";
-  const lowRamBackground = Boolean(
-    options?.isBackground &&
-      (devInfo.lowMemory === true ||
-        (typeof devInfo.availMemMb === "number" && devInfo.availMemMb < 1100)),
-  );
-  const canRunLlmNow = useGemma && !lowRamBackground;
-  const maxLlmCalls = options?.isBackground
-    ? modelKey.endsWith(".gguf")
-      ? 2
-      : 4
-    : 12;
+  const reportedNotes = new Set<string>();
+  const reportStatusNote = (msg: string) => {
+    options?.onStatusNote?.(msg);
+    if (!reportedNotes.has(msg)) {
+      reportedNotes.add(msg);
+      log(msg);
+    }
+  };
+
+  const {
+    useGemma,
+    modelKey,
+    lowRamBackground,
+    canRunLlmNow,
+    maxLlmCalls,
+    runtimeDeviceInfo,
+  } = await resolveSyncRuntimeConfig(bridge, options?.isBackground);
   let llmCallsSoFar = 0;
 
+  options?.onProgress?.(1, "1/3 Finder børn og skoler");
   const ctx = await discoverAndBootstrapAula(
     bridge,
     prevState.session.lastApiVersion,
+    { onStatusNote: reportStatusNote },
   );
-  await enforceAulaHouseholdBinding({
+  const bindRes = await enforceAulaHouseholdBinding({
     bridge,
     guardianUserId: ctx.guardianUserId,
     children: ctx.children,
     account: options?.account,
   });
+  const overlap = bindRes.overlapStatus ?? readStoredAulaOverlapStatus();
+  if (overlap) options?.onOverlapStatus?.(overlap);
   log(`Aula API v${ctx.apiVersion} · ${ctx.children.length} børn fundet`);
 
   const now = new Date(`${todayIso}T12:00:00Z`);
@@ -111,104 +107,19 @@ export async function syncLiveAula(
   const thisWeek = getIsoWeekString(now);
   const nextWeek = getIsoWeekString(nextW);
 
-  const [presenceRes, calData, bdayData, weekData, inboxData] =
-    await Promise.all([
-      fetchPresenceForChildrenWithStatus(bridge, ctx.apiUrl, ctx.children),
-      fetchCalendarData({
-        bridge,
-        apiUrl: ctx.apiUrl,
-        children: ctx.children,
-        todayIso,
-      }),
-      fetchBirthdaysForChildren({
-        bridge,
-        apiUrl: ctx.apiUrl,
-        children: ctx.children,
-        todayIso,
-        cache: prevState.birthdayCache,
-      }),
-      fetchAllProviderWeekplans({
-        bridge,
-        apiUrl: ctx.apiUrl,
-        widgets: ctx.widgets,
-        guardianUserId: ctx.guardianUserId,
-        institutionCodes: ctx.institutionCodes,
-        children: ctx.children,
-        thisWeek,
-        nextWeek,
-      }),
-      fetchSilentInboxAndPosts({
-        bridge,
-        apiUrl: ctx.apiUrl,
-        children: ctx.children,
-        institutionProfileIds: ctx.institutionProfileIds,
-        todayIso,
-        prevThreads: prevState.threads,
-        attCache: prevState.attachmentTextCache,
-      }),
-    ]);
-
-  for (const warning of [
-    ...presenceRes.warnings,
-    ...calData.warnings,
-    ...bdayData.warnings,
-    ...weekData.warnings,
-    ...inboxData.warnings,
-  ]) {
-    log(warning);
-  }
-  const canPreserveLive = prevState.mode === "live";
-  const presenceView = resolvePresenceFallback({
-    canPreserveLive,
-    children: ctx.children,
-    presenceRes,
-    prevPresence: prevState.presence,
-  });
-  const presence = presenceView.presence;
-  if (presenceView.preserved) {
-    log("Tilstedeværelse fejlede midlertidigt — bevarer seneste status");
-  }
-
-  const calView = resolveCalendarAndBirthdayFallback({
-    canPreserveLive,
-    todayIso,
+  options?.onProgress?.(2, "2/3 Henter ugeplaner & beskeder");
+  const ch = await fetchAndResolveSyncChannels({
+    bridge,
     prevState,
-    calData,
-    bdayData,
-  });
-  const effectiveLessons = calView.lessons;
-  const effectiveMeetings = calView.meetings;
-  const effectiveBirthdays = calView.birthdays;
-  const effectiveCalendarActions = calView.calendarActions;
-  if (calView.degraded) {
-    log("Kalender/skema fejlede midlertidigt — bevarer seneste data");
-  }
-
-  const effectiveThreads =
-    inboxData.threadsDegraded && canPreserveLive
-      ? prevState.threads
-      : inboxData.threads;
-  const effectivePosts =
-    inboxData.postsDegraded && canPreserveLive
-      ? prevState.posts
-      : inboxData.posts;
-  if (inboxData.degraded && canPreserveLive) {
-    log("Indbakke/opslag fejlede midlertidigt — bevarer seneste beskeder");
-  }
-
-  const weekPlanView = resolveWeekplanFallback({
-    prevMode: prevState.mode,
-    widgets: ctx.widgets,
-    weekData,
-    prevUgeplaner: prevState.ugeplaner,
-    prevProviders: prevState.diagnostics.providers,
+    ctx,
+    todayIso,
     thisWeek,
     nextWeek,
+    log,
+    onStatusNote: reportStatusNote,
   });
-  if (weekPlanView.preservedFromPrev) {
-    log("Ugeplaner fejlede midlertidigt — bevarer seneste ugeplaner");
-  }
 
+  options?.onProgress?.(3, "3/3 Analyserer lokalt (kan tage 20-60 sek.)");
   const chunkCache = { ...prevState.chunkActionCache };
   const attCache = { ...prevState.attachmentTextCache };
   const prevProducedBy = readExtendedDiagnostics(prevState).actionProducedBy;
@@ -246,9 +157,7 @@ export async function syncLiveAula(
       prevActionProducedBy: prevProducedBy,
     });
     touchedKeys.add(r.cacheKey);
-    if (!r.cacheHit && r.llmMs !== undefined) {
-      llmCallsSoFar += 1;
-    }
+    if (!r.cacheHit && r.llmMs !== undefined) llmCallsSoFar += 1;
     recordChunkTelemetry(telemetry, r);
     return r;
   };
@@ -263,12 +172,12 @@ export async function syncLiveAula(
     bridge,
     todayIso,
     thisWeek,
-    calendarActions: effectiveCalendarActions,
-    calendarLessons: effectiveLessons,
+    calendarActions: ch.calView.calendarActions,
+    calendarLessons: ch.calView.lessons,
     liveManualActions,
-    weekPlanDocs: weekPlanView.docs,
-    threads: effectiveThreads,
-    posts: effectivePosts,
+    weekPlanDocs: ch.weekPlanView.docs,
+    threads: ch.effectiveThreads,
+    posts: ch.effectivePosts,
     attCache,
     runChunk,
     onnxGateActive,
@@ -293,13 +202,10 @@ export async function syncLiveAula(
         : "Dansk Hybrid + ONNX CPU";
   }
 
-  const channelStatuses: SyncChannelStatuses = {
-    presence: presenceRes.degraded ? "partial" : "ok",
-    calendar: calData.degraded || bdayData.degraded ? "partial" : "ok",
-    inbox: inboxData.degraded ? "partial" : "ok",
-    weekplans: weekPlanView.preservedFromPrev ? "partial" : "ok",
-  };
-  const channels = buildSyncChannels(weekPlanView.providers, channelStatuses);
+  const channels = buildSyncChannels(
+    ch.weekPlanView.providers,
+    ch.channelStatuses,
+  );
   const syncModeTag = options?.isBackground ? "Baggrundssynk" : "Synk";
   log(
     `${channels.length} kanaler synkroniseret (${syncModeTag}): ${pipeline.actions.length} handlinger (cache ${telemetry.cacheHits}/${telemetry.cacheHits + telemetry.cacheMisses})`,
@@ -313,10 +219,10 @@ export async function syncLiveAula(
   });
 
   const nextSfoHistory = await syncAndBackfillSfoHistory({
-    bridge,
+    bridge: ch.subBridge,
     apiUrl: ctx.apiUrl,
     children: ctx.children,
-    presence,
+    presence: ch.presence,
     todayIso,
     prevHistory:
       prevState.mode === "demo"
@@ -327,10 +233,13 @@ export async function syncLiveAula(
 
   const session = await bridge.getAulaSessionStatus();
   const diagnostics: ExtendedSyncDiagnostics = {
-    lastSyncAt: new Date().toISOString(),
+    lastSyncAt:
+      todayIso === todayInCopenhagen()
+        ? new Date().toISOString()
+        : `${todayIso}T12:00:00Z`,
     apiVersion: ctx.apiVersion,
     channels,
-    providers: weekPlanView.providers,
+    providers: ch.weekPlanView.providers,
     cacheHits: telemetry.cacheHits,
     cacheMisses: telemetry.cacheMisses,
     aiEngine: telemetry.activeEngine,
@@ -338,7 +247,7 @@ export async function syncLiveAula(
     logLines: [...logs, ...prevState.diagnostics.logLines].slice(0, 20),
     llmRunStats: buildLlmRunStats(telemetry),
     chunks: telemetry.chunks,
-    providerDiagnostics: weekData.providerDiagnostics,
+    providerDiagnostics: ch.weekData.providerDiagnostics,
     deviceInfo: runtimeDeviceInfo,
     actionProducedBy: pipeline.actionProducedBy,
   };
@@ -347,19 +256,19 @@ export async function syncLiveAula(
     mode: "live",
     session: { ...session, connected: true, lastApiVersion: ctx.apiVersion },
     children: ctx.children,
-    presence,
-    lessons: effectiveLessons,
-    ugeplaner: weekPlanView.docs,
-    threads: effectiveThreads,
-    posts: effectivePosts,
-    meetings: effectiveMeetings,
-    birthdays: effectiveBirthdays,
+    presence: ch.presence,
+    lessons: ch.calView.lessons,
+    ugeplaner: ch.weekPlanView.docs,
+    threads: ch.effectiveThreads,
+    posts: ch.effectivePosts,
+    meetings: ch.calView.meetings,
+    birthdays: ch.calView.birthdays,
     lunchMenus: pipeline.lunchMenus,
     actions: pipeline.actions,
     manualActions: liveManualActions,
     chunkActionCache: boundChunkCache(chunkCache, touchedKeys),
     attachmentTextCache: attCache,
-    birthdayCache: bdayData.birthdayCache,
+    birthdayCache: ch.bdayData.birthdayCache,
     attributionSchemaVersion: CURRENT_ATTRIBUTION_SCHEMA_VERSION,
     actionSourceMap: pipeline.actionSourceMap,
     noiseProfile: prevState.noiseProfile,

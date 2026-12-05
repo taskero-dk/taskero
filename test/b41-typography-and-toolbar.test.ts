@@ -16,20 +16,12 @@ import { TopHeader } from "../src/components/TopHeader.tsx";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TODAY = "2026-11-30";
 const DEMO = buildDemoState(TODAY);
-const D0 = DEMO.actions[0];
+const [D0, M0, U0] = [DEMO.actions[0], DEMO.lunchMenus[0], DEMO.ugeplaner[0]];
 const noop = () => undefined;
-const [M0] = DEMO.lunchMenus;
-const [U0] = DEMO.ugeplaner;
 const MENUS = M0 ? [M0, { ...M0, postId: "m2", title: "Mad" }] : [];
-const HW = U0
-  ? [
-      {
-        ...U0,
-        plainText:
-          "2026-12-01 · Dansk\nLektier til kommende uge:\nTirsdag: Læsebogen: “Stjerner” s. 12-14",
-      },
-    ]
-  : [];
+const HW_TXT =
+  "2026-12-01 · Dansk\nLektier til kommende uge:\nTirsdag: Læsebogen: “Stjerner” s. 12-14";
+const HW = U0 ? [{ ...U0, plainText: HW_TXT }] : [];
 const tabProps = {
   todayIso: TODAY,
   now: `${TODAY}T19:00:00+01:00`,
@@ -119,25 +111,31 @@ describe("Build 41-42 toolbar alignment, 2-row Overblik & mobile typography scal
         return this.data ?? this.childNodes.map((c) => c.txt()).join("");
       }
     }
+    const el = (t: string) => new N(t.toUpperCase());
     g.document = {
-      createElement: (t: string) => new N(t.toUpperCase()),
-      createElementNS: (_: string, t: string) => new N(t.toUpperCase()),
+      createElement: el,
+      createElementNS: (_: string, t: string) => el(t),
       createTextNode: (d: string) => new N(undefined, d),
     };
     g.window = { addEventListener: noop, removeEventListener: noop };
     options.requestAnimationFrame = queueMicrotask;
     const root = new N("DIV");
+    const tick = () => new Promise((r) => setTimeout(r, 15));
     try {
       render(h(OverblikTab, tabProps), root as unknown as Element);
-      await new Promise((r) => setTimeout(r, 15));
-      expect(root.txt()).toContain("Lektier (1)");
-      const walk = (n: N): N[] => [n, ...n.childNodes.flatMap(walk)];
-      const btn = walk(root).find(
-        (x) => x.tagName === "BUTTON" && x.txt().includes("Lektier (1)"),
-      );
-      btn?.on.click?.[0]?.call(btn, { type: "click" });
-      await new Promise((r) => setTimeout(r, 15));
+      await tick();
       expect(root.txt()).toContain("Lektier (1) ✓");
+      const walk = (n: N): N[] => [n, ...n.childNodes.flatMap(walk)];
+      const tog = async (yes: boolean) => {
+        const b = walk(root).find(
+          (x) => x.tagName === "BUTTON" && x.txt().includes("Lektier (1)"),
+        );
+        b?.on.click?.[0]?.call(b, { type: "click" });
+        await tick();
+        expect(root.txt().includes("Lektier (1) ✓")).toBe(yes);
+      };
+      await tog(false);
+      await tog(true);
     } finally {
       render(null, root as unknown as Element);
       Object.assign(g, { document: d0, window: w0 });
@@ -173,28 +171,27 @@ describe("Build 41-42 toolbar alignment, 2-row Overblik & mobile typography scal
       }),
     );
     const tabRow = radar.match(ROW_RE)?.[0] ?? "";
-    for (const t of "Lektier (1)|Menuplaner (2)".split("|"))
-      expect(tabRow).toContain(t);
+    expect(tabRow).toContain("Lektier (1)");
+    expect(tabRow).toContain("Menuplaner (2)");
     expect(radar.match(/Lektier \(1\)/g)).toHaveLength(1);
     for (const tok of "Ugens radar|Alle (|Taske (|Opgaver (|Info (".split("|"))
       expect(radar).toContain(tok);
-    for (const ban of ["Vis alle", "Hele overblikket"])
-      expect(radar).not.toContain(ban);
+    expect(radar).not.toMatch(/Vis alle|Hele overblikket/);
     expect(all).toContain("Taske (");
     expect(all).not.toMatch(/paper-card[^>]*>[\s\S]{0,180}Hele overblikket/);
-    const R =
-      "text-[13px] text-[23.5px] text-[14.5px] py-1.5 text-[15px] px-3.5 text-[13.5px] text-[16px] min-h-[44px] text-xs";
-    const A = "min-h-[36px] px-3 text-[13px] text-[15.5px] flex-nowrap text-xs";
     for (const [html, toks] of [
-      [radar, R],
-      [all, A],
+      [
+        radar,
+        "text-[13px] text-[23.5px] text-[14.5px] py-1.5 text-[15px] px-3.5 text-[13.5px] text-[16px] min-h-[44px] text-xs",
+      ],
+      [all, "min-h-[36px] px-3 text-[13px] text-[15.5px] flex-nowrap text-xs"],
       [hdr, "min-h-[36px] text-[13.5px] text-[12.5px]"],
       [dock, "text-[11.5px]"],
     ] as const)
       for (const t of toks.split(" ")) expect(html).toContain(t);
-    for (const r of "components/OverblikTab.tsx:395 components/OverblikSuppressedAndMenus.tsx:375 components/OverblikLunchMenus.tsx:120 components/OverblikHeroCard.tsx:315 components/OverblikCircadianHeader.tsx:375 components/OverblikWeekGroups.tsx:400 components/ActionCard.tsx:398 components/TopHeader.tsx:400 components/BottomDockNav.tsx:100 ../test/b41-typography-and-toolbar.test.ts:210".split(
-      " ",
-    )) {
+    const caps =
+      "components/OverblikTab.tsx:395 components/OverblikSuppressedAndMenus.tsx:375 components/OverblikLunchMenus.tsx:120 components/OverblikHeroCard.tsx:315 components/OverblikCircadianHeader.tsx:375 components/OverblikWeekGroups.tsx:400 components/ActionCard.tsx:398 components/TopHeader.tsx:400 components/BottomDockNav.tsx:100 ../test/b41-typography-and-toolbar.test.ts:210";
+    for (const r of caps.split(" ")) {
       const [rel = "", max = "400"] = r.split(":");
       expect(
         readFileSync(resolve(ROOT, "src", rel), "utf8").split("\n").length,
