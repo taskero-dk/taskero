@@ -33,7 +33,8 @@ export function OnnxGateStatusBadge({
     <div class="rounded-2xl border border-pine-border bg-ok-tint px-3.5 py-2.5 text-xs">
       <p class="font-semibold text-ok-ink">Lokalt dansk tekstfilter aktivt</p>
       <p class="mt-0.5 text-[11px] text-ink-muted">
-        Læser beskeder og sedler direkte på telefonen uden ekstra download.
+        Filtrerer Aula-beskeder og opslag direkte på telefonen uden ekstra
+        download.
       </p>
       <details class="mt-1.5 text-[11px] text-ink-muted">
         <summary class="cursor-pointer font-semibold text-ok-ink">

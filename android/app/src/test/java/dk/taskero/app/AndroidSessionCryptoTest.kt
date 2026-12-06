@@ -193,9 +193,37 @@ class AndroidSessionCryptoTest {
         stateFile.writeText("enc:v1:tampered!!!", Charsets.UTF_8)
         assertNull(store.readAppStateJson())
 
-        store.wipeSession()
+        val attDir = File(tempDir.root, "aula_attachments").apply { mkdirs() }
+        val cachedAtt = File(attDir, "ugeskema.pdf").apply { writeText("pdf-bytes", Charsets.UTF_8) }
+        val storeWithAtt = AulaSessionStore(prefs, stateFile, sfoFile, codec, attDir)
+        storeWithAtt.saveOAuthTokens("acc-2", "ref-2", 3600L)
+        storeWithAtt.writeAppStateJson(legacyState)
+        storeWithAtt.writeSfoLogJson("""{"2026-12-06":{}}""")
+
+        // invalid_grant clears auth tokens ONLY, keeping local school state & SFO log intact.
+        storeWithAtt.clearAuthSession()
+        assertFalse(storeWithAtt.isConnected())
+        assertNull(prefs.getString("access_token", null))
+        assertEquals(legacyState, storeWithAtt.readAppStateJson())
+        assertEquals("""{"2026-12-06":{}}""", storeWithAtt.readSfoLogJson())
+        assertTrue(cachedAtt.exists())
+
+        // Full wipe deletes encrypted state files AND cached attachments.
+        storeWithAtt.wipeSession()
         assertNull(prefs.getString("access_token", null))
         assertFalse(stateFile.exists())
+        assertFalse(sfoFile.exists())
         assertFalse(prefs.contains("mitid_username"))
+        assertFalse(attDir.exists())
+    }
+
+    @Test
+    fun `CalendarSyncBridge reads and writes cross-platform taskero description tags`() {
+        val desc = CalendarSyncBridge.buildDescriptionWithTag("Husk madpakke", "taskero:act-1")
+        assertEquals("Husk madpakke\n\n[taskero:taskero:act-1]", desc)
+        assertEquals("taskero:act-1", CalendarSyncBridge.extractExternalId("taskero:act-1", null))
+        assertEquals("taskero:act-2", CalendarSyncBridge.extractExternalId(null, "Info\n\n[taskero:act-2]"))
+        assertEquals("taskero:act-3", CalendarSyncBridge.extractExternalId("", "[taskero:taskero:act-3]"))
+        assertNull(CalendarSyncBridge.extractExternalId(null, "Ingen tag"))
     }
 }

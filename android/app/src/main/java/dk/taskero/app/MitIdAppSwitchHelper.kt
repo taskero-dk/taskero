@@ -52,6 +52,7 @@ object MitIdAppSwitchHelper {
     val CHROME_PACKAGES = listOf("com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary")
     val ALLOWED_EXTERNAL_SCHEMES = setOf("https", "intent", "mitid", "mitid-app", "dk.mitid.app.android", "dk.mitid.codeapp.android")
     val ALLOWED_PARSED_INTENT_SCHEMES = setOf("https", "mitid", "mitid-app", "dk.mitid.app.android", "dk.mitid.codeapp.android")
+    val ALLOWED_UI_EXTERNAL_SCHEMES = setOf("http", "https", "mailto", "tel", "sms", "smsto", "mobilepay")
 
     private val TASKERO_RETURN_HTTPS_HOSTS = setOf("taskero.dk", "www.taskero.dk")
     private val CALLBACK_KEYS = setOf(
@@ -73,6 +74,14 @@ object MitIdAppSwitchHelper {
         val colon = trimmed.indexOf(':')
         if (colon <= 0) return false
         return trimmed.substring(0, colon).lowercase(Locale.ROOT) in ALLOWED_EXTERNAL_SCHEMES
+    }
+
+    fun isAllowedUiExternalUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || isTaskeroSchemeUri(trimmed)) return false
+        val colon = trimmed.indexOf(':')
+        if (colon <= 0) return false
+        return trimmed.substring(0, colon).lowercase(Locale.ROOT) in ALLOWED_UI_EXTERNAL_SCHEMES
     }
 
     fun isSafeHttpsFallbackUrl(candidate: String?): Boolean {

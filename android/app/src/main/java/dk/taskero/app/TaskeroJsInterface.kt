@@ -104,6 +104,7 @@ class TaskeroJsInterface(
                     "getAulaSessionStatus" -> store.getStatusJson()
                     "logoutAulaAndWipeSession" -> {
                         store.wipeSession()
+                        AttachmentOpener.clearCache(appContext.cacheDir)
                         try {
                             CookieManager.getInstance().removeAllCookies(null)
                             CookieManager.getInstance().flush()

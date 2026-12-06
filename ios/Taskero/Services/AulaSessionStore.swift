@@ -14,17 +14,20 @@ public final class AulaSessionStore {
     private let secrets: SecretStoreProtocol
     private let defaults: UserDefaults
     private let fileRoot: URL?
+    private let attachmentsRoot: URL?
     private let refreshLock = NSLock()
     private let stateLock = NSLock()
 
     public init(
         secretStore: SecretStoreProtocol = KeychainSecretStore(),
         defaults: UserDefaults = TaskeroAppGroup.sharedDefaults,
-        fileRoot: URL? = nil
+        fileRoot: URL? = nil,
+        attachmentsRoot: URL? = nil
     ) {
         self.secrets = secretStore
         self.defaults = defaults
         self.fileRoot = fileRoot
+        self.attachmentsRoot = attachmentsRoot
     }
 
     public func getAuthMode() -> String {
@@ -101,15 +104,24 @@ public final class AulaSessionStore {
         ]
     }
 
-    public func wipeSession() {
+    public func clearAuthSession() {
         secrets.removeAll(keys: [Self.accessTokenKey, Self.refreshTokenKey])
         for key in ["auth_mode", "expires_at", "mitid_username", "reauth_notified_exp"] {
             defaults.removeObject(forKey: key)
         }
+    }
+
+    public func wipeSession() {
+        clearAuthSession()
         stateLock.lock()
         defer { stateLock.unlock() }
         TaskeroAppGroup.writeAtomicText("", fileName: Self.appStateFileName, root: fileRoot)
         TaskeroAppGroup.writeAtomicText("", fileName: Self.sfoLogFileName, root: fileRoot)
+        if let attachmentsRoot {
+            AttachmentFileHelper.clearCache(baseDir: attachmentsRoot)
+        } else if fileRoot == nil {
+            AttachmentFileHelper.clearCache()
+        }
     }
 
     public func readAppStateJson() -> String? {
@@ -267,7 +279,7 @@ public final class AulaSessionStore {
                     outToken = newAccess
                 }
             } else if (400...401).contains(http.statusCode), body.contains("invalid_grant") {
-                self.wipeSession()
+                self.clearAuthSession()
             }
         }.resume()
         _ = sem.wait(timeout: .now() + 18)

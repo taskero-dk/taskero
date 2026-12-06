@@ -215,8 +215,10 @@ public enum TaskeroAppGroup {
             return
         }
         let tmp = base.appendingPathComponent("\(fileName).tmp")
+        let utf8Data = Data(text.utf8)
+        let writeOpts: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
         do {
-            try text.write(to: tmp, atomically: true, encoding: .utf8)
+            try utf8Data.write(to: tmp, options: writeOpts)
             excludeFromBackup(tmp)
             if FileManager.default.fileExists(atPath: target.path) {
                 _ = try FileManager.default.replaceItemAt(target, withItemAt: tmp)
@@ -226,7 +228,7 @@ public enum TaskeroAppGroup {
             excludeFromBackup(target)
         } catch {
             try? FileManager.default.removeItem(at: tmp)
-            try? text.write(to: target, atomically: true, encoding: .utf8)
+            try? utf8Data.write(to: target, options: writeOpts)
             excludeFromBackup(target)
         }
     }

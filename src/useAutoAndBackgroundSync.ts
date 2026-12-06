@@ -66,6 +66,7 @@ export function useAutoAndBackgroundSync(params: {
         void params.bridge.writeNativeAppState?.(
           JSON.stringify(stateRef.current),
         );
+        saveLocalStateOnly(stateRef.current, params.bridge);
       }
       hydratedInitialRef.current = true;
       return effectiveLastSyncAt;
@@ -74,8 +75,10 @@ export function useAutoAndBackgroundSync(params: {
     const hydrated = raw ? parseHydratedState(raw) : null;
     const curAt = startSnapshot.diagnostics.lastSyncAt ?? "";
     const natAt = hydrated?.diagnostics.lastSyncAt ?? "";
+    const preferLiveOverDemo =
+      startSnapshot.mode === "demo" && hydrated?.mode === "live";
     const useNativeBase = Boolean(
-      hydrated && natAt && (!curAt || natAt > curAt),
+      hydrated && (preferLiveOverDemo || (natAt && (!curAt || natAt > curAt))),
     );
     if (useNativeBase && hydrated) {
       const todayIso =
@@ -93,13 +96,17 @@ export function useAutoAndBackgroundSync(params: {
           : hydrated;
       params.setState((latestPrev) => {
         const latestAt = latestPrev.diagnostics.lastSyncAt ?? "";
-        if (latestAt && natAt <= latestAt) return latestPrev;
+        const upgradeDemoToLive =
+          latestPrev.mode === "demo" && nativeBase.mode === "live";
+        if (!upgradeDemoToLive && latestAt && natAt && natAt <= latestAt) {
+          return latestPrev;
+        }
         const merged = mergeNativeHydratedState(
           latestPrev,
           nativeBase,
           startSnapshot,
         );
-        saveLocalStateOnly(merged);
+        saveLocalStateOnly(merged, params.bridge);
         return merged;
       });
       effectiveLastSyncAt = natAt;
@@ -123,7 +130,7 @@ export function useAutoAndBackgroundSync(params: {
           return latestPrev;
         }
         const nextState = { ...latestPrev, sfoHistory: merged };
-        saveLocalStateOnly(nextState);
+        saveLocalStateOnly(nextState, params.bridge);
         return nextState;
       });
     }

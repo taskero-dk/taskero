@@ -236,9 +236,9 @@ public final class CalendarSyncBridge {
 
     private func preferredWritableSource() -> EKSource? {
         let calSources = eventStore.calendars(for: .event).filter(\.allowsContentModifications).compactMap(\.source)
-        if let calDav = calSources.first(where: { $0.sourceType == .calDAV }) { return calDav }
         if let local = calSources.first(where: { $0.sourceType == .local }) { return local }
+        if let calDav = calSources.first(where: { $0.sourceType == .calDAV }) { return calDav }
         if let def = eventStore.defaultCalendarForNewEvents?.source { return def }
-        return eventStore.sources.first(where: { $0.sourceType == .calDAV || $0.sourceType == .local })
+        return eventStore.sources.first(where: { $0.sourceType == .local || $0.sourceType == .calDAV })
     }
 }

@@ -291,9 +291,9 @@ export function BetaReportModal({
           <p class="flex items-start gap-1.5 font-semibold text-ink">
             <CheckIcon class="mt-0.5 h-3.5 w-3.5 shrink-0 text-pine dark:text-ok" />
             <span>
-              Fast tryghedsgaranti: Navne, e-mails &amp; telefonnumre
-              anonymiseres altid, og private 1:1-beskeder / kontaktbøger
-              udelades altid.
+              Lokal anonymisering: Kendte navne, e-mails &amp; telefonnumre
+              renses lokalt, og private 1:1-beskeder / kontaktbøger udelades
+              altid (tjek JSON-data før afsendelse).
             </span>
           </p>
         </div>

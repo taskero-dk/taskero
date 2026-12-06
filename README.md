@@ -18,8 +18,8 @@ Taskero forbinder direkte fra din egen telefon til Aula via MitID, læser ugepla
   3. **Stille indbakke & gruppefiltrerede opslag:** Udfører udelukkende `GET`-kald (`aula-inbox-api.ts`) og kalder aldrig markér-som-læst-endepunkter.
   4. **Bilag, kamera & *skole sedler*:** Lokal PDF-tekstudtræk på Android via `PdfBox-Android` (`NativePdfTextExtractor.kt`) med offline OCR-fallback via Google ML Kit + `PdfRenderer` (`PdfAndImageOcrHelper.kt`) samt Apple Vision + PDFKit (`OcrAndPdfBridge.swift`), delingsark (`ACTION_SEND` / `TaskeroShareExtension`) og 1-tryks SMS-SU / MobilePay-kopiering.
 - **Oversættelsesmotor (`skole-parser` + valgfri ONNX / Core ML-gate):** Kører den deterministiske 3-lags danske parser fra søster-repoet [`taskero-dk/skole-parser`](https://github.com/taskero-dk/skole-parser) (MIT-licens), evt. suppleret med vores valgfri lokale sætningsklassifikator (`OnnxGateEngine.kt` via Microsoft ONNX Runtime på Android CPU og `CoreMlGateEngine.swift` via Apple Core ML på iOS 17+) samt valgfri lokal Gemma 4 (`LiteRT-LM`) eller dansk `GGUF`-model via `llama.cpp` JNI (`android/app/src/main/cpp`). Når binære `.onnx`/`.mlmodelc`-vægte ikke er pakket med, falder appen automatisk og stille tilbage til ren `Dansk Hybrid-motor`.
-- **Direkte kalender & widgets (`CalendarSyncBridge`, `TaskeroWidgetProvider`, `TaskeroWidget`):** Skriver direkte til eksisterende kalender eller en lokal *"Skole & Børn"*-kalender uden `.ics`-filer samt hjemmeskærmswidget med `Pakket ✓`.
-- **Sikker lokal MitID-forbindelse:** OAuth PKCE med MitID app-skift (`AulaOAuthPkceClient` / `MitIdAppSwitchHelper`) og Cookie WebView direkte mod officielle `aula.dk` / `unilogin.dk` / `mitid.dk`-endepunkter (`AulaHttpBridge`). Android krypterer session og lokal tilstand med Android Keystore AES-256-GCM (`AndroidKeystoreCipher`); iOS bruger Keychain + iCloud-backup-ekskludering (`TaskeroAppGroup`).
+- **Direkte kalender & widgets (`CalendarSyncBridge`, `TaskeroWidgetProvider`, `TaskeroWidget`):** Skriver valgfrit direkte til den kalenderkonto du selv vælger (lokal, iCloud eller Google Kalender) uden `.ics`-filer samt hjemmeskærmswidget med `Pakket ✓`.
+- **Sikker lokal MitID-forbindelse:** OAuth PKCE med MitID app-skift (`AulaOAuthPkceClient` / `MitIdAppSwitchHelper`) og Cookie WebView direkte mod `aula.dk` / `unilogin.dk` / `mitid.dk` med per-hop redirect-tjek (`AulaHttpBridge`). Android krypterer session og lokal tilstand med Android Keystore AES-256-GCM (`AndroidKeystoreCipher`) uden WebView `localStorage`-klartekstkopi; iOS bruger Keychain + hardwarebeskyttet, iCloud-ekskluderet App Group (`TaskeroAppGroup`).
 
 ---
 
@@ -51,7 +51,7 @@ GitHub Releases i dette repository indeholder **udelukkende kildekode-tags og SH
 
 Færdige, signerede udgivelser distribueres udelukkende via de officielle kanaler:
 - **[taskero.dk](https://taskero.dk)** (signeret Android-APK til sideload under lukket beta + brugerkonto)
-- **Apple TestFlight** (venteliste / invitation under lukket beta; offentlig Google Play og App Store er endnu ikke lanceret)
+- **Apple TestFlight** (offentligt TestFlight-link efter oprettet betakonto; åbnes i Safari uden invitationskode; offentlig Google Play og App Store er endnu ikke lanceret)
 
 ### Sideload & Google Play Protect (Android beta)
 

@@ -17,12 +17,14 @@ class AulaSessionStore internal constructor(
     private val stateFile: File,
     private val sfoLogFile: File,
     private val codec: AesGcmCodec = AndroidKeystoreCipher(),
+    private val attachmentsCacheDir: File? = null,
 ) {
     constructor(context: Context) : this(
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
         stateFile = File(context.applicationContext.filesDir, STATE_FILE_NAME),
         sfoLogFile = File(context.applicationContext.filesDir, SFO_LOG_FILE_NAME),
         codec = AndroidKeystoreCipher(),
+        attachmentsCacheDir = File(context.applicationContext.cacheDir, "aula_attachments"),
     )
 
     private val stateLock = Any()
@@ -154,11 +156,16 @@ class AulaSessionStore internal constructor(
         }
     }
 
-    fun wipeSession() {
+    fun clearAuthSession() {
         prefs.edit().also { removeKeys(it, SESSION_CLEAR_KEYS) }.apply()
+    }
+
+    fun wipeSession() {
+        clearAuthSession()
         synchronized(stateLock) {
             stateFile.delete()
             sfoLogFile.delete()
+            attachmentsCacheDir?.deleteRecursively()
         }
     }
 
@@ -374,7 +381,7 @@ class AulaSessionStore internal constructor(
                 val expiresIn = json.optLong("expires_in", 3600L)
                 if (newAccess.isNotBlank()) { saveOAuthTokens(newAccess, newRefresh, expiresIn); return newAccess }
             } else if (code in 400..401 && body.contains("invalid_grant")) {
-                wipeSession()
+                clearAuthSession()
             }
             return null
         } catch (_: Exception) {

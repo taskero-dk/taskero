@@ -139,6 +139,10 @@ object AttachmentOpener {
         return outFile
     }
 
+    fun clearCache(cacheDir: File) {
+        File(cacheDir, CACHE_SUBDIR).deleteRecursively()
+    }
+
     fun openRemoteAttachment(context: Context, httpBridge: AulaHttpBridge, args: JSONObject): JSONObject {
         val url = args.optString("url", "").trim()
         val fileName = args.optString("fileName", "").trim()

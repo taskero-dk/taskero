@@ -3,6 +3,9 @@ import WebKit
 
 private final class BridgeRedirectDelegate: NSObject, URLSessionTaskDelegate {
     let followRedirects: Bool
+    var hopCount = 0
+    var blockedRedirect = false
+    private let maxHops = 10
 
     init(followRedirects: Bool) {
         self.followRedirects = followRedirects
@@ -15,7 +18,30 @@ private final class BridgeRedirectDelegate: NSObject, URLSessionTaskDelegate {
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        completionHandler(followRedirects ? request : nil)
+        guard followRedirects else {
+            completionHandler(nil)
+            return
+        }
+        guard hopCount < maxHops,
+              let nextUrl = request.url,
+              AulaHttpBridge.isAllowedUrl(nextUrl.absoluteString) else {
+            blockedRedirect = true
+            completionHandler(nil)
+            return
+        }
+        hopCount += 1
+        var nextReq = request
+        let nextHost = nextUrl.host?.lowercased() ?? ""
+        let isTaskero = nextHost == "taskero.dk" || nextHost.hasSuffix(".taskero.dk")
+        let isCoreAula = nextHost == "www.aula.dk" || nextHost == "app-private.aula.dk"
+        if isTaskero {
+            nextReq.setValue(nil, forHTTPHeaderField: "Cookie")
+            nextReq.setValue(nil, forHTTPHeaderField: "Authorization")
+            nextReq.setValue(nil, forHTTPHeaderField: "csrfp-token")
+        } else if !isCoreAula {
+            nextReq.setValue(nil, forHTTPHeaderField: "csrfp-token")
+        }
+        completionHandler(nextReq)
     }
 }
 
@@ -66,6 +92,16 @@ public final class AulaHttpBridge {
         return allowedSuffixes.contains { suffix in
             host == suffix || host.hasSuffix(".\(suffix)")
         }
+    }
+
+    public static func resolveAllowedRedirectUrl(currentUrl: URL, location: String) -> URL? {
+        let clean = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty,
+              let resolved = URL(string: clean, relativeTo: currentUrl)?.absoluteURL,
+              isAllowedUrl(resolved.absoluteString) else {
+            return nil
+        }
+        return resolved
     }
 
     @MainActor
@@ -274,6 +310,14 @@ public final class AulaHttpBridge {
         var result = BinaryResult(status: 599, bytes: Data(#"{"error":"Network error"}"#.utf8), headers: [:])
         session.dataTask(with: req) { [weak self] data, response, err in
             defer { sem.signal() }
+            if delegate.blockedRedirect {
+                result = BinaryResult(
+                    status: 403,
+                    bytes: Data(#"{"error":"Redirect target not in Taskero Aula allowlist"}"#.utf8),
+                    headers: [:]
+                )
+                return
+            }
             if let err {
                 let errJson = (try? JSONSerialization.data(withJSONObject: ["error": err.localizedDescription])) ?? Data()
                 result = BinaryResult(status: 599, bytes: errJson, headers: [:])

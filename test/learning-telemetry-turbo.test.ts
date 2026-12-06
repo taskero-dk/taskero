@@ -177,9 +177,9 @@ describe("Turbo-charged telemetry, PII scrubbing & feedback-to-benchmark digest"
         onClose: () => undefined,
       }),
     );
-    expect(modalHtml).toContain("Fast tryghedsgaranti");
+    expect(modalHtml).toContain("Lokal anonymisering");
     expect(modalHtml).toContain(
-      "Navne, e-mails &amp; telefonnumre anonymiseres altid",
+      "Kendte navne, e-mails &amp; telefonnumre renses lokalt",
     );
     expect(modalHtml).toContain("Hvad er den rigtige dato / frist?");
 
@@ -290,9 +290,9 @@ describe("Turbo-charged telemetry, PII scrubbing & feedback-to-benchmark digest"
     expect(sentBodies[1]).toContain('"aiEngineKind":"apple_intelligence"');
   });
 
-  it("preserves v0.3.14-beta / 53 constants and OSS / Danish copy safety across modified files", () => {
+  it("preserves v0.3.14-beta / 54 constants and OSS / Danish copy safety across modified files", () => {
     expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(53);
+    expect(APP_VERSION_CODE).toBe(54);
     const badPath = new RegExp(`/${"con"}fig/`);
     const badMail = /@(?:gmail\.com|hotmail\.|outlook\.|live\.dk|icloud\.com)/i;
     for (const rel of LEARNING_TURBO_OWNED_FILES) {

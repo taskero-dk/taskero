@@ -121,8 +121,13 @@ public enum AttachmentFileHelper {
                 try? fm.removeItem(at: old)
             }
         }
-        try data.write(to: targetUrl, options: .atomic)
+        try data.write(to: targetUrl, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         return targetUrl
+    }
+
+    public static func clearCache(baseDir: URL? = nil) {
+        let dir = (baseDir ?? FileManager.default.temporaryDirectory).appendingPathComponent(cacheSubdir, isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
     }
 
     public static func openRemoteAttachment(

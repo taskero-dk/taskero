@@ -351,7 +351,7 @@ class MainActivity : AppCompatActivity(), UiBridgeHost {
     }
 
     override fun openExternalUrl(url: String) {
-        if (url.isBlank() || MitIdAppSwitchHelper.isTaskeroSchemeUri(url)) return
+        if (!MitIdAppSwitchHelper.isAllowedUiExternalUrl(url)) return
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
     }
 

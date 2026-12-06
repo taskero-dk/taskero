@@ -335,7 +335,7 @@ describe("P1 upgraded <108 KB benchmark bundle, GDPR scrubbing & private thread 
       }),
     );
     const privTxt = "private 1:1-beskeder / kontaktbøger udelades altid";
-    expect(modalHtml).toContain("Fast tryghedsgaranti");
+    expect(modalHtml).toContain("Lokal anonymisering");
     expect(modalHtml).toContain(privTxt);
     expect(modalHtml.match(/type="checkbox"/g)?.length).toBe(1);
     expect(JSON.stringify(buildModalBasePayload(target, true))).not.toContain(

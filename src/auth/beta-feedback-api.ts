@@ -31,7 +31,7 @@ import {
 import { TASKERO_API_BASE } from "./taskero-account-api.ts";
 
 export const APP_VERSION = "0.3.14-beta";
-export const APP_VERSION_CODE = 53;
+export const APP_VERSION_CODE = 54;
 
 export interface BetaFeedbackPayload {
   appVersion: string;

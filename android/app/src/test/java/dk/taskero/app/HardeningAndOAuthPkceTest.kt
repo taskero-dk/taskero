@@ -3,6 +3,7 @@ package dk.taskero.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URL
@@ -29,6 +30,37 @@ class HardeningAndOAuthPkceTest {
         assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://workers.dev/api/auth/app-meta"))
         assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("http://taskero.dk/api/auth/app-meta"))
         assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://evil.taskero.dk/api/auth/app-meta"))
+
+        assertEquals(
+            "https://login.aula.dk/simplesaml/step2",
+            AulaHttpBridge.resolveAllowedRedirectUrl(
+                "https://www.aula.dk/portal",
+                "https://login.aula.dk/simplesaml/step2"
+            )
+        )
+        assertEquals(
+            "https://www.easyiqcloud.dk/api/next",
+            AulaHttpBridge.resolveAllowedRedirectUrl(
+                "https://www.easyiqcloud.dk/api/start",
+                "/api/next"
+            )
+        )
+        assertNull(
+            AulaHttpBridge.resolveAllowedRedirectUrl(
+                "https://docs.google.com/document/d/1",
+                "https://evil.example/exfiltrate"
+            )
+        )
+        assertNull(
+            AulaHttpBridge.resolveAllowedRedirectUrl(
+                "https://www.aula.dk/portal",
+                "http://www.aula.dk/downgrade"
+            )
+        )
+        assertTrue(MitIdAppSwitchHelper.isAllowedUiExternalUrl("https://taskero.dk"))
+        assertTrue(MitIdAppSwitchHelper.isAllowedUiExternalUrl("mobilepay://send?id=1"))
+        assertFalse(MitIdAppSwitchHelper.isAllowedUiExternalUrl("javascript:alert(1)"))
+        assertFalse(MitIdAppSwitchHelper.isAllowedUiExternalUrl("taskero://mitid-return"))
     }
 
     @Test

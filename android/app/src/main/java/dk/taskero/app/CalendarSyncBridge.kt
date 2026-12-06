@@ -20,6 +20,26 @@ class CalendarSyncBridge(private val context: Context) {
     companion object {
         private const val SHARED_NAME = "Skole & Børn"
         private const val LOCAL_ACCOUNT = "Taskero"
+        private val TASKERO_TAG_REGEX = Regex("""\[taskero:([^\]]+)\]""")
+
+        fun buildDescriptionWithTag(description: String, externalId: String): String {
+            val clean = description.trim()
+            val cleanExt = externalId.trim()
+            if (cleanExt.isEmpty()) return clean
+            val tag = "[taskero:$cleanExt]"
+            if (clean.contains(tag)) return clean
+            return if (clean.isEmpty()) tag else "$clean\n\n$tag"
+        }
+
+        fun extractExternalId(customAppUri: String?, description: String?): String? {
+            val cleanCustom = customAppUri?.trim().orEmpty()
+            if (cleanCustom.startsWith("taskero:")) return cleanCustom
+            val desc = description ?: return null
+            val match = TASKERO_TAG_REGEX.find(desc) ?: return null
+            val inner = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (inner.isEmpty()) return null
+            return if (inner.startsWith("taskero:")) inner else "taskero:$inner"
+        }
     }
 
     fun hasCalendarPermission(): Boolean {
@@ -136,7 +156,7 @@ class CalendarSyncBridge(private val context: Context) {
             val cv = ContentValues().apply {
                 put(CalendarContract.Events.CALENDAR_ID, calendarId)
                 put(CalendarContract.Events.TITLE, title)
-                put(CalendarContract.Events.DESCRIPTION, desc)
+                put(CalendarContract.Events.DESCRIPTION, buildDescriptionWithTag(desc, extId))
                 if (!location.isNullOrBlank()) {
                     put(CalendarContract.Events.EVENT_LOCATION, location)
                 } else {
@@ -173,13 +193,18 @@ class CalendarSyncBridge(private val context: Context) {
 
     private fun loadExistingEventIds(calendarId: Long): Map<String, Long> {
         val map = mutableMapOf<String, Long>()
-        val proj = arrayOf(CalendarContract.Events._ID, CalendarContract.Events.CUSTOM_APP_URI)
-        val sel = "${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.CUSTOM_APP_URI} LIKE ?"
-        val args = arrayOf(calendarId.toString(), "taskero:%")
+        val proj = arrayOf(
+            CalendarContract.Events._ID,
+            CalendarContract.Events.CUSTOM_APP_URI,
+            CalendarContract.Events.DESCRIPTION
+        )
+        val sel = "${CalendarContract.Events.CALENDAR_ID}=? AND (" +
+            "${CalendarContract.Events.CUSTOM_APP_URI} LIKE ? OR ${CalendarContract.Events.DESCRIPTION} LIKE ?)"
+        val args = arrayOf(calendarId.toString(), "taskero:%", "%[taskero:%")
         context.contentResolver.query(CalendarContract.Events.CONTENT_URI, proj, sel, args, null)?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
-                val ext = c.getString(1)
+                val ext = extractExternalId(c.getString(1), c.getString(2))
                 if (!ext.isNullOrBlank()) map[ext] = id
             }
         }

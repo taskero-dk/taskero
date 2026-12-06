@@ -163,6 +163,10 @@ export function CalendarAndPushTab(props: CalendarAndPushTabProps) {
         </button>
         {calendarError && <p class={ERR_BOX}>{calendarError}</p>}
         <div class="space-y-1.5">
+          <p class="text-[11px] leading-snug text-ink-subtle">
+            Valgfrit: Skriver kun til den kalenderkonto du vælger (lokal, iCloud
+            eller Google Kalender).
+          </p>
           {!hasCalPerm && isNative && calendars.length === 0 && (
             <p class="rounded-xl border border-ochre-border bg-ochre-tint px-3 py-2 text-xs text-ochre-ink">
               Tryk <strong>Giv adgang</strong> ovenfor for at vælge eller

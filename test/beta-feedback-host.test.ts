@@ -25,6 +25,7 @@ import {
 const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -37,7 +38,7 @@ describe("beta-feedback host policy (taskero.dk only, zero workers.dev fallback)
     expect(src).not.toContain("workers.dev");
     expect(src).not.toContain("TASKERO_BETA_PREVIEW_BASE");
     expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(53);
+    expect(APP_VERSION_CODE).toBe(54);
     expect(typeof submitBetaFeedback).toBe("function");
     expect(typeof buildSyncSnapshotTarget).toBe("function");
     expect(typeof buildActionReportTarget).toBe("function");

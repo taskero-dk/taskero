@@ -26,7 +26,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "preact": "^10.29.8",
     "tailwindcss": "^4.3.5",
-    "skole-parser": "github:taskero-dk/skole-parser#v0.3.1"
+    "skole-parser": "github:taskero-dk/skole-parser#v0.3.2"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

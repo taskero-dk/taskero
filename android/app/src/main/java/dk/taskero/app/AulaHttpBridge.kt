@@ -40,6 +40,8 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
             "taskero.dk"
         )
 
+        private const val MAX_REDIRECT_HOPS = 10
+
         internal const val BROWSER_UA =
             "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
@@ -53,6 +55,17 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
                 }
             } catch (_: Exception) {
                 false
+            }
+        }
+
+        fun resolveAllowedRedirectUrl(currentUrl: String, location: String): String? {
+            val clean = location.trim()
+            if (clean.isEmpty()) return null
+            return try {
+                val resolved = URL(URL(currentUrl), clean).toString()
+                if (isAllowedUrl(resolved)) resolved else null
+            } catch (_: Exception) {
+                null
             }
         }
     }
@@ -188,116 +201,133 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
         followRedirects: Boolean = true,
         forceRefreshAulaToken: Boolean = false
     ): BinaryResult {
-        val parsed = URL(rawUrl)
-        val host = parsed.host.lowercase(Locale.ROOT)
-        val isCoreAulaApi = host == "www.aula.dk" || host == "app-private.aula.dk"
-        val isTaskeroBackend =
-            host == "taskero.dk" || host.endsWith(".taskero.dk")
-
-        var targetUrl = rawUrl
-        if (!isTaskeroBackend && attachAulaToken && isCoreAulaApi && store.getAuthMode() == "oauth") {
-            val token = if (forceRefreshAulaToken) {
-                clearStaleAulaCookies()
-                store.renewAccessToken(force = true) ?: store.ensureValidAccessToken()
-            } else {
-                store.ensureValidAccessToken()
-            }
-            if (!token.isNullOrBlank() && !targetUrl.contains("access_token=")) {
-                val sep = if (targetUrl.contains("?")) "&" else "?"
-                targetUrl = "${targetUrl}${sep}access_token=${URLEncoder.encode(token, "UTF-8")}"
-            }
-        }
-
-        val useScopedJar = sessionKey.isNotEmpty() && !isTaskeroBackend
-        val cm = if (!isTaskeroBackend && !useScopedJar) CookieManager.getInstance() else null
-        val cookieHeader = if (useScopedJar) {
-            scopedCookies[sessionKey]?.entries
-                ?.takeIf { it.isNotEmpty() }
-                ?.joinToString("; ") { "${it.key}=${it.value}" }
-        } else {
-            cm?.getCookie(targetUrl)
-        }
-
-        var conn: HttpURLConnection? = null
+        var currentUrl = rawUrl
+        var currentMethod = method
+        var currentBody = body
         try {
-            conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = method
-                connectTimeout = 20_000
-                readTimeout = 25_000
-                instanceFollowRedirects = followRedirects
-                setRequestProperty("User-Agent", BROWSER_UA)
-                if (!cookieHeader.isNullOrBlank()) {
-                    setRequestProperty("Cookie", cookieHeader)
-                    val csrf = extractCookieValue(cookieHeader, "Csrfp-Token")
-                    if (!csrf.isNullOrBlank() && isCoreAulaApi) {
-                        setRequestProperty("csrfp-token", csrf)
+            for (hop in 0..MAX_REDIRECT_HOPS) {
+                if (!isAllowedUrl(currentUrl)) {
+                    return BinaryResult(403, """{"error":"Redirect target not in Taskero Aula allowlist"}""".toByteArray(Charsets.UTF_8))
+                }
+                val parsed = URL(currentUrl)
+                val host = parsed.host.lowercase(Locale.ROOT)
+                val isCoreAulaApi = host == "www.aula.dk" || host == "app-private.aula.dk"
+                val isTaskeroBackend = host == "taskero.dk" || host.endsWith(".taskero.dk")
+
+                var targetUrl = currentUrl
+                if (!isTaskeroBackend && attachAulaToken && isCoreAulaApi && store.getAuthMode() == "oauth") {
+                    val token = if (forceRefreshAulaToken && hop == 0) {
+                        clearStaleAulaCookies()
+                        store.renewAccessToken(force = true) ?: store.ensureValidAccessToken()
+                    } else {
+                        store.ensureValidAccessToken()
+                    }
+                    if (!token.isNullOrBlank() && !targetUrl.contains("access_token=")) {
+                        val sep = if (targetUrl.contains("?")) "&" else "?"
+                        targetUrl = "${targetUrl}${sep}access_token=${URLEncoder.encode(token, "UTF-8")}"
                     }
                 }
-                for ((k, v) in customHeaders) {
-                    // Never send Authorization header to www.aula.dk/api/v* (causes 400 Bad Request)
-                    if (isCoreAulaApi && k.equals("Authorization", ignoreCase = true)) continue
-                    setRequestProperty(k, v)
-                }
-                if (method == "POST") {
-                    doOutput = true
-                    if (customHeaders.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
-                        setRequestProperty("Content-Type", "application/json")
-                    }
-                }
-            }
 
-            if (method == "POST") {
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
-                    it.write(body ?: "")
+                val useScopedJar = sessionKey.isNotEmpty() && !isTaskeroBackend
+                val cm = if (!isTaskeroBackend && !useScopedJar) CookieManager.getInstance() else null
+                val cookieHeader = if (useScopedJar) {
+                    scopedCookies[sessionKey]?.entries?.takeIf { it.isNotEmpty() }
+                        ?.joinToString("; ") { "${it.key}=${it.value}" }
+                } else {
+                    cm?.getCookie(targetUrl)
                 }
-            }
 
-            val status = conn.responseCode
-            val setCookies = conn.headerFields["Set-Cookie"] ?: conn.headerFields["set-cookie"]
-            if (setCookies != null) {
-                if (useScopedJar) {
-                    val jar = scopedCookies.computeIfAbsent(sessionKey) { ConcurrentHashMap() }
-                    for (cookie in setCookies) {
-                        val nv = cookie.substringBefore(";").trim()
-                        val eq = nv.indexOf('=')
-                        if (eq > 0) {
-                            jar[nv.substring(0, eq).trim()] = nv.substring(eq + 1).trim()
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = currentMethod
+                        connectTimeout = 20_000
+                        readTimeout = 25_000
+                        instanceFollowRedirects = false
+                        setRequestProperty("User-Agent", BROWSER_UA)
+                        if (!cookieHeader.isNullOrBlank()) {
+                            setRequestProperty("Cookie", cookieHeader)
+                            val csrf = extractCookieValue(cookieHeader, "Csrfp-Token")
+                            if (!csrf.isNullOrBlank() && isCoreAulaApi) setRequestProperty("csrfp-token", csrf)
+                        }
+                        for ((k, v) in customHeaders) {
+                            if (isCoreAulaApi && k.equals("Authorization", ignoreCase = true)) continue
+                            if (isTaskeroBackend && hop > 0 && k.equals("Authorization", ignoreCase = true)) continue
+                            setRequestProperty(k, v)
+                        }
+                        if (currentMethod == "POST") {
+                            doOutput = true
+                            if (customHeaders.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                                setRequestProperty("Content-Type", "application/json")
+                            }
                         }
                     }
-                } else if (cm != null) {
-                    for (cookie in setCookies) {
-                        cm.setCookie(targetUrl, cookie)
-                    }
-                    cm.flush()
-                }
-            }
 
-            val stream = if (status in 200..399) conn.inputStream else conn.errorStream
-            val bytes = if (stream != null) {
-                val buf = ByteArrayOutputStream()
-                stream.use { input ->
-                    val chunk = ByteArray(8192)
-                    while (true) {
-                        val n = input.read(chunk)
-                        if (n <= 0) break
-                        buf.write(chunk, 0, n)
+                    if (currentMethod == "POST") {
+                        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(currentBody ?: "") }
                     }
+
+                    val status = conn.responseCode
+                    val setCookies = conn.headerFields["Set-Cookie"] ?: conn.headerFields["set-cookie"]
+                    if (setCookies != null && !isTaskeroBackend) {
+                        if (useScopedJar) {
+                            val jar = scopedCookies.computeIfAbsent(sessionKey) { ConcurrentHashMap() }
+                            for (cookie in setCookies) {
+                                val nv = cookie.substringBefore(";").trim()
+                                val eq = nv.indexOf('=')
+                                if (eq > 0) jar[nv.substring(0, eq).trim()] = nv.substring(eq + 1).trim()
+                            }
+                        } else if (cm != null) {
+                            for (cookie in setCookies) cm.setCookie(targetUrl, cookie)
+                            cm.flush()
+                        }
+                    }
+
+                    val location = conn.getHeaderField("Location")
+                    val isRedirect = followRedirects &&
+                        status in intArrayOf(301, 302, 303, 307, 308) &&
+                        !location.isNullOrBlank()
+                    if (isRedirect) {
+                        try { (if (status in 200..399) conn.inputStream else conn.errorStream)?.close() } catch (_: Exception) {}
+                        if (hop >= MAX_REDIRECT_HOPS) {
+                            return BinaryResult(599, """{"error":"Too many redirects"}""".toByteArray(Charsets.UTF_8))
+                        }
+                        val nextUrl = resolveAllowedRedirectUrl(currentUrl, location!!)
+                            ?: return BinaryResult(403, """{"error":"Redirect target not in Taskero Aula allowlist"}""".toByteArray(Charsets.UTF_8))
+                        if (status == 303 || ((status == 301 || status == 302) && currentMethod == "POST")) {
+                            currentMethod = "GET"
+                            currentBody = null
+                        }
+                        currentUrl = nextUrl
+                        continue
+                    }
+
+                    val stream = if (status in 200..399) conn.inputStream else conn.errorStream
+                    val bytes = if (stream != null) {
+                        val buf = ByteArrayOutputStream()
+                        stream.use { input ->
+                            val chunk = ByteArray(8192)
+                            while (true) {
+                                val n = input.read(chunk)
+                                if (n <= 0) break
+                                buf.write(chunk, 0, n)
+                            }
+                        }
+                        buf.toByteArray()
+                    } else {
+                        ByteArray(0)
+                    }
+                    val outHeaders = mutableMapOf<String, String>()
+                    if (!location.isNullOrBlank()) outHeaders["location"] = location
+                    return BinaryResult(status, bytes, outHeaders)
+                } finally {
+                    conn?.disconnect()
                 }
-                buf.toByteArray()
-            } else {
-                ByteArray(0)
             }
-            val outHeaders = mutableMapOf<String, String>()
-            val location = conn.getHeaderField("Location")
-            if (!location.isNullOrBlank()) {
-                outHeaders["location"] = location
-            }
-            return BinaryResult(status, bytes, outHeaders)
+            return BinaryResult(599, """{"error":"Too many redirects"}""".toByteArray(Charsets.UTF_8))
         } catch (err: Exception) {
             val msg = JSONObject().put("error", err.message ?: "Network error").toString()
             return BinaryResult(599, msg.toByteArray(Charsets.UTF_8))
-        } finally {
-            conn?.disconnect()
         }
     }
 

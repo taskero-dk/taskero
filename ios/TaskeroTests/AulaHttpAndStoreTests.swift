@@ -148,10 +148,25 @@ final class AulaHttpAndStoreTests: XCTestCase {
         store.writeAppStateJson(#"{"mode":"live"}"#)
         XCTAssertEqual(store.readAppStateJson(), #"{"mode":"live"}"#)
 
+        // invalid_grant clears auth tokens only, preserving local state & SFO files
+        store.clearAuthSession()
+        XCTAssertFalse(store.isConnected())
+        XCTAssertNil(store.getAccessToken())
+        XCTAssertEqual(store.readAppStateJson(), #"{"mode":"live"}"#)
+
         store.wipeSession()
         XCTAssertFalse(store.isConnected())
         XCTAssertNil(store.getAccessToken())
         XCTAssertNil(store.readAppStateJson())
+
+        // Redirect allowlist validation must accept allowlisted hops and block arbitrary external hosts or HTTP downgrades
+        let aulaStart = try XCTUnwrap(URL(string: "https://www.aula.dk/portal"))
+        XCTAssertEqual(
+            AulaHttpBridge.resolveAllowedRedirectUrl(currentUrl: aulaStart, location: "/api/v25")?.absoluteString,
+            "https://www.aula.dk/api/v25"
+        )
+        XCTAssertNil(AulaHttpBridge.resolveAllowedRedirectUrl(currentUrl: aulaStart, location: "https://evil.example/steal"))
+        XCTAssertNil(AulaHttpBridge.resolveAllowedRedirectUrl(currentUrl: aulaStart, location: "http://www.aula.dk/downgrade"))
     }
 
     func testHttpSessionHelperParsesFormsAndEntities() {

@@ -12,15 +12,32 @@ import type { AulaChild, TaskeroAppState } from "../types.ts";
 import { toCopenhagenDateIso } from "./aula-text-utils.ts";
 import { buildDemoState } from "./demo-fixtures.ts";
 import {
-  EMPTY_NOISE_PROFILE,
-  normalizeNoiseProfile,
-} from "./noise-learning.ts";
+  ensureHydratedDefaults,
+  isPlainObject,
+} from "./sync-state-hydration.ts";
 
 const STORAGE_KEY = "taskero_mobile_state_v1";
 const DEMO_SENTINEL_RE = /MobilePay\s+1234AB|Skovvej\s+12/i;
 export const CURRENT_ATTRIBUTION_SCHEMA_VERSION = 7;
 
 let pendingSchemaResync = false;
+let inMemoryNativeState: TaskeroAppState | null = null;
+
+/** Clears in-memory native state cache (for isolated unit tests). */
+export function clearInMemoryNativeStateForTest(): void {
+  inMemoryNativeState = null;
+}
+
+function clearLegacyPlaintextState(): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    if (typeof localStorage.removeItem === "function") {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    // Best effort cleanup
+  }
+}
 
 /** Returns true once when persisted live state was upgraded from an older schema. */
 export function consumePendingSchemaResync(): boolean {
@@ -206,119 +223,7 @@ function normalizeLoadedState(
       parsed.actions = dedupeActions(filtered);
     }
   }
-  parsed.noiseProfile = parsed.noiseProfile
-    ? normalizeNoiseProfile(parsed.noiseProfile)
-    : EMPTY_NOISE_PROFILE;
   return parsed;
-}
-
-const STATE_ARRAY_KEYS = [
-  "children",
-  "presence",
-  "lessons",
-  "ugeplaner",
-  "threads",
-  "posts",
-  "meetings",
-  "birthdays",
-  "lunchMenus",
-] as const;
-const STATE_STRING_ARRAY_KEYS = [
-  "checkedActionIds",
-  "seenItemKeys",
-  "notifiedActionKeys",
-] as const;
-const STATE_RECORD_KEYS = [
-  "chunkActionCache",
-  "attachmentTextCache",
-  "birthdayCache",
-] as const;
-
-const isPlainObject = (val: unknown): val is Record<string, unknown> =>
-  Boolean(val && typeof val === "object" && !Array.isArray(val));
-const asArray = <T>(val: unknown): T[] =>
-  Array.isArray(val) ? (val as T[]) : [];
-const asStringArray = (val: unknown): string[] =>
-  Array.isArray(val)
-    ? val.filter((x): x is string => typeof x === "string")
-    : [];
-const finiteNum = (val: unknown, fallback: number): number =>
-  typeof val === "number" && Number.isFinite(val) ? val : fallback;
-
-function ensureHydratedDefaults(raw: Record<string, unknown>): TaskeroAppState {
-  const s = isPlainObject(raw.session) ? raw.session : {};
-  const d = isPlainObject(raw.diagnostics) ? raw.diagnostics : {};
-  const n = isPlainObject(raw.noiseProfile) ? raw.noiseProfile : null;
-  const authMode =
-    s.authMode === "oauth" || s.authMode === "cookie" || s.authMode === "none"
-      ? s.authMode
-      : "none";
-  const isAct = (a: unknown): a is ExtractedAction =>
-    isPlainObject(a) && typeof a.id === "string";
-  const out: Record<string, unknown> = {
-    mode: raw.mode === "live" ? "live" : "demo",
-    session: {
-      connected: Boolean(s.connected),
-      authMode,
-      expiresAt:
-        typeof s.expiresAt === "number" && Number.isFinite(s.expiresAt)
-          ? s.expiresAt
-          : null,
-      lastApiVersion: finiteNum(s.lastApiVersion, 25),
-    },
-    actions: asArray(raw.actions).filter(isAct),
-    manualActions: asArray(raw.manualActions).filter(isAct),
-    selectedCalendarId:
-      typeof raw.selectedCalendarId === "string"
-        ? raw.selectedCalendarId
-        : null,
-    autoCalendarSync: Boolean(raw.autoCalendarSync),
-    eveningWindowEnabled:
-      typeof raw.eveningWindowEnabled === "boolean"
-        ? raw.eveningWindowEnabled
-        : true,
-    backgroundSyncEnabled:
-      typeof raw.backgroundSyncEnabled === "boolean"
-        ? raw.backgroundSyncEnabled
-        : true,
-    lastCalendarSyncResult:
-      typeof raw.lastCalendarSyncResult === "string"
-        ? raw.lastCalendarSyncResult
-        : null,
-    ...(typeof raw.attributionSchemaVersion === "number" &&
-    Number.isFinite(raw.attributionSchemaVersion)
-      ? { attributionSchemaVersion: raw.attributionSchemaVersion }
-      : {}),
-    ...(isPlainObject(raw.actionSourceMap)
-      ? { actionSourceMap: raw.actionSourceMap }
-      : {}),
-    ...(isPlainObject(raw.sfoHistory) ? { sfoHistory: raw.sfoHistory } : {}),
-    noiseProfile: n
-      ? normalizeNoiseProfile({
-          dismissedIds: asStringArray(n.dismissedIds),
-          restoredIds: asStringArray(n.restoredIds),
-          flagEvents: asArray(n.flagEvents),
-          learnedRules: asArray(n.learnedRules),
-        })
-      : EMPTY_NOISE_PROFILE,
-    diagnostics: {
-      lastSyncAt: typeof d.lastSyncAt === "string" ? d.lastSyncAt : null,
-      apiVersion: finiteNum(d.apiVersion, 25),
-      channels: asStringArray(d.channels),
-      providers: asStringArray(d.providers),
-      cacheHits: finiteNum(d.cacheHits, 0),
-      cacheMisses: finiteNum(d.cacheMisses, 0),
-      aiEngine:
-        typeof d.aiEngine === "string" ? d.aiEngine : "Dansk Hybrid-motor",
-      lastError: typeof d.lastError === "string" ? d.lastError : null,
-      logLines: asStringArray(d.logLines),
-    },
-  };
-  for (const k of STATE_ARRAY_KEYS) out[k] = asArray(raw[k]);
-  for (const k of STATE_STRING_ARRAY_KEYS) out[k] = asStringArray(raw[k]);
-  for (const k of STATE_RECORD_KEYS)
-    out[k] = isPlainObject(raw[k]) ? raw[k] : {};
-  return out as unknown as TaskeroAppState;
 }
 
 export function parseHydratedState(rawJson: string): TaskeroAppState | null {
@@ -336,6 +241,8 @@ export function parseHydratedState(rawJson: string): TaskeroAppState | null {
 }
 
 export function loadPersistedState(): TaskeroAppState {
+  if (isNativeBridge(nativeBridge) && inMemoryNativeState)
+    return inMemoryNativeState;
   const todayIso = todayInCopenhagen();
   if (typeof localStorage !== "undefined") {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -345,50 +252,61 @@ export function loadPersistedState(): TaskeroAppState {
   return buildDemoState(todayIso);
 }
 
-export function saveLocalStateOnly(state: TaskeroAppState): void {
+function writeBrowserStorage(serialized: string): void {
   if (typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(prepareStateForPersistence(state)),
-    );
-  } catch {
-    // Best effort persistence
-  }
+    localStorage.setItem(STORAGE_KEY, serialized);
+  } catch {}
 }
 
-export function savePersistedState(state: TaskeroAppState): void {
-  const serialized = JSON.stringify(prepareStateForPersistence(state));
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(STORAGE_KEY, serialized);
-    } catch {
-      // Best effort persistence
-    }
+export function saveLocalStateOnly(
+  state: TaskeroAppState,
+  bridge?: TaskeroBridge,
+): void {
+  const next = prepareStateForPersistence(state);
+  if (isNativeBridge(bridge ?? nativeBridge)) {
+    inMemoryNativeState = next;
+    clearLegacyPlaintextState();
+    return;
   }
-  if (isNativeBridge(nativeBridge)) {
-    void nativeBridge.writeNativeAppState?.(serialized).catch(() => undefined);
+  writeBrowserStorage(JSON.stringify(next));
+}
+
+export function savePersistedState(
+  state: TaskeroAppState,
+  bridge?: TaskeroBridge,
+): void {
+  const next = prepareStateForPersistence(state);
+  const serialized = JSON.stringify(next);
+  const target = bridge ?? nativeBridge;
+  if (isNativeBridge(target)) {
+    inMemoryNativeState = next;
+    clearLegacyPlaintextState();
+    void target.writeNativeAppState?.(serialized).catch(() => undefined);
+    return;
   }
+  writeBrowserStorage(serialized);
 }
 
 export async function savePersistedStateAsync(
   state: TaskeroAppState,
   bridge?: TaskeroBridge,
 ): Promise<void> {
-  const serialized = JSON.stringify(prepareStateForPersistence(state));
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(STORAGE_KEY, serialized);
-    } catch {
-      // Best effort persistence
-    }
-  }
+  const next = prepareStateForPersistence(state);
+  const serialized = JSON.stringify(next);
   const target = bridge ?? nativeBridge;
+  if (isNativeBridge(target)) {
+    inMemoryNativeState = next;
+    clearLegacyPlaintextState();
+    try {
+      await target.writeNativeAppState?.(serialized);
+    } catch {}
+    return;
+  }
+  writeBrowserStorage(serialized);
   if (target.writeNativeAppState) {
     try {
       await target.writeNativeAppState(serialized);
-    } catch {
-      // Best effort native persistence
-    }
+    } catch {}
   }
 }
