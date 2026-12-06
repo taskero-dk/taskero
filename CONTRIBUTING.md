@@ -29,7 +29,7 @@ Appen er udgivet under **GNU AGPLv3** ([LICENSE](LICENSE)), så kildekoden altid
 Apple App Store (og delvist Google Play) tillader imidlertid ikke ren copyleft-distribution af tredjepartskode uden særskilte distributionsrettigheder. For at Taskero lovligt kan medtage dit bidrag i de officielle builds i App Store, Google Play og på `taskero.dk`, beder vi dig bekræfte nedenstående ved din PR:
 
 1. **Du ejer rettighederne:** Du bekræfter, at dit bidrag er dit eget originale arbejde (eller at du har fuld ret til at indsende det), og at du ikke indsender stjålet eller fortrolig kode.
-2. **Dobbelt tilladelse til Taskero:** Du licenserer dit bidrag til os og alle andre under **GNU AGPLv3 (`AGPL-3.0-or-later`)**, og du giver samtidig Taskero (*indehaverne bag `taskero.dk`*) en tidsubegrænset, uigenkaldelig, vederlagsfri, ikke-eksklusiv ret til at udgive og distribuere bidraget som del af officielle Taskero-udgivelser i **Apple App Store, Google Play, TestFlight og på `taskero.dk`**.
+2. **Dobbelt tilladelse til Taskero:** Du licenserer dit bidrag til os og alle andre under **GNU AGPLv3 (`AGPL-3.0-or-later`)**, og du giver samtidig Daniel Marquart (*indehaver bag `taskero.dk`*) en tidsubegrænset, uigenkaldelig, vederlagsfri, ikke-eksklusiv ret til at udgive og distribuere bidraget som del af officielle Taskero-udgivelser i **Apple App Store, Google Play, TestFlight og på `taskero.dk`**.
 3. **Du beholder din egen ophavsret:** Du mister ikke rettighederne til din egen kode og kan bruge dit eget bidrag præcis, som du vil, i andre projekter.
 
 Du accepterer denne aftale enkelt ved at afkrydse CLA-feltet i vores pull request-skabelon.

@@ -6,7 +6,7 @@ Taskeros kildekode er open source under GNU AGPLv3 ([LICENSE](LICENSE)), så all
 
 ## Beskyttede varemærker og kendetegn
 
-Følgende tilhører Taskero / indehaverne bag `taskero.dk` og må **ikke** bruges til at markedsføre eller distribuere egne builds eller forks:
+Følgende tilhører Daniel Marquart / indehaver bag `taskero.dk` og må **ikke** bruges til at markedsføre eller distribuere egne builds eller forks:
 
 1. **Navnene** `"Taskero"` og `"Skoletaske + Ro"`.
 2. **Domænet** `taskero.dk` og tilhørende e-mail/subdomæner.

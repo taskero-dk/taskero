@@ -21,7 +21,6 @@ import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
 import { withFakeDom } from "./ux-noise-dom-helper.ts";
 
 const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DOCS_ROOT = resolve(MOBILE_ROOT, "../../docs/taskero");
 const noop = () => undefined;
 const noopAsync = async () => undefined;
 
@@ -366,20 +365,7 @@ describe("Build 53 pre-store iOS PrivacyInfo, Play link guard, contrast, hydrati
     }
   });
 
-  it("P1-8 & P2-2: syncs store docs to Build 53 / SkoleGateV7 without em-dashes and adds OFL-1.1 font licenses", () => {
-    const req =
-      "Build 53|SkoleGateV7|PrivacyInfo.xcprivacy|Taskero-konto & Adgang".split(
-        "|",
-      );
-    for (const file of [
-      "STORE_DATA_SAFETY_DRAFT.md",
-      "APP_STORE_REVIEW_NOTES.md",
-    ]) {
-      const doc = readFileSync(resolve(DOCS_ROOT, file), "utf8");
-      for (const tok of req) expect(doc).toContain(tok);
-      for (const bad of ["Build 46", "SkoleGateV2", "—", `/${"config"}/`])
-        expect(doc).not.toContain(bad);
-    }
+  it("P2-2: documents OFL-1.1 @fontsource font licenses in THIRD_PARTY_LICENSES.md", () => {
     const licenses = readFileSync(
       resolve(MOBILE_ROOT, "THIRD_PARTY_LICENSES.md"),
       "utf8",

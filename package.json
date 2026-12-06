@@ -1,7 +1,7 @@
 {
   "name": "taskero",
   "version": "0.3.14",
-  "description": "100% åben, lokal-først dansk forældreapp til Aula, ugeplaner og skole sedler (Android & iOS)",
+  "description": "Open source (AGPLv3), lokal-først dansk forældreapp til Aula, ugeplaner og skolesedler (Android & iOS)",
   "license": "AGPL-3.0-or-later",
   "private": true,
   "type": "module",
@@ -26,7 +26,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "preact": "^10.29.8",
     "tailwindcss": "^4.3.5",
-    "skole-parser": "github:taskero-dk/skole-parser#v0.3.0"
+    "skole-parser": "github:taskero-dk/skole-parser#v0.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
