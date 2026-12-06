@@ -58,7 +58,7 @@ class PdfAndImageOcrHelper(
         val isPdf = mime == "application/pdf" || fileName.endsWith(".pdf") ||
             (bytes.size >= 4 && String(bytes, 0, 4, Charsets.US_ASCII) == "%PDF")
 
-        return if (isPdf) extractPdfWithMlKit(bytes) else extractBitmapWithMlKit(bytes)
+        return if (isPdf) extractPdf(bytes) else extractBitmapWithMlKit(bytes)
     }
 
     private fun extractBitmapWithMlKit(bytes: ByteArray): JSONObject {
@@ -86,43 +86,49 @@ class PdfAndImageOcrHelper(
         }
     }
 
-    private fun extractPdfWithMlKit(bytes: ByteArray): JSONObject {
-        val tempFile = File.createTempFile("taskero_pdf_", ".pdf", context.cacheDir)
+    private fun extractPdf(bytes: ByteArray): JSONObject {
+        if (bytes.isEmpty()) {
+            return errorJson("Tom PDF-fil")
+        }
+        NativePdfTextExtractor.ensureInitialized(context)
+        var tempFile: File? = null
         var pfd: ParcelFileDescriptor? = null
         var renderer: PdfRenderer? = null
+
+        fun ensureRenderer(): PdfRenderer {
+            renderer?.let { return it }
+            val file = File.createTempFile("taskero_pdf_", ".pdf", context.cacheDir)
+            tempFile = file
+            FileOutputStream(file).use { it.write(bytes) }
+            val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            pfd = descriptor
+            val created = PdfRenderer(descriptor)
+            renderer = created
+            return created
+        }
+
         return try {
-            FileOutputStream(tempFile).use { it.write(bytes) }
-            pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
-            renderer = PdfRenderer(pfd)
-
-            val maxPages = min(renderer.pageCount, 8)
-            val pagesText = StringBuilder()
-            for (i in 0 until maxPages) {
-                val page = renderer.openPage(i)
-                val targetW = min(page.width * 2, 1800).coerceAtLeast(600)
-                val targetH = (page.height.toFloat() * (targetW.toFloat() / page.width.coerceAtLeast(1)))
-                    .toInt()
-                    .coerceAtLeast(600)
-                val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                try {
-                    Canvas(bmp).drawColor(Color.WHITE)
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    val text = recognizeBitmapSync(bmp).trim()
-                    if (text.isNotEmpty()) {
-                        if (pagesText.isNotEmpty()) pagesText.append("\n\n")
-                        pagesText.append(text)
+            val result = NativePdfTextExtractor.extractText(
+                bytes = bytes,
+                fallbackPageCount = { ensureRenderer().pageCount },
+                ocrPage = { pageIdx ->
+                    val activeRenderer = ensureRenderer()
+                    if (pageIdx !in 0 until activeRenderer.pageCount) {
+                        ""
+                    } else {
+                        renderAndRecognizePage(activeRenderer, pageIdx)
                     }
-                } finally {
-                    page.close()
-                    bmp.recycle()
+                },
+            )
+            if (!result.ok) {
+                errorJson(result.error ?: "PDF-læsning fejlede")
+            } else {
+                JSONObject().apply {
+                    put("ok", true)
+                    put("text", result.text)
+                    put("pages", result.pages)
+                    put("engine", result.engine)
                 }
-            }
-
-            JSONObject().apply {
-                put("ok", true)
-                put("text", pagesText.toString())
-                put("pages", maxPages)
-                put("engine", "PdfRenderer + ML Kit")
             }
         } catch (err: Exception) {
             errorJson(err.message ?: "PDF-læsning fejlede")
@@ -132,7 +138,28 @@ class PdfAndImageOcrHelper(
                 pfd?.close()
             } catch (_: Exception) {
             }
-            tempFile.delete()
+            tempFile?.delete()
+        }
+    }
+
+    private fun renderAndRecognizePage(renderer: PdfRenderer, pageIndex: Int): String {
+        val page = renderer.openPage(pageIndex)
+        val srcW = page.width.coerceAtLeast(1)
+        val srcH = page.height.coerceAtLeast(1)
+        val maxSide = maxOf(srcW, srcH).toFloat()
+        val minSide = minOf(srcW, srcH).toFloat()
+        val upScale = maxOf(2f, 600f / minSide)
+        val scale = min(upScale, 2200f / maxSide)
+        val targetW = (srcW * scale).toInt().coerceIn(32, 2200)
+        val targetH = (srcH * scale).toInt().coerceIn(32, 2200)
+        val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        return try {
+            Canvas(bmp).drawColor(Color.WHITE)
+            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            recognizeBitmapSync(bmp).trim()
+        } finally {
+            page.close()
+            bmp.recycle()
         }
     }
 
@@ -152,8 +179,11 @@ class PdfAndImageOcrHelper(
                 failure = err
                 latch.countDown()
             }
-        latch.await(25, TimeUnit.SECONDS)
+        val finished = latch.await(25, TimeUnit.SECONDS)
         failure?.let { throw it }
+        if (!finished) {
+            throw IllegalStateException("OCR-genkendelse fik timeout")
+        }
         return out
     }
 

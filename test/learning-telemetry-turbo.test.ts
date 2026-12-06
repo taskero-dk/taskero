@@ -290,9 +290,9 @@ describe("Turbo-charged telemetry, PII scrubbing & feedback-to-benchmark digest"
     expect(sentBodies[1]).toContain('"aiEngineKind":"apple_intelligence"');
   });
 
-  it("preserves v0.3.14-beta / 52 constants and OSS / Danish copy safety across modified files", () => {
+  it("preserves v0.3.14-beta / 53 constants and OSS / Danish copy safety across modified files", () => {
     expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(52);
+    expect(APP_VERSION_CODE).toBe(53);
     const badPath = new RegExp(`/${"con"}fig/`);
     const badMail = /@(?:gmail\.com|hotmail\.|outlook\.|live\.dk|icloud\.com)/i;
     for (const rel of LEARNING_TURBO_OWNED_FILES) {

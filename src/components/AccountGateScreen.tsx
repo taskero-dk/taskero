@@ -1,4 +1,8 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import {
+  isPlayChannelDeviceInfo,
+  nativeBridge,
+} from "../bridge/native-bridge.ts";
 import type { TaskeroAccountState } from "../types.ts";
 import { DeleteAccountButtonAndModal } from "./DeleteAccountButtonAndModal.tsx";
 import {
@@ -15,6 +19,7 @@ interface AccountGateScreenProps {
   account: TaskeroAccountState | null;
   isEntitled: boolean;
   isIos?: boolean;
+  isPlayChannel?: boolean;
   busy: boolean;
   error: string | null;
   onLogin: (email: string, password: string) => Promise<void>;
@@ -42,6 +47,7 @@ export function AccountGateScreen({
   account,
   isEntitled,
   isIos = false,
+  isPlayChannel: isPlayChannelProp,
   busy,
   error,
   onLogin,
@@ -61,6 +67,23 @@ export function AccountGateScreen({
   const [password, setPassword] = useState("");
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [showLoginCode, setShowLoginCode] = useState(false);
+  const [detectedPlayChannel, setDetectedPlayChannel] = useState(false);
+  useEffect(() => {
+    if (isPlayChannelProp !== undefined || isIos) return;
+    let active = true;
+    void nativeBridge
+      .getDeviceInfo()
+      .then((info) => {
+        if (active && isPlayChannelDeviceInfo(info))
+          setDetectedPlayChannel(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isPlayChannelProp, isIos]);
+  const isPlayChannel = isPlayChannelProp ?? detectedPlayChannel;
+  const suppressExternalLinks = isIos || isPlayChannel;
   const mustChangePassword = Boolean(account?.mustChangePassword);
   const isExpired = Boolean(account && !isEntitled && !mustChangePassword);
 
@@ -114,14 +137,14 @@ export function AccountGateScreen({
                 {account.email}
               </h2>
               <p class="mt-1 text-xs leading-relaxed text-ink-muted">
-                {isIos
+                {suppressExternalLinks
                   ? `Din adgang udløb den ${account.expiresAt.slice(0, 10)}. Aula-synkronisering er sat på pause, indtil kontoen er aktiv igen. Tryk 'Tjek adgang igen' bagefter, eller udforsk Demo-tilstand nedenfor.`
                   : `Din adgang udløb den ${account.expiresAt.slice(0, 10)}. Forny adgangen på taskero.dk for at fortsætte Aula-synkronisering, eller prøv Demo-tilstand.`}
               </p>
             </div>
 
             <div class="space-y-2">
-              {!isIos && (
+              {!isIos && !isPlayChannel && (
                 <button
                   type="button"
                   onClick={() => onOpenExternalUrl("https://taskero.dk/#pris")}
@@ -209,7 +232,7 @@ export function AccountGateScreen({
                 Log ind med din Taskero-konto
               </h2>
               <p class="text-xs leading-relaxed text-ink-muted">
-                {isIos
+                {suppressExternalLinks
                   ? "Taskero er i lukket beta for inviterede familier og partnere. Log ind med din inviterede e-mail og den adgangskode, du valgte ved aktivering — eller udforsk hele appen i Demo-tilstand uden MitID."
                   : "Taskero er i lukket beta. Log ind med den e-mail og adgangskode, du aktiverede via din beta- eller partner-invitation på taskero.dk."}
               </p>
@@ -296,11 +319,11 @@ export function AccountGateScreen({
             {error && (
               <div class="space-y-2 rounded-xl border border-clay-border bg-clay-tint px-3 py-2.5 text-xs text-clay-ink">
                 <p class="font-medium">{error}</p>
-                {isIos ? (
+                {suppressExternalLinks ? (
                   <p class="text-[11px] leading-relaxed text-ink-muted">
-                    Første gang med invitation? Aktivér adgangskode via
-                    invitations-e-mailen i Safari - eller brug "Log ind med
-                    6-cifret kode på mail" nedenfor.
+                    {isIos
+                      ? 'Første gang med invitation? Aktivér adgangskode via invitations-e-mailen i Safari - eller brug "Log ind med 6-cifret kode på mail" nedenfor.'
+                      : 'Første gang med invitation? Aktivér adgangskode via invitations-e-mailen i din browser - eller brug "Log ind med 6-cifret kode på mail" nedenfor.'}
                   </p>
                 ) : (
                   <button
@@ -325,13 +348,13 @@ export function AccountGateScreen({
                   Har du ikke en invitation endnu?
                 </p>
                 <p class="mt-0.5">
-                  {isIos
+                  {suppressExternalLinks
                     ? "Du kan trygt udforske hele Taskero i Demo-tilstand nedenfor uden Aula-login eller MitID. Inviterede testere og husstandspartnere logger ind med deres aktiverede konto ovenfor."
                     : "Du kan trygt udforske appen i Demo-tilstand nedenfor uden Aula-login eller MitID — eller aktivere en invitation / ansøge via taskero.dk."}
                 </p>
               </div>
 
-              {!isIos && (
+              {!isIos && !isPlayChannel && (
                 <button
                   type="button"
                   onClick={() =>

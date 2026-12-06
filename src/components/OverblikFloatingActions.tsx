@@ -28,7 +28,7 @@ export function OverblikFloatingActions({
   const compact = compactProp ?? scrolled;
 
   return (
-    <div class="pointer-events-none fixed right-4 bottom-[84px] z-20 flex items-center gap-2">
+    <div class="pointer-events-none fixed right-4 bottom-[84px] z-20 flex items-center gap-2 safe-fab-bottom">
       {onOpenMissedReport &&
         (compact ? (
           <button

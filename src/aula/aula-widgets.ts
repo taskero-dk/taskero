@@ -5,8 +5,13 @@ import {
   filterChildrenForWidgets,
   finalizeWidgetSyncDiagnostics,
   scopeInstCodes,
-  shouldSkipEasyWidgetForChild,
 } from "./aula-bootstrap-helpers.ts";
+import {
+  EASYIQ_WIDGETS,
+  fetchDualEasyIqWeekplans,
+  HOMEWORK_EASYIQ_WIDGET_ID,
+  PRIMARY_EASYIQ_WIDGETS,
+} from "./easyiq-udskoling.ts";
 import { createProviderDiagnosticsCollector } from "./provider-diagnostics.ts";
 import type { ProviderDiagnostics, ProviderName } from "./telemetry-types.ts";
 import { fetchWidgetJwtWithWarning } from "./weekplan-resilience.ts";
@@ -19,7 +24,6 @@ import {
 
 const MU_UGE_WIDGETS = ["0029", "0023"];
 const MU_OPG_WIDGETS = ["0030", "0023"];
-const EASYIQ_WIDGETS = ["0142", "00142", "0001", "0128"];
 
 export async function fetchWidgetJwt(
   bridge: TaskeroBridge,
@@ -84,10 +88,11 @@ export async function fetchAllProviderWeekplans(params: {
   let momoCount = 0;
   let easyAnyRouteSucceeded = false;
   const easyPendingWarnings: string[] = [];
-  const skippedWidgetChildPairs = new Set<string>();
-  const skippedWidgetInstPairs = new Set<string>();
-  const workingWidgetByChild = new Map<string, string>();
-  const workingWidgetByInst = new Map<string, string>();
+  const assignmentsPendingWarnings: string[] = [];
+  const primaryEasyIds = PRIMARY_EASYIQ_WIDGETS.filter(
+    (w) => w in params.widgets,
+  );
+  const hasAssignmentsEasy = HOMEWORK_EASYIQ_WIDGET_ID in params.widgets;
   const scopeKids = (wids: Array<string | undefined>) =>
     filterChildrenForWidgets(wids, params.children, params.widgetInstitutions);
   const easyChildren = scopeKids(easyIqIds);
@@ -98,8 +103,12 @@ export async function fetchAllProviderWeekplans(params: {
   const { getEasyJwt, refreshEasyJwt } = createEasyJwtManager({
     easyBridge,
     apiUrl: params.apiUrl,
-    onWarning: (w) => {
-      easyPendingWarnings.push(w);
+    onWarning: (w, widgetId) => {
+      if (widgetId === HOMEWORK_EASYIQ_WIDGET_ID && primaryEasyIds.length > 0) {
+        assignmentsPendingWarnings.push(w);
+      } else {
+        easyPendingWarnings.push(w);
+      }
     },
   });
 
@@ -120,10 +129,17 @@ export async function fetchAllProviderWeekplans(params: {
         })
       : Promise.resolve(null);
 
-  const [, muUgeJwt, muOpgJwt, docendoJwt, meebookJwt, momoJwt] =
+  const prefetchAssignments =
+    hasAssignmentsEasy &&
+    primaryEasyIds.length > 0 &&
+    scopeKids([HOMEWORK_EASYIQ_WIDGET_ID]).length > 0;
+  const [, , muUgeJwt, muOpgJwt, docendoJwt, meebookJwt, momoJwt] =
     await Promise.all([
       easyChildren.length > 0 && easyIqIds[0]
         ? getEasyJwt(easyIqIds[0])
+        : Promise.resolve(null),
+      prefetchAssignments
+        ? getEasyJwt(HOMEWORK_EASYIQ_WIDGET_ID)
         : Promise.resolve(null),
       getJwt(
         "MinUddannelse",
@@ -162,135 +178,31 @@ export async function fetchAllProviderWeekplans(params: {
       ),
     ]);
 
-  for (const w of weeks) {
-    if (easyIqIds.length > 0 && easyChildren.length > 0) {
-      let sawEasy401 = false;
-      const runEasyIqChildPass = async (
-        child: AulaChild,
-        widgetId: string,
-        easyJwt: string,
-      ) => {
-        const pairKey = `${widgetId}|${child.id}`;
-        let callRouteSucceeded = false;
-        const doc = await fetchEasyIqForChild({
-          bridge: easyBridge,
-          jwt: easyJwt,
-          widgetId,
-          guardianUserId: params.guardianUserId,
-          institutionCodes: params.institutionCodes,
-          children: params.children,
-          child,
-          isoWeek: w.iso,
-          weekKey: w.key,
-          refreshJwt: () => refreshEasyJwt(widgetId),
-          refreshOnExpiredOnly: true,
-          onEasyIqOutcome: (info) => {
-            callRouteSucceeded = info.routeSucceeded || info.docSucceeded;
-            if (callRouteSucceeded) {
-              easyAnyRouteSucceeded = true;
-              if (w.key === "denne_uge") {
-                workingWidgetByChild.set(child.id, widgetId);
-                if (child.institutionCode) {
-                  workingWidgetByInst.set(child.institutionCode, widgetId);
-                }
-              }
-            }
-            if (w.key === "denne_uge" && info.probeFailed401And404) {
-              skippedWidgetChildPairs.add(pairKey);
-              if (child.institutionCode) {
-                skippedWidgetInstPairs.add(
-                  `${widgetId}|${child.institutionCode}`,
-                );
-              }
-            }
-            if (
-              info.warnings.some((m) => m.startsWith("EasyIQ: auth HTTP 401"))
-            ) {
-              sawEasy401 = true;
-            }
-            for (const msg of info.warnings) easyPendingWarnings.push(msg);
-          },
-        });
-        return { doc, callRouteSucceeded };
-      };
-
-      for (const child of easyChildren) {
-        for (const widgetId of easyIqIds) {
-          if (
-            shouldSkipEasyWidgetForChild({
-              widgetId,
-              child,
-              weekKey: w.key,
-              widgetInstitutions: params.widgetInstitutions,
-              skippedWidgetChildPairs,
-              skippedWidgetInstPairs,
-              workingWidgetByInst,
-            })
-          ) {
-            continue;
-          }
-          const easyJwt = await getEasyJwt(widgetId);
-          if (!easyJwt) continue;
-          const { doc, callRouteSucceeded } = await runEasyIqChildPass(
-            child,
-            widgetId,
-            easyJwt,
-          );
-          if (doc) {
-            docs.push(doc);
-            providers.add(doc.provider);
-            easyCount += 1;
-            break;
-          }
-          if (
-            w.key === "naeste_uge" &&
-            workingWidgetByChild.get(child.id) === widgetId &&
-            callRouteSucceeded
-          ) {
-            break;
-          }
-        }
-      }
-
-      if (
-        w.key === "denne_uge" &&
-        easyCount === 0 &&
-        !easyAnyRouteSucceeded &&
-        sawEasy401
-      ) {
-        const prevJwts = new Map<string, string | null>();
-        const rescuedChildren = new Set<string>();
-        for (const wid of easyIqIds) prevJwts.set(wid, await getEasyJwt(wid));
-        for (const wid of easyIqIds) {
-          const prev = prevJwts.get(wid);
-          const fresh = await refreshEasyJwt(wid);
-          if (!fresh || fresh === prev) continue;
-          for (const child of easyChildren) {
-            if (rescuedChildren.has(child.id)) continue;
-            const allowed = params.widgetInstitutions?.[wid];
-            if (
-              allowed?.length &&
-              child.institutionCode &&
-              !allowed.includes(child.institutionCode)
-            ) {
-              continue;
-            }
-            skippedWidgetChildPairs.delete(`${wid}|${child.id}`);
-            if (child.institutionCode) {
-              skippedWidgetInstPairs.delete(`${wid}|${child.institutionCode}`);
-            }
-            const { doc } = await runEasyIqChildPass(child, wid, fresh);
-            if (doc) {
-              rescuedChildren.add(child.id);
-              docs.push(doc);
-              providers.add(doc.provider);
-              easyCount += 1;
-            }
-          }
-        }
-      }
+  if (easyIqIds.length > 0 && easyChildren.length > 0) {
+    const easyRes = await fetchDualEasyIqWeekplans({
+      easyBridge,
+      widgets: params.widgets,
+      widgetInstitutions: params.widgetInstitutions,
+      guardianUserId: params.guardianUserId,
+      institutionCodes: params.institutionCodes,
+      children: params.children,
+      easyChildren,
+      weeks,
+      getEasyJwt,
+      refreshEasyJwt,
+      fetchEasyIqForChild,
+      easyPendingWarnings,
+      assignmentsPendingWarnings,
+    });
+    for (const d of easyRes.docs) {
+      docs.push(d);
+      providers.add(d.provider);
     }
+    easyCount = easyRes.easyCount;
+    easyAnyRouteSucceeded = easyRes.easyAnyRouteSucceeded;
+  }
 
+  for (const w of weeks) {
     if ((muUgeJwt || muOpgJwt) && muChildren.length > 0) {
       const muDocs = await fetchMinUddannelse({
         bridge: muBridge,

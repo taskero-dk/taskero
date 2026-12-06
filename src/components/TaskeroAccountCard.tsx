@@ -1,10 +1,14 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import {
   type AulaBindOverlapStatus,
   readStoredAulaOverlapStatus,
 } from "../auth/aula-bind-client.ts";
 import type { HouseholdTaskeroAccountState } from "../auth/taskero-account-api.ts";
-import { isIosBridge, nativeBridge } from "../bridge/native-bridge.ts";
+import {
+  isIosBridge,
+  isPlayChannelDeviceInfo,
+  nativeBridge,
+} from "../bridge/native-bridge.ts";
 import type { TaskeroAccountState } from "../types.ts";
 import { DeleteAccountButtonAndModal } from "./DeleteAccountButtonAndModal.tsx";
 import { ArrowRightIcon, ExternalLinkIcon } from "./Icons.tsx";
@@ -26,6 +30,7 @@ export function TaskeroAccountCard({
   onDeleteAccount,
   onOpenAccountGate,
   isIos,
+  isPlayChannel: isPlayChannelProp,
   onOpenExternalUrl,
   overlapStatus,
 }: {
@@ -37,11 +42,30 @@ export function TaskeroAccountCard({
   onDeleteAccount?: () => Promise<boolean>;
   onOpenAccountGate: () => void;
   isIos?: boolean;
+  isPlayChannel?: boolean;
   onOpenExternalUrl?: (url: string) => void;
   overlapStatus?: AulaBindOverlapStatus | null;
 }) {
   const [acctBusy, setAcctBusy] = useState(false);
+  const [detectedPlayChannel, setDetectedPlayChannel] = useState(false);
   const resolvedIsIos = isIos ?? isIosBridge(nativeBridge);
+  useEffect(() => {
+    if (isPlayChannelProp !== undefined || resolvedIsIos) return;
+    let active = true;
+    void nativeBridge
+      .getDeviceInfo()
+      .then((info) => {
+        if (active && isPlayChannelDeviceInfo(info)) {
+          setDetectedPlayChannel(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isPlayChannelProp, resolvedIsIos]);
+  const suppressExternalLinks =
+    resolvedIsIos || (isPlayChannelProp ?? detectedPlayChannel);
   const openExternal =
     onOpenExternalUrl ??
     ((url: string) => void nativeBridge.openExternalUrl(url));
@@ -115,7 +139,7 @@ export function TaskeroAccountCard({
               </p>
               {account?.canInvitePartner &&
                 account.householdRole !== "partner" &&
-                (resolvedIsIos ? (
+                (suppressExternalLinks ? (
                   <p class="text-ink-subtle">
                     Du kan invitere en husstandspartner via din konto i
                     webbrowseren.

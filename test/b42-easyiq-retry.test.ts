@@ -78,7 +78,9 @@ describe("Build 42 EasyIQ auth retry, empty-next-week pin & clean diagnostics", 
       retryRes.providerDiagnostics.providers.EasyIQ.warnings,
     ]).toEqual([1, [], []]);
     expect(calls.some((c) => c.includes("?token=jwt-0142"))).toBe(true);
-    expect(calls.filter((c) => c.includes("0128"))).toEqual([]);
+    expect(
+      calls.filter((c) => c.includes("0128") && c.includes("2026-W49")),
+    ).toEqual([]);
 
     calls.length = 0;
     const fbRes = await runWith("fallback_0128");

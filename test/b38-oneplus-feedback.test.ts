@@ -166,35 +166,35 @@ describe("EasyIQ widget fallback & parser noise regressions", () => {
           r.url.includes("/AuthenticateAulaUser") &&
           r.headers?.["X-Child"] === u,
       );
+    const hasAuth = (arr: HttpBridgeRequest[], w: string, wid: string) =>
+      arr.some(
+        (r) =>
+          (!w || r.sessionKey?.includes(w)) &&
+          r.headers?.Authorization === `Bearer jwt-${wid}`,
+      );
+    const [u101, u102] = [authFor("u-101"), authFor("u-102")];
     expect([primary.warnings, primary.docs.length]).toEqual([[], 4]);
-    expect(
-      authFor("u-102").every(
-        (r) => r.headers?.Authorization === "Bearer jwt-0142",
-      ),
-    ).toBe(true);
-    expect(authFor("u-102")[0]?.headers?.["X-ChildFilter"]).toBe("u-102,u-103");
-    expect(
-      authFor("u-101").every((r) => r.headers?.["X-ChildFilter"] === "u-101"),
-    ).toBe(true);
-    expect(
-      authFor("u-101").filter((r) => r.sessionKey?.includes("2026-W50")),
-    ).toHaveLength(0);
+    expect([
+      hasAuth(u102, "", "0142"),
+      hasAuth(u102, "W50", "0128"),
+      u102[0]?.headers?.["X-ChildFilter"],
+    ]).toEqual([true, false, "u-102,u-103"]);
+    expect([
+      u101.every((r) => r.headers?.["X-ChildFilter"] === "u-101"),
+      u101.some((r) => r.sessionKey?.includes("W50")),
+    ]).toEqual([true, false]);
 
     seen.length = 0;
     const fallback = await runWeekplans("0128", [daycare, schoolA]);
-    expect([fallback.warnings, fallback.docs.length]).toEqual([[], 2]);
-    expect(
-      seen
-        .filter((r) => r.url.includes("aulaToken.getAulaToken"))
-        .map((r) => new URL(r.url).searchParams.get("widgetId")),
-    ).toEqual(["0142", "0128"]);
-    expect(
-      authFor("u-102").filter(
-        (r) =>
-          r.sessionKey?.includes("2026-W50") &&
-          r.headers?.Authorization === "Bearer jwt-0142",
-      ),
-    ).toHaveLength(0);
+    const wids = seen
+      .filter((r) => r.url.includes("getAulaToken"))
+      .map((r) => new URL(r.url).searchParams.get("widgetId"));
+    expect([
+      fallback.warnings,
+      fallback.docs.length,
+      wids,
+      hasAuth(authFor("u-102"), "W50", "0142"),
+    ]).toEqual([[], 2, ["0142", "0128"], false]);
   });
 
   it("propagates subjectHint to attachment OCR and drops >21d undated actions while keeping future Årshjul items", async () => {

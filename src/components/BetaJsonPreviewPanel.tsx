@@ -66,15 +66,33 @@ export function BetaJsonPreviewPanel({
 }) {
   const [showJson, setShowJson] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const jsonText = showJson ? (previewJson ?? getPreviewJson?.() ?? "") : "";
 
-  function handleCopy() {
+  async function handleCopy() {
     const text = previewJson ?? getPreviewJson?.() ?? "";
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(text).catch(() => undefined);
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard ||
+      typeof navigator.clipboard.writeText !== "function"
+    ) {
+      setCopied(false);
+      setCopyError(
+        "Kunne ikke kopiere automatisk - markér og kopiér teksten nedenfor.",
+      );
+      return;
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyError(null);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+      setCopyError(
+        "Kunne ikke kopiere automatisk - markér og kopiér teksten nedenfor.",
+      );
+    }
   }
 
   return (
@@ -90,13 +108,16 @@ export function BetaJsonPreviewPanel({
         {showJson && (
           <button
             type="button"
-            onClick={handleCopy}
+            onClick={() => void handleCopy()}
             class="text-[11px] font-semibold text-pine underline underline-offset-2 dark:text-ok"
           >
             {copied ? "Kopieret ✓" : "Kopiér JSON"}
           </button>
         )}
       </div>
+      {copyError && (
+        <p class="text-[11px] font-medium text-clay-ink">{copyError}</p>
+      )}
       {showJson && (
         <pre class="tnum max-h-40 overflow-auto rounded-xl border border-hairline bg-tinted p-2.5 text-[11px] text-ink">
           {jsonText}

@@ -41,14 +41,14 @@ const mkAct = (
 });
 
 describe("Build 35 version, cache invalidation & fresh attachment URLs", () => {
-  it("aligns Build 52 constants across JS, Android & iOS 0.3.14 (52) and invalidates prior chunk cache", async () => {
+  it("aligns Build 53 constants across JS, Android & iOS 0.3.14 (53) and invalidates prior chunk cache", async () => {
     expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(52);
+    expect(APP_VERSION_CODE).toBe(53);
     const gradle = readFileSync(
       join(MOBILE_ROOT, "android/app/build.gradle.kts"),
       "utf8",
     );
-    expect(gradle).toMatch(/versionCode = 52\b/);
+    expect(gradle).toMatch(/versionCode = 53\b/);
     expect(gradle).toContain('versionName = "0.3.14-beta"');
     const pkg = JSON.parse(
       readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),

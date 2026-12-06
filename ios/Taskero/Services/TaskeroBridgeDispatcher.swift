@@ -309,7 +309,7 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
     }
 
     private static func appVersionInfo() -> (shortVersion: String, versionCode: Int) {
-        let versionCode = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 52
+        let versionCode = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 53
         let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.14"
         return (shortVersion, versionCode)
     }

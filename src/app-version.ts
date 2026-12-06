@@ -1,2 +1,2 @@
 export const APP_VERSION = "0.3.14-beta";
-export const APP_VERSION_CODE = 52;
+export const APP_VERSION_CODE = 53;

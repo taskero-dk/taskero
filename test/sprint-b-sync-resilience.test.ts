@@ -333,9 +333,9 @@ describe("Sync resilience, race-free merge & Unicode boundaries", () => {
     ).toContain("notif-pack-3");
   });
 
-  it("handles Unicode \\b near æ/ø/å cleanly, forbids ASCII \\b next to æøå in src/aula/*.ts, and sets build 52", () => {
+  it("handles Unicode \\b near æ/ø/å cleanly, forbids ASCII \\b next to æøå in src/aula/*.ts, and sets build 53", () => {
     expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(52);
+    expect(APP_VERSION_CODE).toBe(53);
 
     expect(
       shouldSkipMenuAttachmentOcr({

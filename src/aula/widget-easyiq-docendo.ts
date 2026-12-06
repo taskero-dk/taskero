@@ -10,6 +10,7 @@ import {
   toCopenhagenTime,
 } from "./aula-text-utils.ts";
 import {
+  appendLegacyEasyIqSections,
   appendSkoleportalSections,
   findJsonString,
   normalizeUtcIso,
@@ -31,6 +32,8 @@ export async function fetchEasyIqForChild(params: {
   bridge: TaskeroBridge;
   jwt: string;
   widgetId?: string;
+  provider?: string;
+  isAssignmentsWidget?: boolean;
   guardianUserId: string;
   institutionCodes: string[];
   children: AulaChild[];
@@ -211,12 +214,14 @@ export async function fetchEasyIqForChild(params: {
       } else {
         skoleportalOk = true;
       }
-      appendSkoleportalSections(sections, letterRes.body, evRes.body);
+      appendSkoleportalSections(sections, letterRes.body, evRes.body, {
+        isAssignmentsWidget: params.isAssignmentsWidget,
+      });
       const doc = makeUgeplanDoc({
         child: params.child,
         weekKey: params.weekKey,
         isoWeek: params.isoWeek,
-        provider: "EasyIQ",
+        provider: params.provider ?? "EasyIQ",
         sections,
       });
       if (doc) return finalize(doc);
@@ -244,27 +249,16 @@ export async function fetchEasyIqForChild(params: {
     warn(`EasyIQ: legacy HTTP ${legacyRes.status}`);
   } else {
     legacyOk = true;
-    const legacyJson = parseJsonObject(legacyRes.body);
-    const events = Array.isArray(legacyJson?.Events)
-      ? (legacyJson.Events as Array<Record<string, unknown>>)
-      : [];
-    for (const ev of events) {
-      const desc = stripHtmlToText(ev.description ?? ev.title);
-      if (desc) {
-        sections.push({
-          heading:
-            `${String(ev.start ?? "").slice(0, 10)} ${String(ev.title ?? "")}`.trim(),
-          body: desc,
-        });
-      }
-    }
+    appendLegacyEasyIqSections(sections, legacyRes.body, {
+      isAssignmentsWidget: params.isAssignmentsWidget,
+    });
   }
   return finalize(
     makeUgeplanDoc({
       child: params.child,
       weekKey: params.weekKey,
       isoWeek: params.isoWeek,
-      provider: "EasyIQ",
+      provider: params.provider ?? "EasyIQ",
       sections,
     }),
     authRes.status === 401 && legacyRes.status === 404,

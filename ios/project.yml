@@ -10,7 +10,7 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     MARKETING_VERSION: "0.3.14"
-    CURRENT_PROJECT_VERSION: "52"
+    CURRENT_PROJECT_VERSION: "53"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
 
@@ -26,7 +26,10 @@ targets:
           - "Resources/models"
           - "Resources/models/**"
           - "Info.plist"
+          - "PrivacyInfo.xcprivacy"
       - path: Shared
+      - path: Taskero/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: Taskero/Resources/www
         buildPhase: resources
         type: folder
@@ -55,7 +58,10 @@ targets:
       - path: TaskeroWidget
         excludes:
           - "Info.plist"
+          - "PrivacyInfo.xcprivacy"
       - path: Shared
+      - path: TaskeroWidget/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dk.taskero.app.widget
@@ -72,7 +78,10 @@ targets:
       - path: TaskeroShareExtension
         excludes:
           - "Info.plist"
+          - "PrivacyInfo.xcprivacy"
       - path: Shared
+      - path: TaskeroShareExtension/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dk.taskero.app.share

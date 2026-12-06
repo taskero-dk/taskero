@@ -17,7 +17,7 @@
   --hairline: #E6DFD3;
   --ink: #211D1A;
   --ink-muted: #6E655D;
-  --ink-subtle: #8B8279;
+  --ink-subtle: #70675E;
 
   --brand: #2C2621;
   --brand-ink: #FFFEFB;
@@ -35,7 +35,7 @@
   --ok-tint: #E8F1ED;
   --ok-ink: #21483B;
 
-  --clay: #BC5D30;
+  --clay: #A64B22;
   --clay-tint: #FCF0E9;
   --clay-ink: #954520;
   --clay-border: #EDD2C2;
@@ -69,7 +69,7 @@
   --hairline: #2E2924;
   --ink: #F4EFE7;
   --ink-muted: #A3998E;
-  --ink-subtle: #80766D;
+  --ink-subtle: #93897F;
 
   --brand: #E4DACB;
   --brand-ink: #181512;
@@ -87,7 +87,7 @@
   --ok-tint: rgba(120, 184, 162, 0.16);
   --ok-ink: #A2D3C2;
 
-  --clay: #E5926A;
+  --clay: #B24F22;
   --clay-tint: rgba(229, 146, 106, 0.16);
   --clay-ink: #F0B496;
   --clay-border: rgba(229, 146, 106, 0.30);
@@ -207,12 +207,25 @@
   padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
 }
 
+.safe-fab-bottom {
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+
 html.native-android .safe-top {
   padding-top: 0.5rem;
 }
 
 html.native-android .safe-bottom {
   padding-bottom: 0.25rem;
+}
+
+html.native-android .safe-fab-bottom {
+  bottom: 84px;
+}
+
+.dark .text-clay,
+.dark .dark\:text-clay {
+  color: #E5926A;
 }
 
 .no-scrollbar {

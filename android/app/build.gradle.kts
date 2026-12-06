@@ -31,7 +31,7 @@ android {
         applicationId = "dk.taskero.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
+        versionCode = 53
         versionName = "0.3.14-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -87,7 +87,12 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/DEPENDENCIES"
         }
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 }
 
@@ -126,12 +131,43 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}
+
+afterEvaluate {
+    tasks.withType<Test>().configureEach {
+        val flavorPrefix = when {
+            name.contains("Beta", ignoreCase = true) -> "beta"
+            name.contains("Play", ignoreCase = true) -> "play"
+            else -> null
+        }
+        val typeSuffix = if (name.contains("Release", ignoreCase = true)) "Release" else "Debug"
+        val configName = if (flavorPrefix != null) {
+            "${flavorPrefix}${typeSuffix}RuntimeClasspath"
+        } else {
+            "${typeSuffix.lowercase()}RuntimeClasspath"
+        }
+        val runtimeCfg = configurations.findByName(configName)
+        if (runtimeCfg != null) {
+            val pdfboxAssets = runtimeCfg.incoming.artifactView {
+                componentFilter { id ->
+                    id is org.gradle.api.artifacts.component.ModuleComponentIdentifier &&
+                        id.group == "com.tom-roush" &&
+                        id.module == "pdfbox-android"
+                }
+                attributes {
+                    attribute(Attribute.of("artifactType", String::class.java), "android-assets")
+                }
+            }.files
+            classpath += pdfboxAssets
+        }
+    }
 }
 
 tasks.register("testDebugUnitTest") {

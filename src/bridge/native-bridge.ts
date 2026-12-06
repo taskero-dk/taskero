@@ -1,4 +1,8 @@
-import type { GemmaModelStatus, TaskeroPlatform } from "../types.ts";
+import type {
+  DeviceInfo,
+  GemmaModelStatus,
+  TaskeroPlatform,
+} from "../types.ts";
 import {
   normalizeInstalledFiles,
   parseDeviceLlmRuntimeInfo,
@@ -11,17 +15,7 @@ export {
   parseDeviceLlmRuntimeInfo,
   parseLlmRuntimeStatusEvent,
 } from "./bridge-parsers.ts";
-export type {
-  DeviceLlmRuntimeInfo,
-  ExtractTextRequest,
-  ExtractTextResult,
-  HttpBridgeRequest,
-  HttpBridgeResponse,
-  NativeWidgetPayload,
-  OnnxBatchClassifyResult,
-  OnnxGateStatus,
-  TaskeroBridge,
-} from "./bridge-types.ts";
+export type * from "./bridge-types.ts";
 export { createBrowserFallbackBridge } from "./browser-fallback-bridge.ts";
 
 interface RawNativeInterface {
@@ -83,6 +77,41 @@ export function isNativeBridge(bridge: TaskeroBridge): boolean {
 export function isIosBridge(bridge: TaskeroBridge): boolean {
   return getBridgePlatform(bridge) === "ios";
 }
+
+export function normalizeDeviceInfo(
+  raw: DeviceInfo,
+  platform: TaskeroPlatform,
+): DeviceInfo {
+  const p = raw.platform ?? platform;
+  const ch =
+    raw.distributionChannel ??
+    (p === "ios"
+      ? "ios"
+      : p === "android"
+        ? raw.otaEnabled === false
+          ? "play"
+          : "beta"
+        : "web");
+  return {
+    ...raw,
+    platform: p,
+    distributionChannel: ch,
+    otaEnabled:
+      typeof raw.otaEnabled === "boolean" ? raw.otaEnabled : ch === "beta",
+  };
+}
+
+export const isPlayChannelDeviceInfo = (
+  info?: Pick<
+    DeviceInfo,
+    "distributionChannel" | "otaEnabled" | "platform"
+  > | null,
+): boolean =>
+  Boolean(
+    info &&
+      (info.distributionChannel === "play" ||
+        (info.platform === "android" && info.otaEnabled === false)),
+  );
 
 function ensureResolverRegistered(): void {
   if (typeof window === "undefined" || window.__taskeroResolve) return;
@@ -174,39 +203,49 @@ async function runAndroidBoolean(method: string): Promise<boolean> {
   }
 }
 
+const noArg = <T>(m: string, f: (b: TaskeroBridge) => Promise<T>) =>
+  run(m, {}, f);
+const noApp = (error: string) => Promise.resolve({ ok: false as const, error });
+const opt = <T>(
+  m: string,
+  a: unknown,
+  f: (b: TaskeroBridge) => Promise<T> | undefined,
+  d: T,
+) => run(m, a, (fb) => f(fb) ?? Promise.resolve(d));
+const req = <T>(
+  m: string,
+  a: unknown,
+  f: (b: TaskeroBridge) => Promise<T> | undefined,
+) => run(m, a, (fb) => f(fb) ?? Promise.reject(new Error("Missing")));
+
 export const nativeBridge: TaskeroBetaPromptBridge = {
   isAndroid: () => detectNativePlatform() === "android",
   isIos: () => detectNativePlatform() === "ios",
   isNative: () => detectNativePlatform() !== "web",
   getPlatform: () => detectNativePlatform(),
   getAulaSessionStatus: () =>
-    run("getAulaSessionStatus", {}, (fb) => fb.getAulaSessionStatus()),
+    noArg("getAulaSessionStatus", (fb) => fb.getAulaSessionStatus()),
   startAulaMitIdLogin: (mode = "oauth") =>
     run("startAulaMitIdLogin", { mode }, (fb) => fb.startAulaMitIdLogin(mode)),
   logoutAulaAndWipeSession: () =>
-    run("logoutAulaAndWipeSession", {}, (fb) => fb.logoutAulaAndWipeSession()),
+    noArg("logoutAulaAndWipeSession", (fb) => fb.logoutAulaAndWipeSession()),
   aulaHttpRequest: (req) =>
     run("aulaHttpRequest", req, (fb) => fb.aulaHttpRequest(req)),
   extractImageOrPdfText: (req) =>
     run("extractImageOrPdfText", req, (fb) => fb.extractImageOrPdfText(req)),
   capturePhotoFromCamera: () =>
     run("capturePhotoFromCamera", {}, () =>
-      Promise.resolve({
-        ok: false,
-        error: "Kamera kræver Taskero-appen på telefonen",
-      }),
+      noApp("Kamera kræver Taskero-appen på telefonen"),
     ),
   runLocalGemmaPrompt: (prompt) =>
     run("runLocalGemmaPrompt", { prompt }, (fb) =>
       fb.runLocalGemmaPrompt(prompt),
     ),
   pickLocalGemmaModel: () =>
-    run("pickLocalGemmaModel", {}, (fb) => fb.pickLocalGemmaModel()),
+    noArg("pickLocalGemmaModel", (fb) => fb.pickLocalGemmaModel()),
   getGemmaModelStatus: async () => {
-    const status = await run<GemmaModelStatus>(
-      "getGemmaModelStatus",
-      {},
-      (fb) => fb.getGemmaModelStatus(),
+    const status = await noArg<GemmaModelStatus>("getGemmaModelStatus", (fb) =>
+      fb.getGemmaModelStatus(),
     );
     return {
       ...status,
@@ -222,30 +261,35 @@ export const nativeBridge: TaskeroBetaPromptBridge = {
       fb.cancelGemmaModelDownload(deletePartial),
     ),
   deleteLocalGemmaModel: () =>
-    run("deleteLocalGemmaModel", {}, (fb) => fb.deleteLocalGemmaModel()),
-  getDeviceInfo: () => run("getDeviceInfo", {}, (fb) => fb.getDeviceInfo()),
+    noArg("deleteLocalGemmaModel", (fb) => fb.deleteLocalGemmaModel()),
+  getDeviceInfo: async () =>
+    normalizeDeviceInfo(
+      await noArg("getDeviceInfo", (fb) => fb.getDeviceInfo()),
+      detectNativePlatform(),
+    ),
   getDeviceAndLlmInfo: async () => {
     try {
-      const raw = await run<unknown>("getDeviceAndLlmInfo", {}, (fb) =>
-        fb.getDeviceAndLlmInfo(),
+      return parseDeviceLlmRuntimeInfo(
+        await noArg<unknown>("getDeviceAndLlmInfo", (fb) =>
+          fb.getDeviceAndLlmInfo(),
+        ),
       );
-      return parseDeviceLlmRuntimeInfo(raw);
     } catch {
       return null;
     }
   },
   requestCalendarPermissions: () =>
-    run("requestCalendarPermissions", {}, (fb) =>
+    noArg("requestCalendarPermissions", (fb) =>
       fb.requestCalendarPermissions(),
     ),
   requestNotificationPermission: () =>
-    run("requestNotificationPermission", {}, (fb) =>
+    noArg("requestNotificationPermission", (fb) =>
       fb.requestNotificationPermission(),
     ),
   listWritableCalendars: () =>
-    run("listWritableCalendars", {}, (fb) => fb.listWritableCalendars()),
+    noArg("listWritableCalendars", (fb) => fb.listWritableCalendars()),
   ensureTaskeroSharedCalendar: () =>
-    run("ensureTaskeroSharedCalendar", {}, (fb) =>
+    noArg("ensureTaskeroSharedCalendar", (fb) =>
       fb.ensureTaskeroSharedCalendar(),
     ),
   syncActionsToCalendar: (req) =>
@@ -268,80 +312,69 @@ export const nativeBridge: TaskeroBetaPromptBridge = {
     run("setSystemBarTheme", { isDark }, (fb) => fb.setSystemBarTheme(isDark)),
   openExternalUrl: (url) =>
     run("openExternalUrl", { url }, (fb) => fb.openExternalUrl(url)),
-  openAulaAttachment: (req) =>
-    run("openAulaAttachment", req, (fb) =>
-      fb.openAulaAttachment
-        ? fb.openAulaAttachment(req)
-        : Promise.resolve({
-            ok: false,
-            error: "Kræver Taskero-appen på telefonen",
-          }),
-    ),
+  openAulaAttachment: (r) =>
+    opt("openAulaAttachment", r, (fb) => fb.openAulaAttachment?.(r), {
+      ok: false,
+      error: "Kræver Taskero-appen på telefonen",
+    }),
   getPendingSharePayload: () =>
-    run("getPendingSharePayload", {}, (fb) => fb.getPendingSharePayload()),
+    noArg("getPendingSharePayload", (fb) => fb.getPendingSharePayload()),
   consumeNativeCheckedIds: () =>
-    run("consumeNativeCheckedIds", {}, (fb) => fb.consumeNativeCheckedIds()),
+    noArg("consumeNativeCheckedIds", (fb) => fb.consumeNativeCheckedIds()),
   getTaskeroAccount: () =>
-    run("getTaskeroAccount", {}, (fb) => fb.getTaskeroAccount()),
+    noArg("getTaskeroAccount", (fb) => fb.getTaskeroAccount()),
   saveTaskeroAccount: (account) =>
     run("saveTaskeroAccount", account ?? { clear: true }, (fb) =>
       fb.saveTaskeroAccount(account),
     ),
   readNativeAppState: () =>
-    run(
-      "readNativeAppState",
-      {},
-      (fb) => fb.readNativeAppState?.() ?? Promise.resolve(null),
-    ),
+    opt("readNativeAppState", {}, (fb) => fb.readNativeAppState?.(), null),
   writeNativeAppState: (stateJson) =>
-    run(
+    opt(
       "writeNativeAppState",
       { stateJson },
-      (fb) => fb.writeNativeAppState?.(stateJson) ?? Promise.resolve(),
+      (fb) => fb.writeNativeAppState?.(stateJson),
+      undefined,
     ),
   readNativeSfoLog: () =>
     run("readNativeSfoLog", {}, () => Promise.resolve(null)),
   setForegroundSyncActive: (active) =>
-    run(
+    opt(
       "setForegroundSyncActive",
       { active },
-      (fb) => fb.setForegroundSyncActive?.(active) ?? Promise.resolve(),
+      (fb) => fb.setForegroundSyncActive?.(active),
+      undefined,
     ),
   reportBackgroundSyncResult: (report) =>
-    run(
+    opt(
       "reportBackgroundSyncResult",
       report,
-      (fb) => fb.reportBackgroundSyncResult?.(report) ?? Promise.resolve(),
+      (fb) => fb.reportBackgroundSyncResult?.(report),
+      undefined,
     ),
   consumePendingBetaFeedbackPrompt: () =>
     runAndroidBoolean("consumePendingBetaFeedbackPrompt"),
   recordBetaFeedbackSubmitted: () =>
     runAndroidBoolean("recordBetaFeedbackSubmitted"),
   getAppUpdateStatus: () =>
-    run("getAppUpdateStatus", {}, (fb) => fb.getAppUpdateStatus()),
+    noArg("getAppUpdateStatus", (fb) => fb.getAppUpdateStatus()),
   checkAppUpdate: (baseUrl) =>
     run("checkAppUpdate", baseUrl ? { baseUrl } : {}, (fb) =>
       fb.checkAppUpdate(baseUrl),
     ),
   downloadAndInstallAppUpdate: () =>
-    run("downloadAndInstallAppUpdate", {}, (fb) =>
+    noArg("downloadAndInstallAppUpdate", (fb) =>
       fb.downloadAndInstallAppUpdate(),
     ),
   installDownloadedAppUpdate: () =>
-    run("installDownloadedAppUpdate", {}, (fb) =>
+    noArg("installDownloadedAppUpdate", (fb) =>
       fb.installDownloadedAppUpdate(),
     ),
   getOnnxGateStatus: () =>
-    run("getOnnxGateStatus", {}, (fb) =>
-      fb.getOnnxGateStatus
-        ? fb.getOnnxGateStatus()
-        : Promise.reject(new Error("Missing")),
-    ),
+    req("getOnnxGateStatus", {}, (fb) => fb.getOnnxGateStatus?.()),
   classifySentencesOnnx: (texts) =>
-    run("classifySentencesOnnx", { texts }, (fb) =>
-      fb.classifySentencesOnnx
-        ? fb.classifySentencesOnnx(texts)
-        : Promise.reject(new Error("Missing")),
+    req("classifySentencesOnnx", { texts }, (fb) =>
+      fb.classifySentencesOnnx?.(texts),
     ),
 };
 

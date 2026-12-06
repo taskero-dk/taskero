@@ -186,6 +186,7 @@ export function shouldSkipEasyWidgetForChild(params: {
   skippedWidgetChildPairs: Set<string>;
   skippedWidgetInstPairs: Set<string>;
   workingWidgetByInst: Map<string, string>;
+  ignoreWorkingInstPin?: boolean;
 }): boolean {
   const { widgetId, child, weekKey, widgetInstitutions } = params;
   const inst = child.institutionCode;
@@ -199,7 +200,7 @@ export function shouldSkipEasyWidgetForChild(params: {
   ) {
     return true;
   }
-  if (inst) {
+  if (inst && !params.ignoreWorkingInstPin) {
     if (params.skippedWidgetInstPairs.has(`${widgetId}|${inst}`)) return true;
     const knownWid = params.workingWidgetByInst.get(inst);
     if (knownWid && knownWid !== widgetId) return true;
@@ -210,7 +211,7 @@ export function shouldSkipEasyWidgetForChild(params: {
 export function createEasyJwtManager(params: {
   easyBridge: TaskeroBridge;
   apiUrl: string;
-  onWarning: (w: string) => void;
+  onWarning: (w: string, widgetId?: string) => void;
 }) {
   const cache = new Map<string, Promise<string | null>>();
   const refreshed = new Set<string>();
@@ -222,7 +223,7 @@ export function createEasyJwtManager(params: {
       apiUrl: params.apiUrl,
       widgetId,
       providerLabel: "EasyIQ",
-      onWarning: params.onWarning,
+      onWarning: (w) => params.onWarning(w, widgetId),
     });
     cache.set(widgetId, pending);
     return pending;
@@ -237,7 +238,7 @@ export function createEasyJwtManager(params: {
       widgetId,
       providerLabel: "EasyIQ",
       forceFreshSession: true,
-      onWarning: params.onWarning,
+      onWarning: (w) => params.onWarning(w, widgetId),
     });
     if (fresh) cache.set(widgetId, Promise.resolve(fresh));
     return fresh;

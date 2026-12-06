@@ -131,15 +131,30 @@ export async function consumeAndMergeNativeCheckedIds(
   }));
 }
 
-export function copyMobilePayBox(
+export async function copyMobilePayBox(
   box: string,
   setCopiedBox: (val: string | null) => void,
-): void {
-  if (typeof navigator !== "undefined" && navigator.clipboard) {
-    navigator.clipboard.writeText(box).catch(() => undefined);
+  onCopyError?: (msg: string) => void,
+): Promise<boolean> {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.clipboard ||
+    typeof navigator.clipboard.writeText !== "function"
+  ) {
+    setCopiedBox(null);
+    onCopyError?.(`Kunne ikke kopiere MobilePay-nummer (${box}) automatisk.`);
+    return false;
   }
-  setCopiedBox(box);
-  setTimeout(() => setCopiedBox(null), 2000);
+  try {
+    await navigator.clipboard.writeText(box);
+    setCopiedBox(box);
+    setTimeout(() => setCopiedBox(null), 2000);
+    return true;
+  } catch {
+    setCopiedBox(null);
+    onCopyError?.(`Kunne ikke kopiere MobilePay-nummer (${box}) automatisk.`);
+    return false;
+  }
 }
 
 export function toggleUiThemeWithBridge(

@@ -147,12 +147,29 @@ export function BetaReportModal({
     }
   }
 
-  function handleCopy() {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(previewJson).catch(() => undefined);
+  async function handleCopy() {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard ||
+      typeof navigator.clipboard.writeText !== "function"
+    ) {
+      setCopied(false);
+      setErrorMsg(
+        "Kunne ikke kopiere automatisk - tryk Se JSON-data og markér manuelt.",
+      );
+      return;
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(previewJson);
+      setErrorMsg(null);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+      setErrorMsg(
+        "Kunne ikke kopiere automatisk - tryk Se JSON-data og markér manuelt.",
+      );
+    }
   }
 
   return (
@@ -327,7 +344,7 @@ export function BetaReportModal({
           </button>
           <button
             type="button"
-            onClick={handleCopy}
+            onClick={() => void handleCopy()}
             class="min-h-[42px] rounded-[13px] border border-hairline bg-tinted px-3.5 py-2.5 text-xs font-semibold text-ink"
           >
             {copied ? "Kopieret ✓" : "Kopiér JSON"}

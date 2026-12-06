@@ -128,12 +128,12 @@ describe("taskero-mobile browser-ticket OTA helpers, UI & bridge fallback", () =
     ]);
   });
 
-  it("returns safe browser-fallback OTA status matching v0.3.14-beta (build 52)", async () => {
-    expect([APP_VERSION, APP_VERSION_CODE]).toEqual(["0.3.14-beta", 52]);
+  it("returns safe browser-fallback OTA status matching v0.3.14-beta (build 53)", async () => {
+    expect([APP_VERSION, APP_VERSION_CODE]).toEqual(["0.3.14-beta", 53]);
     const bridge = createBrowserFallbackBridge();
     expect(await bridge.getAppUpdateStatus()).toMatchObject({
       state: "idle",
-      currentVersionCode: 52,
+      currentVersionCode: 53,
       currentVersionName: "0.3.14-beta",
       canInstallPackages: true,
       hasDownloadedApk: false,
