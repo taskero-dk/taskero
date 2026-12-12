@@ -6,6 +6,14 @@ import {
   parseIsoParts,
 } from "skole-parser";
 import { isRsvpDeadlineAction } from "../components/week-grouping.ts";
+import { mapHoldsportToCalendarEvents } from "../holdsport/holdsport-mapper.ts";
+import type { HoldsportState } from "../holdsport/holdsport-types.ts";
+import {
+  mergeActionsWithManualReminders,
+  projectManualRemindersToActions,
+} from "../manual/manual-reminders-projector.ts";
+import { loadManualReminders } from "../manual/manual-reminders-storage.ts";
+import type { ManualReminderRule } from "../manual/manual-reminders-types.ts";
 import type {
   ClassmateBirthday,
   MeetingItem,
@@ -15,6 +23,7 @@ import { DEADLINE_MILESTONE_SUFFIX } from "./action-milestones.ts";
 import { toCopenhagenTime } from "./aula-text-utils.ts";
 import { doesChildFilterMatch } from "./child-attribution.ts";
 import { filterActionsWithNoiseProfile } from "./noise-learning.ts";
+import type { ChildWeekScheduleMap } from "./samvaer-schedule.ts";
 
 export type CalendarSlimKind =
   | "aendring"
@@ -93,7 +102,7 @@ const UB_L = "(?:^|[^\\p{L}\\d])";
 const escReg = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const hasUnicodeToken = (s: string, t: string) =>
   Boolean(s && t) &&
-  new RegExp(`${UB_L}${escReg(t)}(?=$|[^\\p{L}\\d])`, "u").test(s);
+  new RegExp(`${UB_L}${escReg(t)}(?:['’]?s)?(?=$|[^\\p{L}\\d-])`, "u").test(s);
 
 function hasConflictingSurname(text: string, tokens: string[]): boolean {
   const [first, ...raw] = tokens;
@@ -140,21 +149,40 @@ export function isDuplicateCalendarBirthday(
         (fullRe?.test(x.titleLow) ||
           fullRe?.test(x.quoteLow) ||
           (firstLow.length >= 2 &&
-            hasUnicodeToken(x.titleLow, firstLow) &&
+            (hasUnicodeToken(x.titleLow, firstLow) ||
+              hasUnicodeToken(x.quoteLow, firstLow)) &&
             !hasConflictingSurname(`${x.titleLow}\n${x.quoteLow}`, tokens)))),
   );
 }
 
 /** Merges and deduplicates actions, meetings, and birthdays into slim calendar bars. */
 export function buildCalendarSlimEvents(input: {
+  todayIso?: string;
   actions: ExtractedAction[];
+  manualReminders?: readonly ManualReminderRule[];
+  childWeekSchedules?: ChildWeekScheduleMap;
   meetings?: MeetingItem[];
   birthdays?: ClassmateBirthday[];
+  holdsportState?: HoldsportState | null;
   checkedActionIds?: Iterable<string>;
   noiseProfile?: UserNoiseProfile | null;
   selectedChild?: string;
 }): CalendarSlimEvent[] {
-  const { actions: acts, noiseProfile: np, selectedChild: sel = "ALL" } = input;
+  const { noiseProfile: np, selectedChild: sel = "ALL" } = input;
+  const manualRules = input.manualReminders ?? loadManualReminders();
+  const acts =
+    input.todayIso && manualRules.length > 0
+      ? mergeActionsWithManualReminders(
+          input.actions,
+          projectManualRemindersToActions({
+            rules: manualRules,
+            todayIso: input.todayIso,
+            horizonDays: 62,
+            childWeekSchedules: input.childWeekSchedules,
+            checkedIds: input.checkedActionIds,
+          }),
+        )
+      : input.actions;
   const checkedSet = new Set(input.checkedActionIds ?? []);
   const events: CalendarSlimEvent[] = [];
   const bdayKeys: BdayKey[] = [];
@@ -240,6 +268,10 @@ export function buildCalendarSlimEvents(input: {
       subtitle: b.turningAge ? `Fylder ${b.turningAge} år` : null,
       birthday: b,
     });
+  }
+
+  for (const hsEv of mapHoldsportToCalendarEvents(input.holdsportState, sel)) {
+    events.push(hsEv);
   }
 
   return events.sort(

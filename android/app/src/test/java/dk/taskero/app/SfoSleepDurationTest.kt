@@ -185,4 +185,49 @@ class SfoSleepDurationTest {
         assertNull(SfoPresenceWorker.extractTimeForToday("00:00", today))
         assertNull(SfoPresenceWorker.extractTimeForToday("23:59", today))
     }
+
+    @Test
+    fun `stale morning rollover presence is rejected and self-heals polluted checkout`() {
+        val today = "2026-12-10"
+        val pollutedLog = JSONObject().put(
+            "c1",
+            JSONObject().put(
+                today,
+                JSONArray()
+                    .put(JSONObject().put("time", "08:30").put("kind", "checkin").put("label", "Tjekket ind"))
+                    .put(JSONObject().put("time", "15:52").put("kind", "checkout").put("label", "Hentet"))
+            )
+        )
+        val staleRollover = JSONObject()
+            .put("status", 8)
+            .put("checkInTime", "08:30:00")
+            .put("checkOutTime", "15:52:00")
+        assertTrue(SfoPresenceWorker.mergeChildDailyOverview(pollutedLog, "c1", today, "07:49", staleRollover))
+        assertFalse(pollutedLog.getJSONObject("c1").has(today))
+
+        val earlyLog = JSONObject()
+        val staleEarly = JSONObject()
+            .put("status", 8)
+            .put("checkInTime", "06:43:00")
+            .put("checkOutTime", "15:52:00")
+        assertFalse(SfoPresenceWorker.mergeChildDailyOverview(earlyLog, "c1", today, "07:05", staleEarly))
+        assertNull(earlyLog.optJSONObject("c1"))
+
+        val activeLog = JSONObject().put(
+            "c1",
+            JSONObject().put(
+                today,
+                JSONArray()
+                    .put(JSONObject().put("time", "08:30").put("kind", "checkin").put("label", "Tjekket ind"))
+                    .put(JSONObject().put("time", "15:52").put("kind", "checkout").put("label", "Hentet"))
+            )
+        )
+        val liveMorning = JSONObject()
+            .put("status", 3)
+            .put("checkInTime", "07:29:00")
+            .put("checkOutTime", "15:52:00")
+        assertTrue(SfoPresenceWorker.mergeChildDailyOverview(activeLog, "c1", today, "07:49", liveMorning))
+        assertEquals(listOf("checkin"), kindsOf(activeLog, "c1", today))
+        assertEquals("07:29", activeLog.getJSONObject("c1").getJSONArray(today).getJSONObject(0).getString("time"))
+    }
 }

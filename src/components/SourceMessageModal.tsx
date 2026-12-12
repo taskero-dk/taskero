@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
-  type AttachmentLinkItem,
   extractExtraDocumentLinks,
   getAttachmentMeta,
   inferAttachmentMimeType,
@@ -16,17 +15,16 @@ import {
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type { AulaAttachment } from "../types.ts";
 import { useLiveSourceDetail } from "../useSourceMessage.ts";
-import {
-  ArrowRightIcon,
-  CheckIcon,
-  FileTextIcon,
-  InboxIcon,
-  RefreshIcon,
-} from "./Icons.tsx";
+import { ArrowRightIcon, CheckIcon, InboxIcon, RefreshIcon } from "./Icons.tsx";
 import {
   SourceHighlightedBody,
   SourceOcrNotes,
 } from "./SourceHighlightedBody.tsx";
+import {
+  AttachmentCardButton,
+  AULA_MESSAGES_WEB_URL,
+  Sensitive403FallbackCard,
+} from "./SourceMessageExtras.tsx";
 import {
   buildSourceHeaderMetaParts,
   SourceMessageHeader,
@@ -45,41 +43,6 @@ export interface SourceMessageModalProps {
   onThreadDetailLoaded?: Parameters<
     typeof useLiveSourceDetail
   >[0]["onThreadDetailLoaded"];
-}
-
-function AttachmentCardButton(
-  p: AttachmentLinkItem & { onClick?: () => void },
-) {
-  const cls = `flex w-full items-center justify-between gap-3 rounded-xl border p-3.5 min-h-[52px] text-left ${p.onClick ? "border-pine-border bg-pine-soft transition active:scale-[0.99]" : "border-hairline bg-tinted"}`;
-  const inner = (
-    <>
-      <span class="flex min-w-0 flex-1 items-center gap-3">
-        <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-pine-soft text-pine-soft-ink">
-          <FileTextIcon class="h-5 w-5 shrink-0" />
-        </span>
-        <span class="min-w-0 flex-1 text-left">
-          <span class="line-clamp-2 break-words text-sm font-semibold leading-snug tracking-normal text-ink">
-            {p.label}
-          </span>
-          <span class="mt-0.5 block text-xs font-medium text-ink-muted">
-            {p.subtitle}
-          </span>
-        </span>
-      </span>
-      {p.onClick && (
-        <span class="inline-flex shrink-0 items-center rounded-lg bg-pine px-3 py-1.5 text-sm font-semibold text-pine-ink">
-          {p.ctaLabel}
-        </span>
-      )}
-    </>
-  );
-  return p.onClick ? (
-    <button type="button" onClick={p.onClick} class={cls}>
-      {inner}
-    </button>
-  ) : (
-    <div class={cls}>{inner}</div>
-  );
 }
 
 export function SourceMessageModal(props: SourceMessageModalProps) {
@@ -271,7 +234,12 @@ export function SourceMessageModal(props: SourceMessageModalProps) {
             <span>Henter hele tråden fra Aula…</span>
           </p>
         )}
-        {detailNote && (
+        {activeSensitive403 && (
+          <Sensitive403FallbackCard
+            onOpenAula={() => props.onOpenUrl(AULA_MESSAGES_WEB_URL)}
+          />
+        )}
+        {detailNote && !activeSensitive403 && (
           <p class="rounded-xl border border-ochre-border bg-ochre-tint px-3.5 py-2.5 text-sm font-medium text-ochre-ink">
             {detailNote}
           </p>

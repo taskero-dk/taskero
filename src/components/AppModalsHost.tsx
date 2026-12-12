@@ -5,6 +5,8 @@ import { BetaReportModal } from "./BetaReportModal.tsx";
 import { BetaSnapshotPromptModal } from "./BetaSnapshotPromptModal.tsx";
 import { BetaWelcomeModal } from "./BetaWelcomeModal.tsx";
 import { IntakeModal } from "./IntakeModal.tsx";
+import { ManualReminderModal } from "./ManualReminderModal.tsx";
+import { ManualRemindersSheet } from "./ManualRemindersSheet.tsx";
 import { MissedActionModal } from "./MissedActionModal.tsx";
 import { SourceMessageModal } from "./SourceMessageModal.tsx";
 
@@ -80,6 +82,33 @@ export function AppModalsHost({
         onOpenUrl={(url) => void bridge.openExternalUrl(url)}
         onScanAttachment={c.handleScanAttachment}
         onThreadDetailLoaded={c.handleThreadDetailLoaded}
+      />
+
+      <ManualReminderModal
+        open={c.manual.modalOpen}
+        todayIso={c.todayIso}
+        childrenList={state.children}
+        childWeekSchedules={state.childWeekSchedules}
+        editingRule={c.manual.editingRule}
+        defaultChild={c.manual.defaultChild}
+        onClose={c.manual.closeModal}
+        onSave={c.manual.saveDraft}
+        onDelete={c.manual.removeRule}
+      />
+
+      <ManualRemindersSheet
+        open={c.manual.sheetOpen}
+        todayIso={c.todayIso}
+        rules={c.manual.rules}
+        onClose={c.manual.closeManagerSheet}
+        onCreateNew={() => {
+          c.manual.closeManagerSheet();
+          c.manual.openCreateModal(c.selectedChild);
+        }}
+        onQuickAddPreset={c.manual.saveDraft}
+        onEdit={c.manual.openEditModal}
+        onTogglePause={c.manual.togglePause}
+        onDelete={c.manual.removeRule}
       />
     </>
   );

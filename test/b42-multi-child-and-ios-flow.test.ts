@@ -264,8 +264,19 @@ describe("Build 42 3-sibling mixed household audit & iOS WebKit parity", () => {
       inp.value = "Ugeplan manglede torsdag";
       inp.dispatch("input");
       await flush();
-      const btn = find(root, "BUTTON").find((b) => txt(b).includes("Send"));
-      must(btn).dispatch("click");
+      const triggerBtn = find(root, "BUTTON").find((b) =>
+        txt(b).toLowerCase().includes("ugerapport"),
+      );
+      must(triggerBtn).dispatch("click");
+      await flush();
+      // Preview modal must open BEFORE any network call is sent.
+      expect(posted.filter((p) => p.method === "aulaHttpRequest")).toHaveLength(
+        0,
+      );
+      const confirmBtn = find(root, "BUTTON").find((b) =>
+        txt(b).includes("Bekræft"),
+      );
+      must(confirmBtn).dispatch("click");
       await flush();
       const req = JSON.parse(
         posted.find((p) => p.method === "aulaHttpRequest")?.argsJson ?? "{}",

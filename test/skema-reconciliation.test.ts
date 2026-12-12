@@ -114,7 +114,7 @@ describe("Taskero skema/ugeplan reconciliation (Sections 1, 3, 4, 5)", () => {
     ]);
   });
 
-  it("detects silent PE cancellation when Idræt/IDR is in Skoleskema but absent from substantive Ugeplan", () => {
+  it("keeps timetable PE gear intact when Idræt/IDR is omitted from Ugeplan without explicit cancellation", () => {
     const almaDoc = makeDoc({
       id: "EasyIQ:alma:w49",
       childName: "Alma",
@@ -157,18 +157,18 @@ describe("Taskero skema/ugeplan reconciliation (Sections 1, 3, 4, 5)", () => {
       actionSourceMap: sourceMap,
       actionProducedBy: {},
     });
-    expect(res.silentPeAlerts).toHaveLength(1);
-    const alert = res.silentPeAlerts[0];
-    expect(alert).toMatchObject({
-      child: "Alma",
-      date: "2026-12-02",
-      type: "aendring",
-      title: "Ingen idræt i ugeplanen (står i skemaet)",
-    });
-    expect(sourceMap[alert?.id ?? ""]).toBe("uge:EasyIQ:alma:w49");
+    expect(res.silentPeAlerts).toHaveLength(0);
     expect(
-      res.actions.some((a) => a.child === "Alma" && /idrætstøj/i.test(a.title)),
+      res.actions.some((a) => /ingen idræt i ugeplanen/i.test(a.title)),
     ).toBe(false);
+    expect(
+      res.actions.some(
+        (a) =>
+          a.child === "Alma" &&
+          a.date === "2026-12-02" &&
+          a.title === "Husk idrætstøj (fra skema)",
+      ),
+    ).toBe(true);
     expect(
       res.actions.some(
         (a) => a.child === "Emil" && a.title === "Husk idrætstøj (fra skema)",

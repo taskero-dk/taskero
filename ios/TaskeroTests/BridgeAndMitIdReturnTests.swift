@@ -50,8 +50,50 @@ final class BridgeAndMitIdReturnTests: XCTestCase {
 
         let devInfo = dispatcher.executeSyncMethod(method: "getDeviceInfo", args: [:]) as? [String: Any]
         XCTAssertEqual(devInfo?["platform"] as? String, "ios")
-        XCTAssertEqual(devInfo?["appVersion"] as? String, "0.3.14")
-        XCTAssertEqual(devInfo?["versionCode"] as? Int, 53)
+        XCTAssertEqual(devInfo?["appVersion"] as? String, "0.3.20")
+        XCTAssertEqual(devInfo?["versionCode"] as? Int, 60)
+    }
+
+    func testBetaFeedbackReminderNotifierAndDispatcherParity() {
+        let nowMs: Int64 = 1_796_655_600_000
+        let dayMs: Int64 = 24 * 3_600_000
+        let cphHour = 17
+        XCTAssertFalse(
+            BetaFeedbackReminderNotifier.shouldPostReminder(
+                isBetaOrPioneer: false, hasAulaSession: true, notificationsPermitted: true,
+                firstSeenAtMs: nowMs - 2 * dayMs, lastPromptedAtMs: 0, lastSubmittedAtMs: 0,
+                nowMs: nowMs, copenhagenHour: cphHour
+            )
+        )
+        XCTAssertFalse(
+            BetaFeedbackReminderNotifier.shouldPostReminder(
+                isBetaOrPioneer: true, hasAulaSession: true, notificationsPermitted: true,
+                firstSeenAtMs: nowMs - 3_600_000, lastPromptedAtMs: 0, lastSubmittedAtMs: 0,
+                nowMs: nowMs, copenhagenHour: cphHour
+            )
+        )
+        XCTAssertFalse(
+            BetaFeedbackReminderNotifier.shouldPostReminder(
+                isBetaOrPioneer: true, hasAulaSession: true, notificationsPermitted: true,
+                firstSeenAtMs: nowMs - 5 * dayMs, lastPromptedAtMs: 0, lastSubmittedAtMs: 0,
+                nowMs: nowMs, copenhagenHour: 11
+            )
+        )
+        XCTAssertTrue(
+            BetaFeedbackReminderNotifier.shouldPostReminder(
+                isBetaOrPioneer: true, hasAulaSession: true, notificationsPermitted: true,
+                firstSeenAtMs: nowMs - 5 * dayMs, lastPromptedAtMs: nowMs - 85 * 3_600_000, lastSubmittedAtMs: 0,
+                nowMs: nowMs, copenhagenHour: cphHour
+            )
+        )
+
+        let services = TaskeroNativeServices()
+        let dispatcher = TaskeroBridgeDispatcher(services: services, uiHost: nil, webViewProvider: { nil })
+        services.store.setPendingBetaFeedbackPrompt(true)
+        XCTAssertEqual(dispatcher.executeSyncMethod(method: "consumePendingBetaFeedbackPrompt", args: [:]) as? Bool, true)
+        XCTAssertEqual(dispatcher.executeSyncMethod(method: "consumePendingBetaFeedbackPrompt", args: [:]) as? Bool, false)
+        XCTAssertEqual(dispatcher.executeSyncMethod(method: "recordBetaFeedbackSubmitted", args: [:]) as? Bool, true)
+        XCTAssertGreaterThan(services.store.getBetaFeedbackLastSubmittedAtMs(), 0)
     }
 
     func testMitIdAppSwitchRewritesBrowserCallbackParamsToTaskeroReturn() {

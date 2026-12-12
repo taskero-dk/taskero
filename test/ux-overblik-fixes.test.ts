@@ -174,7 +174,9 @@ describe("Overblik & dual-date UX fixes", () => {
         onOpenUrl: noop,
       }),
     );
-    expect(html).toContain("Frist overskredet (d. 4/12)");
+    expect(html).toContain("Betaling var d. 4/12");
+    expect(html).toContain("Betalt ✓");
+    expect(html).not.toContain("Frist overskredet");
     expect(html).toContain("Kopieret - husk at trykke Udført efter betaling");
     expect(html).toContain("Åbn SMS-svar (22334455)");
     expect(html).not.toContain("1-klik SMS SU");
@@ -321,7 +323,7 @@ describe("Overblik & dual-date UX fixes", () => {
         const trg = walk(root).find(
           (n) => n.attrs["aria-label"] === "Flere handlinger",
         );
-        expect(trg?.attrs.class).toContain("h-9 w-9");
+        expect(trg?.attrs.class).toContain("min-h-[44px] min-w-[44px]");
 
         const menuProps = {
           action: act,
@@ -335,7 +337,7 @@ describe("Overblik & dual-date UX fixes", () => {
         await put(h(ActionCardMenu, menuProps));
         const btns = walk(root).filter((n) => n.tagName === "BUTTON");
         expect(btns.length).toBeGreaterThanOrEqual(6);
-        for (const b of btns) expect(b.attrs.class).toContain("min-h-[40px]");
+        for (const b of btns) expect(b.attrs.class).toContain("min-h-[44px]");
         expect(await tap("Del med medforælder")).toBe(true);
         expect(walk(root).some((n) => n.attrs.role === "alert")).toBe(true);
 

@@ -17,31 +17,31 @@ function expectTokens(text: string, tokens: string[]): void {
   }
 }
 
-describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
-  it("aligns version 0.3.14 / build 54 across JS, Android Gradle, XcodeGen, Info.plists, and bridge", () => {
+describe("taskero-mobile iOS v0.3.20 parity & Guideline 3.1.1 guards", () => {
+  it("aligns version 0.3.20 / build 60 across JS, Android Gradle, XcodeGen, Info.plists, and bridge", () => {
     const pkg = JSON.parse(readMobile("package.json")) as { version?: string };
-    expect(pkg.version).toBe("0.3.14");
+    expect(pkg.version).toBe("0.3.20");
 
     const gradle = readMobile("android/app/build.gradle.kts");
     const gradleCodeMatch = /\bversionCode\s*=\s*(\d+)/.exec(gradle);
     const gradleNameMatch = /\bversionName\s*=\s*"([^"]+)"/.exec(gradle);
     const gradleVersionCode = Number(gradleCodeMatch?.[1] ?? NaN);
-    expect(gradleVersionCode).toBe(54);
-    expect(gradleNameMatch?.[1]).toBe("0.3.14-beta");
+    expect(gradleVersionCode).toBe(60);
+    expect(gradleNameMatch?.[1]).toBe("0.3.20-beta");
 
-    expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(54);
-    expect(fbApi.APP_VERSION).toBe("0.3.14-beta");
-    expect(fbApi.APP_VERSION_CODE).toBe(54);
+    expect(APP_VERSION).toBe("0.3.20-beta");
+    expect(APP_VERSION_CODE).toBe(60);
+    expect(fbApi.APP_VERSION).toBe("0.3.20-beta");
+    expect(fbApi.APP_VERSION_CODE).toBe(60);
 
     const projectYml = readMobile("ios/project.yml");
     const iosBuildMatch = /CURRENT_PROJECT_VERSION:\s*"(\d+)"/.exec(projectYml);
     const iosBuildVersion = iosBuildMatch?.[1] ?? "";
     expectTokens(projectYml, [
-      'MARKETING_VERSION: "0.3.14"',
-      'CURRENT_PROJECT_VERSION: "54"',
+      'MARKETING_VERSION: "0.3.20"',
+      'CURRENT_PROJECT_VERSION: "60"',
     ]);
-    expect(iosBuildVersion).toBe("54");
+    expect(iosBuildVersion).toBe("60");
 
     for (const plistPath of [
       "ios/Taskero/Info.plist",
@@ -62,12 +62,12 @@ describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
     );
     const swiftVersionCode = Number(swiftCodeMatch?.[1] ?? NaN);
     expectTokens(dispatcherSwift, [
-      '"0.3.14"',
-      "54",
+      '"0.3.20"',
+      "60",
       '"appVersion":',
       '"versionCode":',
     ]);
-    expect(swiftVersionCode).toBe(54);
+    expect(swiftVersionCode).toBe(60);
 
     // Cross-platform lockstep rule: Android versionCode === JS APP_VERSION_CODE === iOS CURRENT_PROJECT_VERSION
     expect(gradleVersionCode).toBe(APP_VERSION_CODE);
@@ -190,14 +190,14 @@ describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
     ]);
   });
 
-  it("covers v0.3.14 parity in XCTest and 2-step slip confirmation in XCUITest", () => {
+  it("covers v0.3.20 parity in XCTest and 2-step slip confirmation in XCUITest", () => {
     expectTokens(
       readMobile("ios/TaskeroTests/BridgeAndMitIdReturnTests.swift"),
       [
         '"appVersion"',
-        '"0.3.14"',
+        '"0.3.20"',
         '"versionCode"',
-        "53",
+        "60",
         "IosUrlAndImageHelper.normalizeExternalUrl",
         "IosUrlAndImageHelper.normalizeImageOrientationUp",
         "https://taskero.dk/mitid-return?ok=1",
@@ -233,7 +233,7 @@ describe("taskero-mobile iOS v0.3.14 parity & Guideline 3.1.1 guards", () => {
       .join("\n");
 
     expectTokens(jsBundle, [
-      "0.3.14-beta",
+      "0.3.20-beta",
       "Indscan seddel eller del tekst",
       "Gennemgå udtrukne felter",
       "Bekræft oplysninger fra seddel",

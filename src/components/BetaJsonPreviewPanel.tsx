@@ -6,11 +6,12 @@ import { APP_VERSION } from "../auth/beta-feedback-api.ts";
 import { getRegisteredLiveState } from "../local-backup-helper.ts";
 import type { TaskeroAppState } from "../types.ts";
 
-/** Builds the anonymized JSON preview matching what BetaSnapshotPromptModal sends. */
+/** Builds the anonymized JSON preview matching what snapshot modals send. */
 export function buildSnapshotPreviewJson(params: {
   state?: TaskeroAppState | null;
   todayIso?: string;
   note?: string;
+  reasonCode?: "benchmark_capture" | "weekly_pioneer_feedback";
 }): string {
   let resolvedState: TaskeroAppState | null =
     params.state ?? getRegisteredLiveState();
@@ -22,11 +23,6 @@ export function buildSnapshotPreviewJson(params: {
     }
   }
   const cleanNote = params.note?.trim().slice(0, 240) || undefined;
-  const noteParts = [
-    "anonymized=true",
-    "excludePrivateThreads=true",
-    ...(cleanNote ? [cleanNote] : []),
-  ];
   const today = params.todayIso ?? todayInCopenhagen();
   const payload = resolvedState
     ? buildBenchmarkBundlePayload(resolvedState, today, true, {
@@ -41,11 +37,14 @@ export function buildSnapshotPreviewJson(params: {
           note: "Indeholder skrubbede ugeplaner, opslag, tråde, bilagsudsnit, komme/gå-status og støjfilter.",
         },
       };
+  const itemData = payload.itemData as { userNote?: string } | undefined;
+  const safeNote = cleanNote ? (itemData?.userNote ?? cleanNote) : "";
+  const noteParts = ["anonymized=true", ...(safeNote ? [safeNote] : [])];
   return JSON.stringify(
     {
       appVersion: APP_VERSION,
       itemKind: "sync_snapshot",
-      reasonCode: "benchmark_capture",
+      reasonCode: params.reasonCode ?? "benchmark_capture",
       assignedChild: null,
       expectedChild: null,
       note: noteParts.join(" | "),

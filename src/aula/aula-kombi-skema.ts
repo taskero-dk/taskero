@@ -198,7 +198,12 @@ function scanDoc(
 }
 
 function isSilentDocSet(cDocs: UgeplanDocument[]): boolean {
-  if (!cDocs.some((d) => d.provider !== "Huskelisten")) return false;
+  if (
+    !cDocs.some(
+      (d) => d.provider !== "Huskelisten" && d.provider !== "EasyIQ Opgaver",
+    )
+  )
+    return false;
   const txt = cDocs
     .map(
       (d) =>

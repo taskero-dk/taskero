@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "dk.taskero.app"
-    compileSdk = 35
+    compileSdk = 36
 
     buildFeatures {
         buildConfig = true
@@ -30,9 +30,9 @@ android {
     defaultConfig {
         applicationId = "dk.taskero.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 54
-        versionName = "0.3.14-beta"
+        targetSdk = 36
+        versionCode = 60
+        versionName = "0.3.20-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

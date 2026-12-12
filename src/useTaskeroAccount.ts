@@ -13,6 +13,10 @@ import {
   confirmMobileLoginCode,
   requestMobileLoginCode,
 } from "./auth/taskero-login-code-api.ts";
+import {
+  confirmMobileSignupCode,
+  requestMobileSignupCode,
+} from "./auth/taskero-mobile-signup-api.ts";
 import type { TaskeroBridge } from "./bridge/native-bridge.ts";
 import type { TaskeroAccountState } from "./types.ts";
 
@@ -35,6 +39,8 @@ export interface TaskeroAccountController {
   ) => Promise<boolean>;
   requestLoginCode: (email: string) => Promise<string | null>;
   confirmLoginCode: (email: string, code: string) => Promise<boolean>;
+  requestMobileSignup: (email: string) => Promise<string | null>;
+  confirmMobileSignup: (email: string, code: string) => Promise<boolean>;
   changePassword: (
     currentPassword: string,
     newPassword: string,
@@ -155,6 +161,22 @@ export function useTaskeroAccount(
     }, false);
   }
 
+  async function requestMobileSignup(email: string): Promise<string | null> {
+    return runBusy(() => requestMobileSignupCode(bridge, email), null);
+  }
+
+  async function confirmMobileSignup(
+    email: string,
+    code: string,
+  ): Promise<boolean> {
+    return runBusy(async () => {
+      const next = await confirmMobileSignupCode(bridge, email, code);
+      setAccount(next);
+      setDemoPreview(false);
+      return true;
+    }, false);
+  }
+
   async function requestPasswordReset(email: string): Promise<string | null> {
     return runBusy(() => requestMobilePasswordReset(bridge, email), null);
   }
@@ -236,6 +258,8 @@ export function useTaskeroAccount(
     confirmPasswordReset,
     requestLoginCode,
     confirmLoginCode,
+    requestMobileSignup,
+    confirmMobileSignup,
     changePassword,
     deleteAccount,
     clearError: () => setError(null),

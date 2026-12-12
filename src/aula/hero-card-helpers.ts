@@ -1,6 +1,7 @@
 import {
   addDaysIso,
   type ExtractedAction,
+  formatPickedUpShort,
   type ItemType,
   parseIsoParts,
 } from "skole-parser";
@@ -103,14 +104,17 @@ export function formatPresencePillText(p: ChildPresence): string {
     `${p.childName}: ${p.statusLabel}${!isUnarrived && p.location ? ` (${p.location})` : ""}`,
   ];
   if (!isUnarrived && p.checkInTime && !p.isPickedUp) {
-    parts.push(`Ind ${p.checkInTime}`);
+    parts.push(`Tjekket ind: ${p.checkInTime}`);
   }
+  const shortExitWith = formatPickedUpShort(p.exitWith);
   if (!isUnarrived && p.checkOutTime) {
-    parts.push(`${p.checkOutTime}${p.exitWith ? ` ${p.exitWith}` : ""}`);
+    parts.push(`${p.checkOutTime}${shortExitWith ? ` ${shortExitWith}` : ""}`);
   } else if (p.exitTime) {
-    parts.push(`Hentes ${p.exitTime}${p.exitWith ? ` (${p.exitWith})` : ""}`);
-  } else if (p.exitWith) {
-    parts.push(`Henter: ${p.exitWith}`);
+    parts.push(
+      `Hentes ${p.exitTime}${shortExitWith ? ` (${shortExitWith})` : ""}`,
+    );
+  } else if (shortExitWith) {
+    parts.push(`Henter: ${shortExitWith}`);
   }
   if (p.spareTimeActivity) parts.push(p.spareTimeActivity);
   if (!isUnarrived && p.sleepSummary) parts.push(`Lur ${p.sleepSummary}`);

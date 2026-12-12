@@ -14,6 +14,10 @@ class AulaHttpBridge(private val store: AulaSessionStore) {
 
     private val scopedCookies = ConcurrentHashMap<String, MutableMap<String, String>>()
 
+    fun clearScopedCookies() {
+        scopedCookies.clear()
+    }
+
     data class HttpResult(
         val status: Int,
         val bodyText: String,

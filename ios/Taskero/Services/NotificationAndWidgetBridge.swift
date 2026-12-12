@@ -14,9 +14,11 @@ public final class NotificationAndWidgetBridge: NSObject, UNUserNotificationCent
     private static let reauthNotificationId = "taskero_reauth_needed"
 
     private let onPackAck: (String) -> Void
+    private let onBetaFeedbackTap: (() -> Void)?
 
-    public init(onPackAck: @escaping (String) -> Void) {
+    public init(onPackAck: @escaping (String) -> Void, onBetaFeedbackTap: (() -> Void)? = nil) {
         self.onPackAck = onPackAck
+        self.onBetaFeedbackTap = onBetaFeedbackTap
         super.init()
     }
 
@@ -158,8 +160,11 @@ public final class NotificationAndWidgetBridge: NSObject, UNUserNotificationCent
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if Self.handledActionIds.contains(response.actionIdentifier),
-           let actionId = response.notification.request.content.userInfo["actionId"] as? String,
+        let info = response.notification.request.content.userInfo
+        if info["openBetaFeedbackPrompt"] as? Bool == true {
+            onBetaFeedbackTap?()
+        } else if Self.handledActionIds.contains(response.actionIdentifier),
+           let actionId = info["actionId"] as? String,
            !actionId.isEmpty {
             TaskeroAppGroup.markWidgetItemDone(actionId: actionId)
             WidgetCenter.shared.reloadAllTimelines()

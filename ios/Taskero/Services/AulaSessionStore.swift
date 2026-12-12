@@ -10,6 +10,7 @@ public final class AulaSessionStore {
     private static let accessTokenKey = "aula_access_token"
     private static let refreshTokenKey = "aula_refresh_token"
     private static let acctTokenKey = "taskero_acct_token"
+    private static let acctEmailKey = "taskero_acct_email"
 
     private let secrets: SecretStoreProtocol
     private let defaults: UserDefaults
@@ -117,6 +118,7 @@ public final class AulaSessionStore {
         defer { stateLock.unlock() }
         TaskeroAppGroup.writeAtomicText("", fileName: Self.appStateFileName, root: fileRoot)
         TaskeroAppGroup.writeAtomicText("", fileName: Self.sfoLogFileName, root: fileRoot)
+        TaskeroAppGroup.clearWidgetAndShareState(root: fileRoot, defaults: defaults)
         if let attachmentsRoot {
             AttachmentFileHelper.clearCache(baseDir: attachmentsRoot)
         } else if fileRoot == nil {
@@ -179,7 +181,8 @@ public final class AulaSessionStore {
         let checkedMs = (json["checkedAtMs"] as? NSNumber)?.int64Value ?? nowMs
 
         secrets.set(token, forKey: Self.acctTokenKey)
-        defaults.set(json["email"] as? String ?? "", forKey: "acct_email")
+        secrets.set(json["email"] as? String ?? "", forKey: Self.acctEmailKey)
+        defaults.removeObject(forKey: "acct_email")
         defaults.set(json["plan"] as? String ?? "trial_5d", forKey: "acct_plan")
         defaults.set(json["planLabel"] as? String ?? "", forKey: "acct_plan_label")
         defaults.set(json["expiresAt"] as? String ?? "", forKey: "acct_expires_iso")
@@ -191,11 +194,11 @@ public final class AulaSessionStore {
     }
 
     public func clearTaskeroAccount() {
-        secrets.removeAll(keys: [Self.acctTokenKey])
+        secrets.removeAll(keys: [Self.acctTokenKey, Self.acctEmailKey])
         for key in [
             "acct_email", "acct_plan", "acct_plan_label", "acct_expires_iso",
             "acct_expires_ms", "acct_prorata_dkk", "acct_checked_ms",
-            "acct_beta_founder", "acct_lifetime"
+            "acct_beta_founder", "acct_lifetime", "beta_feedback_pending"
         ] {
             defaults.removeObject(forKey: key)
         }
@@ -215,13 +218,65 @@ public final class AulaSessionStore {
         return expMs > nowMs
     }
 
+    public func isBetaOrPioneerAccount() -> Bool {
+        if defaults.bool(forKey: "acct_beta_founder") { return true }
+        let plan = defaults.string(forKey: "acct_plan") ?? ""
+        let label = defaults.string(forKey: "acct_plan_label") ?? ""
+        return plan == "school_pioneer" || label.localizedCaseInsensitiveContains("pioner")
+    }
+
+    public func ensureBetaFeedbackFirstSeen(nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Int64 {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        let existing = (defaults.object(forKey: "beta_feedback_first_seen_ms") as? NSNumber)?.int64Value ?? 0
+        if existing > 0 { return existing }
+        if nowMs <= 0 { return 0 }
+        defaults.set(NSNumber(value: nowMs), forKey: "beta_feedback_first_seen_ms")
+        return nowMs
+    }
+
+    public func getBetaFeedbackLastPromptedAtMs() -> Int64 {
+        (defaults.object(forKey: "beta_feedback_last_prompted_at_ms") as? NSNumber)?.int64Value ?? 0
+    }
+
+    public func setBetaFeedbackLastPromptedAtMs(_ ms: Int64) {
+        defaults.set(NSNumber(value: ms), forKey: "beta_feedback_last_prompted_at_ms")
+    }
+
+    public func getBetaFeedbackLastSubmittedAtMs() -> Int64 {
+        (defaults.object(forKey: "beta_feedback_last_submitted_at_ms") as? NSNumber)?.int64Value ?? 0
+    }
+
+    public func recordBetaFeedbackSubmitted(nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
+        defaults.set(NSNumber(value: nowMs), forKey: "beta_feedback_last_submitted_at_ms")
+        defaults.set(false, forKey: "beta_feedback_pending")
+    }
+
+    public func setPendingBetaFeedbackPrompt(_ pending: Bool) {
+        defaults.set(pending, forKey: "beta_feedback_pending")
+    }
+
+    public func consumePendingBetaFeedbackPrompt() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        let pending = defaults.bool(forKey: "beta_feedback_pending")
+        if pending { defaults.set(false, forKey: "beta_feedback_pending") }
+        return pending
+    }
+
     public func getTaskeroAccountDict() -> [String: Any]? {
         guard let token = getTaskeroAccountToken(), !token.isEmpty else { return nil }
         let expiresMs = (defaults.object(forKey: "acct_expires_ms") as? NSNumber)?.int64Value ?? 0
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        var email = secrets.get(Self.acctEmailKey) ?? ""
+        if email.isEmpty, let legacy = defaults.string(forKey: "acct_email"), !legacy.isEmpty {
+            email = legacy
+            secrets.set(legacy, forKey: Self.acctEmailKey)
+            defaults.removeObject(forKey: "acct_email")
+        }
         return [
             "token": token,
-            "email": defaults.string(forKey: "acct_email") ?? "",
+            "email": email,
             "plan": defaults.string(forKey: "acct_plan") ?? "trial_5d",
             "planLabel": defaults.string(forKey: "acct_plan_label") ?? "",
             "expiresAt": defaults.string(forKey: "acct_expires_iso") ?? "",

@@ -1,8 +1,4 @@
-import {
-  addDaysIso,
-  type ExtractedAction,
-  parseIsoParts,
-} from "skole-parser";
+import { addDaysIso, type ExtractedAction } from "skole-parser";
 import { useState } from "preact/hooks";
 import {
   toCopenhagenDateIso,
@@ -12,23 +8,37 @@ import {
   buildCalendarSlimEvents,
   buildMonthCalendarGrid,
   type CalendarSlimEvent,
-  type CalendarSlimKind,
   formatDanishMonthYear,
   shiftYearMonth,
 } from "../aula/calendar-events-model.ts";
+import type { ChildWeekScheduleMap } from "../aula/samvaer-schedule.ts";
+import type { HoldsportState } from "../holdsport/holdsport-types.ts";
+import type { ManualReminderRule } from "../manual/manual-reminders-types.ts";
 import type {
   ClassmateBirthday,
   MeetingItem,
   UserNoiseProfile,
 } from "../types.ts";
+import {
+  BDAY_PREF_KEY,
+  CAL_CLASSES as C,
+  formatAgendaHeader,
+  formatCalendarEventDetail,
+  KIND_STYLE,
+  readSyncBanner,
+  WEEKDAYS,
+} from "./calendar-events-helpers.ts";
 import { CalendarIcon } from "./Icons.tsx";
 
 export interface CalendarEventsTabProps {
   todayIso: string;
   actions: ExtractedAction[];
+  manualReminders?: readonly ManualReminderRule[];
+  childWeekSchedules?: ChildWeekScheduleMap;
   checkedActionIds?: string[];
   meetings?: MeetingItem[];
   birthdays?: ClassmateBirthday[];
+  holdsportState?: HoldsportState | null;
   noiseProfile?: UserNoiseProfile;
   selectedChild: string;
   autoCalendarSync?: boolean;
@@ -37,70 +47,6 @@ export interface CalendarEventsTabProps {
   onOpenActionSource?: (action: ExtractedAction) => void;
   canOpenActionSource?: (action: ExtractedAction) => boolean;
   onOpenCalendarSettings?: () => void;
-}
-
-const BDAY_PREF_KEY = "taskero-cal-show-birthdays";
-const WEEKDAYS = "Man,Tir,Ons,Tor,Fre,Lør,Søn".split(",");
-const W_DAYS = "søn,man,tir,ons,tor,fre,lør".split(",");
-
-const KIND_STYLE: Record<CalendarSlimKind, [string, string]> = {
-  aendring: ["bg-clay-tint text-clay-ink border-clay", "border-l-clay"],
-  deadline: ["bg-clay-tint text-clay-ink border-clay", "border-l-clay"],
-  tur: ["bg-pine-soft text-pine-soft-ink border-pine", "border-l-pine"],
-  meeting: ["bg-pine-soft text-pine-soft-ink border-pine", "border-l-pine"],
-  foedselsdag: ["bg-ochre-tint text-ochre-ink border-ochre", "border-l-ochre"],
-  husk: ["bg-brand-tint text-brand-tint-ink border-brand", "border-l-brand"],
-};
-
-const C = {
-  card: "paper-card rounded-[20px] border border-hairline bg-card p-3",
-  nav: "flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-tinted text-xs font-semibold text-ink transition hover:bg-card",
-  cell: "flex min-h-[62px] min-w-0 flex-col items-stretch gap-0.5 border-r border-b border-hairline p-0.5 text-left transition",
-  slim: "h-[15px] w-full truncate rounded-[4px] border-l-2 px-1 text-[9px] font-semibold leading-[15px]",
-  chip: "shrink-0 rounded-md bg-tinted px-1.5 py-0.5 text-[10px] font-semibold text-ink",
-};
-
-function readSyncBanner(p: CalendarEventsTabProps): [boolean, string] {
-  let st: Record<string, unknown> = {};
-  try {
-    const raw = globalThis.localStorage?.getItem("taskero_mobile_state_v1");
-    if (raw) st = JSON.parse(raw) || {};
-  } catch {}
-  const pick = <K extends keyof CalendarEventsTabProps>(k: K) =>
-    p[k] === undefined ? st[k] : p[k];
-  const cal = pick("selectedCalendarId");
-  const ok = Boolean(pick("autoCalendarSync") && cal);
-  const res = pick("lastCalendarSyncResult");
-  let extra = "";
-  if (ok && typeof res === "string" && res) extra = ` · ${res}`;
-  else if (!ok && cal) extra = " (kun manuel synk)";
-  return [
-    ok,
-    `Google/Apple-kalendersynk: ${ok ? "Aktiv ✓" : "Slået fra"}${extra}`,
-  ];
-}
-
-function formatAgendaHeader(dateIso: string, todayIso: string): string {
-  const p = parseIsoParts(dateIso);
-  if (!p) return dateIso;
-  const w =
-    W_DAYS[new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()] ?? "";
-  if (dateIso === todayIso) return `I dag · ${w} ${p.day}/${p.month}`;
-  const yr = todayIso.startsWith(String(p.year)) ? "" : ` ${p.year}`;
-  return `${w.charAt(0).toUpperCase()}${w.slice(1)} ${p.day}/${p.month}${yr}`;
-}
-
-function evDetail(ev: CalendarSlimEvent, todayIso: string, syncOn: boolean) {
-  const strip = ev.action?.quote || ev.subtitle;
-  if (!ev.meeting) return ev.action?.quote ? `“${ev.action.quote}”` : strip;
-  const t = ev.timeLabel ? ` kl. ${ev.timeLabel}` : "";
-  const extra = [
-    strip,
-    ev.meeting.booked && syncOn ? "Synkes til kalender" : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return `${formatAgendaHeader(ev.dateIso, todayIso)}${t}${extra ? ` · ${extra}` : ""}`;
 }
 
 export function CalendarEventsTab(props: CalendarEventsTabProps) {
@@ -179,7 +125,7 @@ export function CalendarEventsTab(props: CalendarEventsTabProps) {
       type="button"
       aria-pressed={showAll === val}
       onClick={() => setShowAll(val)}
-      class={`rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition ${
+      class={`inline-flex min-h-[40px] items-center rounded-[9px] px-3 py-1.5 text-[11px] font-semibold transition ${
         showAll === val ? "bg-card text-ink shadow-xs" : "text-ink-muted"
       }`}
     >
@@ -210,7 +156,7 @@ export function CalendarEventsTab(props: CalendarEventsTabProps) {
         <button
           type="button"
           onClick={() => props.onOpenCalendarSettings?.()}
-          class="shrink-0 rounded-xl border border-hairline bg-card px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-tinted"
+          class="inline-flex min-h-[44px] shrink-0 items-center rounded-xl border border-hairline bg-card px-3 py-1.5 text-[11px] font-semibold text-ink hover:bg-tinted"
         >
           Kalender-synk →
         </button>
@@ -228,7 +174,7 @@ export function CalendarEventsTab(props: CalendarEventsTabProps) {
               <button
                 type="button"
                 onClick={() => pickMonth(todayYm)}
-                class="ml-1 rounded-xl border border-brand-border bg-brand-tint px-2.5 py-1 text-[11px] font-semibold text-brand-tint-ink"
+                class="ml-1 inline-flex min-h-[44px] items-center rounded-xl border border-brand-border bg-brand-tint px-3 py-1.5 text-[11px] font-semibold text-brand-tint-ink"
               >
                 I dag
               </button>
@@ -254,7 +200,7 @@ export function CalendarEventsTab(props: CalendarEventsTabProps) {
                   );
                 } catch {}
               }}
-              class={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+              class={`inline-flex min-h-[44px] items-center rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
                 showBday
                   ? "border-ochre-border bg-ochre-tint text-ochre-ink"
                   : "border-hairline bg-tinted text-ink-muted"
@@ -347,41 +293,47 @@ export function CalendarEventsTab(props: CalendarEventsTabProps) {
                     {formatAgendaHeader(g.dateIso, todayIso)}
                   </h4>
                 )}
-                {g.items.map((ev, evIdx) => (
-                  <div
-                    key={ev.id}
-                    class={evIdx ? "border-t border-hairline/60" : ""}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onBarTap(ev)}
-                      class={`flex w-full items-center gap-2 border-l-[3.5px] bg-card px-3.5 py-2.5 text-left transition hover:bg-tinted/50 active:bg-tinted/70 ${KIND_STYLE[ev.kind][1]}`}
+                {g.items.map((ev, evIdx) => {
+                  const detail = formatCalendarEventDetail(
+                    ev,
+                    todayIso,
+                    syncActive,
+                  );
+                  return (
+                    <div
+                      key={ev.id}
+                      class={evIdx ? "border-t border-hairline/60" : ""}
                     >
-                      <span class={C.chip}>{ev.child ?? "Fælles"}</span>
-                      {ev.timeLabel && (
-                        <span class="tnum shrink-0 text-[11px] font-semibold text-ink-muted">
-                          {ev.timeLabel}
-                        </span>
-                      )}
-                      <span
-                        class={`tnum min-w-0 flex-1 truncate text-xs font-semibold text-ink ${ev.checked ? "opacity-60 line-through" : ""}`}
+                      <button
+                        type="button"
+                        onClick={() => onBarTap(ev)}
+                        class={`flex w-full items-center gap-2 border-l-[3.5px] bg-card px-3.5 py-2.5 text-left transition hover:bg-tinted/50 active:bg-tinted/70 ${KIND_STYLE[ev.kind][1]}`}
                       >
-                        {ev.title}
-                      </span>
-                      {ev.checked && (
-                        <span class="shrink-0 rounded-md bg-ok-tint px-1.5 py-0.5 text-[10px] font-semibold text-ok-ink">
-                          ✓
+                        <span class={C.chip}>{ev.child ?? "Fælles"}</span>
+                        {ev.timeLabel && (
+                          <span class="tnum shrink-0 text-[11px] font-semibold text-ink-muted">
+                            {ev.timeLabel}
+                          </span>
+                        )}
+                        <span
+                          class={`tnum min-w-0 flex-1 truncate text-xs font-semibold text-ink ${ev.checked ? "opacity-60 line-through" : ""}`}
+                        >
+                          {ev.title}
                         </span>
-                      )}
-                    </button>
-                    {expandedId === ev.id &&
-                      evDetail(ev, todayIso, syncActive) && (
+                        {ev.checked && (
+                          <span class="shrink-0 rounded-md bg-ok-tint px-1.5 py-0.5 text-[10px] font-semibold text-ok-ink">
+                            ✓
+                          </span>
+                        )}
+                      </button>
+                      {expandedId === ev.id && detail && (
                         <div class="mx-3.5 mb-2.5 rounded-xl border border-hairline bg-tinted px-3 py-2 text-[11.5px] text-ink-muted">
-                          {evDetail(ev, todayIso, syncActive)}
+                          {detail}
                         </div>
                       )}
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             ))}
           </div>

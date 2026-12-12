@@ -18,6 +18,7 @@ import { fetchWidgetJwtWithWarning } from "./weekplan-resilience.ts";
 import { fetchDocendo, fetchEasyIqForChild } from "./widget-easyiq-docendo.ts";
 import {
   fetchMeebook,
+  fetchMeebookWeeklyBooks,
   fetchMinUddannelse,
   fetchSystematicMomo,
 } from "./widget-mu-meebook-momo.ts";
@@ -72,7 +73,8 @@ export async function fetchAllProviderWeekplans(params: {
   const muUgeId = MU_UGE_WIDGETS.find((w) => w in params.widgets);
   const muOpgId = MU_OPG_WIDGETS.find((w) => w in params.widgets);
   const hasDocendo = "0057" in params.widgets;
-  const hasMeebook = "0004" in params.widgets;
+  const hasMeebookPlan = "0004" in params.widgets;
+  const hasMeebookBooks = "0003" in params.widgets;
   const hasMomo = "0062" in params.widgets;
 
   const easyBridge = collector.wrapBridge(params.bridge, "EasyIQ");
@@ -93,12 +95,15 @@ export async function fetchAllProviderWeekplans(params: {
     (w) => w in params.widgets,
   );
   const hasAssignmentsEasy = HOMEWORK_EASYIQ_WIDGET_ID in params.widgets;
-  const scopeKids = (wids: Array<string | undefined>) =>
-    filterChildrenForWidgets(wids, params.children, params.widgetInstitutions);
-  const easyChildren = scopeKids(easyIqIds);
-  const muChildren = scopeKids([muUgeId, muOpgId]);
-  const docendoChildren = scopeKids(["0057"]);
-  const meebookChildren = scopeKids(["0004"]);
+  const scopeKids = (wids: Array<string | undefined>, schoolOnly = false) =>
+    filterChildrenForWidgets(wids, params.children, params.widgetInstitutions, {
+      schoolOnly,
+    });
+  const easyChildren = scopeKids(easyIqIds, true);
+  const muChildren = scopeKids([muUgeId, muOpgId], true);
+  const docendoChildren = scopeKids(["0057"], true);
+  const meebookChildren = scopeKids(["0004"], true);
+  const meebookBookChildren = scopeKids(["0003"], true);
   const momoChildren = scopeKids(["0062"]);
   const { getEasyJwt, refreshEasyJwt } = createEasyJwtManager({
     easyBridge,
@@ -132,7 +137,7 @@ export async function fetchAllProviderWeekplans(params: {
   const prefetchAssignments =
     hasAssignmentsEasy &&
     primaryEasyIds.length > 0 &&
-    scopeKids([HOMEWORK_EASYIQ_WIDGET_ID]).length > 0;
+    scopeKids([HOMEWORK_EASYIQ_WIDGET_ID], true).length > 0;
   const [, , muUgeJwt, muOpgJwt, docendoJwt, meebookJwt, momoJwt] =
     await Promise.all([
       easyChildren.length > 0 && easyIqIds[0]
@@ -165,7 +170,7 @@ export async function fetchAllProviderWeekplans(params: {
       getJwt(
         "Meebook",
         meebookBridge,
-        hasMeebook ? "0004" : undefined,
+        hasMeebookPlan ? "0004" : undefined,
         "Meebook",
         meebookChildren.length > 0,
       ),
@@ -201,6 +206,44 @@ export async function fetchAllProviderWeekplans(params: {
     easyCount = easyRes.easyCount;
     easyAnyRouteSucceeded = easyRes.easyAnyRouteSucceeded;
   }
+
+  let activeMeebookJwt = meebookJwt;
+  let activeMeebookBookJwt: string | null = null;
+  let meebookBookJwtPromise: Promise<string | null> | null = null;
+  const refreshedMeebookWidgets = new Set<string>();
+  const getMeebookBookJwt = (): Promise<string | null> => {
+    if (activeMeebookBookJwt) return Promise.resolve(activeMeebookBookJwt);
+    meebookBookJwtPromise ??= getJwt(
+      "Meebook",
+      meebookBridge,
+      "0003",
+      "Meebook (forløb)",
+      true,
+    ).then((tok) => {
+      activeMeebookBookJwt = tok;
+      return tok;
+    });
+    return meebookBookJwtPromise;
+  };
+  const refreshMeebookJwt = async (
+    widgetId: "0004" | "0003",
+  ): Promise<string | null> => {
+    if (refreshedMeebookWidgets.has(widgetId)) return null;
+    refreshedMeebookWidgets.add(widgetId);
+    const fresh = await fetchWidgetJwtWithWarning({
+      bridge: meebookBridge,
+      apiUrl: params.apiUrl,
+      widgetId,
+      providerLabel: widgetId === "0003" ? "Meebook (forløb)" : "Meebook",
+      forceFreshSession: true,
+      onWarning: (w) => addWarning("Meebook", w),
+    });
+    if (fresh) {
+      if (widgetId === "0004") activeMeebookJwt = fresh;
+      else activeMeebookBookJwt = fresh;
+    }
+    return fresh;
+  };
 
   for (const w of weeks) {
     if ((muUgeJwt || muOpgJwt) && muChildren.length > 0) {
@@ -239,10 +282,11 @@ export async function fetchAllProviderWeekplans(params: {
       }
     }
 
-    if (meebookJwt && meebookChildren.length > 0) {
+    const weekMeebookChildIds = new Set<string>();
+    if (activeMeebookJwt && meebookChildren.length > 0) {
       const mbDocs = await fetchMeebook({
         bridge: meebookBridge,
-        jwt: meebookJwt,
+        jwt: activeMeebookJwt,
         guardianUserId: params.guardianUserId,
         institutionCodes: scopeInstCodes(
           meebookChildren,
@@ -251,12 +295,43 @@ export async function fetchAllProviderWeekplans(params: {
         children: meebookChildren,
         isoWeek: w.iso,
         weekKey: w.key,
+        onRefreshJwt: () => refreshMeebookJwt("0004"),
         onWarning: (msg) => addWarning("Meebook", msg),
       });
       for (const d of mbDocs) {
         docs.push(d);
         providers.add(d.provider);
+        weekMeebookChildIds.add(d.childId);
         meebookCount += 1;
+      }
+    }
+    if (hasMeebookBooks && meebookBookChildren.length > 0) {
+      const missingBookChildren = meebookBookChildren.filter(
+        (c) => !weekMeebookChildIds.has(c.id),
+      );
+      if (missingBookChildren.length > 0) {
+        const bookJwt = await getMeebookBookJwt();
+        if (bookJwt) {
+          const bookDocs = await fetchMeebookWeeklyBooks({
+            bridge: meebookBridge,
+            jwt: bookJwt,
+            guardianUserId: params.guardianUserId,
+            institutionCodes: scopeInstCodes(
+              missingBookChildren,
+              params.institutionCodes,
+            ),
+            children: missingBookChildren,
+            isoWeek: w.iso,
+            weekKey: w.key,
+            onRefreshJwt: () => refreshMeebookJwt("0003"),
+            onWarning: (msg) => addWarning("Meebook", msg),
+          });
+          for (const d of bookDocs) {
+            docs.push(d);
+            providers.add(d.provider);
+            meebookCount += 1;
+          }
+        }
       }
     }
 
@@ -289,7 +364,9 @@ export async function fetchAllProviderWeekplans(params: {
       hasEasy: easyIqIds.length > 0 && easyChildren.length > 0,
       hasMu: Boolean(muUgeId || muOpgId) && muChildren.length > 0,
       hasDocendo: hasDocendo && docendoChildren.length > 0,
-      hasMeebook: hasMeebook && meebookChildren.length > 0,
+      hasMeebook:
+        (hasMeebookPlan && meebookChildren.length > 0) ||
+        (hasMeebookBooks && meebookBookChildren.length > 0),
       hasMomo: hasMomo && momoChildren.length > 0,
     },
   });

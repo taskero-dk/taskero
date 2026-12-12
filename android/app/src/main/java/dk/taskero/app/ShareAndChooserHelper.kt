@@ -112,6 +112,12 @@ object ShareAndChooserHelper {
         0
     }
 
+    fun deleteAllCameraFiles(cacheDir: File) {
+        cacheDir.listFiles { f ->
+            f.name.startsWith("seddel_") && f.name.endsWith(".jpg")
+        }?.forEach { it.delete() }
+    }
+
     private fun cleanupStaleCameraFiles(cacheDir: File) {
         val cutoffMs = System.currentTimeMillis() - 60L * 60L * 1000L
         cacheDir.listFiles { f ->

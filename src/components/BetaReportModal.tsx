@@ -67,7 +67,7 @@ export function BetaReportModal({
   );
   const [expectedChild, setExpectedChild] = useState<string>("");
   const [note, setNote] = useState("");
-  const [includeRawDetails, setIncludeRawDetails] = useState(true);
+  const [includeRawDetails, setIncludeRawDetails] = useState(false);
   const [showJson, setShowJson] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -79,13 +79,22 @@ export function BetaReportModal({
     setReasonCode(resolveInitialReportReason(target, initialReasonCode));
     setExpectedChild("");
     setNote("");
-    setIncludeRawDetails(true);
+    setIncludeRawDetails(false);
     setShowJson(false);
     setBusy(false);
     setCopied(false);
     setReportId(null);
     setErrorMsg(null);
   }, [target, initialReasonCode]);
+
+  useEffect(() => {
+    if (!target) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [target, onClose]);
 
   if (!target) return null;
 
@@ -192,7 +201,7 @@ export function BetaReportModal({
             type="button"
             onClick={onClose}
             aria-label="Luk"
-            class="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-hairline bg-tinted text-ink-muted"
+            class="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-hairline bg-tinted text-ink-muted"
           >
             <XIcon class="h-4 w-4" />
           </button>

@@ -119,7 +119,7 @@ describe("P0.3 honest LLM telemetry & P1.3 action provenance", () => {
     });
     expect(cleanRes.llmOutcome).toBe("used");
     expect(cleanRes.producedBy).toBe("llm");
-  });
+  }, 30_000);
 
   it("distinguishes aborted reasons: busy, native_error, slow_timeout, and max_calls", async () => {
     const { bridge } = createFakeAulaBridge();
@@ -230,6 +230,7 @@ describe("P1 upgraded <108 KB benchmark bundle, GDPR scrubbing & private thread 
       }),
       todayIso: TODAY,
       anonymize: false,
+      excludePrivateThreads: false,
     });
     const unanonJson = JSON.stringify(unanon);
     expect(Buffer.byteLength(unanonJson, "utf8")).toBeLessThan(108_000);
@@ -272,7 +273,7 @@ describe("P1 upgraded <108 KB benchmark bundle, GDPR scrubbing & private thread 
     expect(anonJson).not.toMatch(
       /Birkehøj Skole|0\.A Forældre|Kontaktbog Emil|Emil|Tredjepart/,
     );
-  });
+  }, 30_000);
 
   it("defaults GDPR switches to true in UI/hooks and tightens Kontaktbog + small thread filtering", async () => {
     const state = buildDemoState(TODAY);

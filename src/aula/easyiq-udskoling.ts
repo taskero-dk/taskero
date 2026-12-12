@@ -228,6 +228,21 @@ export async function fetchDualEasyIqWeekplans(params: {
       };
 
       await Promise.all([runPrimary(), run0128()]);
+      if (
+        w.key === "denne_uge" &&
+        has0128 &&
+        child.institutionCode &&
+        skippedWidgetChildPairs.has(
+          `${HOMEWORK_EASYIQ_WIDGET_ID}|${child.id}`,
+        ) &&
+        primaryIds.every((pid) =>
+          skippedWidgetInstPairs.has(`${pid}|${child.institutionCode}`),
+        )
+      ) {
+        skippedWidgetInstPairs.add(
+          `${HOMEWORK_EASYIQ_WIDGET_ID}|${child.institutionCode}`,
+        );
+      }
     }
 
     if (

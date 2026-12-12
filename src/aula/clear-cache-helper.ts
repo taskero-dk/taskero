@@ -57,6 +57,7 @@ export async function executeClearCacheAndReload(params: {
   onReloadSync: () => Promise<void>;
 }): Promise<TaskeroAppState> {
   await params.bridge.consumeNativeCheckedIds().catch(() => []);
+  await params.bridge.clearAttachmentCache?.().catch(() => undefined);
   const cleared = buildClearedCacheState(
     params.prevState,
     params.clearManualSlips,

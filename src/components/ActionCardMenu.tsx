@@ -4,6 +4,10 @@ import { unwrapBaseAction } from "../aula/action-milestones.ts";
 import { shareActionWithParent } from "../aula/share-summary.ts";
 import type { BetaReportReasonCode } from "../aula/telemetry-types.ts";
 import {
+  isManualReminderAction,
+  parseManualOccurrenceId,
+} from "../manual/manual-reminders-types.ts";
+import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -21,7 +25,7 @@ export function ActionCardMenuTrigger(p: {
       aria-label="Flere handlinger"
       aria-expanded={p.open}
       onClick={p.onToggle}
-      class="ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-tinted hover:text-ink active:scale-95"
+      class="ml-auto inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-tinted hover:text-ink active:scale-95"
     >
       <svg
         viewBox="0 0 24 24"
@@ -46,17 +50,29 @@ interface ActionCardMenuProps {
   onOpenSource?: (action: ExtractedAction) => void;
   onReport?: (a: ExtractedAction, code?: BetaReportReasonCode) => void;
   onQuickFlag?: (a: ExtractedAction, code: "noise" | "wrong_child") => void;
+  onEditManualReminder?: (ruleId: string) => void;
 }
 
 export function ActionCardMenu(p: ActionCardMenuProps) {
-  const { action, showQuote, onOpenSource, onReport, onQuickFlag } = p;
+  const {
+    action,
+    showQuote,
+    onOpenSource,
+    onReport,
+    onQuickFlag,
+    onEditManualReminder,
+  } = p;
+  const isManual = isManualReminderAction(action);
+  const manualRuleId = isManual
+    ? (parseManualOccurrenceId(action.id)?.ruleId ?? null)
+    : null;
   const [shareFeedback, setShareFeedback] = useState<{
     text: string;
     isError?: boolean;
   } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pill =
-    "inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-hairline bg-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-tinted active:scale-95";
+    "inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-hairline bg-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-tinted active:scale-95";
   const QuoteIcon = showQuote ? ChevronUpIcon : ChevronDownIcon;
 
   useEffect(() => {
@@ -102,15 +118,31 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
             <button
               type="button"
               onClick={() => onOpenSource(action)}
-              class="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-3 py-1.5 text-xs font-semibold text-pine-soft-ink transition active:scale-95"
+              class="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-3 py-1.5 text-xs font-semibold text-pine-soft-ink transition active:scale-95"
             >
               <span>Vis hele kildebeskeden</span>
               <ChevronRightIcon class="h-3.5 w-3.5 shrink-0" />
             </button>
           )}
+          {manualRuleId && onEditManualReminder && (
+            <button
+              type="button"
+              onClick={() => onEditManualReminder(manualRuleId)}
+              class="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-3 py-1.5 text-xs font-semibold text-pine-soft-ink transition active:scale-95"
+            >
+              <span>Rediger påmindelse</span>
+              <ChevronRightIcon class="h-3.5 w-3.5 shrink-0" />
+            </button>
+          )}
           <button type="button" onClick={p.onToggleQuote} class={pill}>
             <span>
-              {showQuote ? "Skjul ordret citat" : "Vis ordret kildecitat"}
+              {isManual
+                ? showQuote
+                  ? "Skjul note / regel"
+                  : "Vis note / regel"
+                : showQuote
+                  ? "Skjul ordret citat"
+                  : "Vis ordret kildecitat"}
             </span>
             <QuoteIcon class="h-3.5 w-3.5 shrink-0" />
           </button>
@@ -119,9 +151,9 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
             onClick={() => void handleShare()}
             class={
               shareFeedback?.isError
-                ? "inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-clay-border bg-clay-tint px-3 py-1.5 text-xs font-semibold text-clay-ink transition active:scale-95"
+                ? "inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-clay-border bg-clay-tint px-3 py-1.5 text-xs font-semibold text-clay-ink transition active:scale-95"
                 : shareFeedback
-                  ? "inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-3 py-1.5 text-xs font-semibold text-pine-soft-ink transition active:scale-95"
+                  ? "inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-pine-border bg-pine-soft px-3 py-1.5 text-xs font-semibold text-pine-soft-ink transition active:scale-95"
                   : pill
             }
           >
@@ -154,13 +186,13 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
           her.
         </p>
       )}
-      {(onQuickFlag || onReport) && (
+      {!isManual && (onQuickFlag || onReport) && (
         <div class="flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2">
           {onQuickFlag && (
             <button
               type="button"
               onClick={() => onQuickFlag(action, "noise")}
-              class="inline-flex min-h-[40px] items-center rounded-lg border border-clay-border bg-clay-tint px-3 py-1.5 text-xs font-semibold text-clay-ink transition active:scale-95"
+              class="inline-flex min-h-[44px] items-center rounded-lg border border-clay-border bg-clay-tint px-3 py-1.5 text-xs font-semibold text-clay-ink transition active:scale-95"
             >
               Støj
             </button>
@@ -189,7 +221,7 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
               <button
                 type="button"
                 onClick={() => onReport(action)}
-                class="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-ochre-border bg-ochre-tint px-3 py-1.5 text-xs font-semibold text-ochre-ink transition active:scale-95"
+                class="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-ochre-border bg-ochre-tint px-3 py-1.5 text-xs font-semibold text-ochre-ink transition active:scale-95"
               >
                 <FlagIcon class="h-3.5 w-3.5 shrink-0" />
                 <span>Rapportér</span>
@@ -199,5 +231,33 @@ export function ActionCardMenu(p: ActionCardMenuProps) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Renders the expandable source quote panel with an optional full-message link. */
+export function ActionCardQuoteBox(p: {
+  action: ExtractedAction;
+  onOpenSource?: (action: ExtractedAction) => void;
+}) {
+  const { action, onOpenSource } = p;
+  if (!onOpenSource) {
+    return (
+      <div class="mt-2 rounded-xl border border-hairline bg-tinted p-2.5 text-[13.5px] text-ink-muted">
+        <p class="break-words">“{action.quote}”</p>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenSource(action)}
+      class="mt-2 block w-full space-y-1.5 rounded-xl border border-hairline bg-tinted p-2.5 text-left text-[13.5px] text-ink-muted transition hover:opacity-90 active:scale-[0.99]"
+    >
+      <p class="break-words">“{action.quote}”</p>
+      <span class="inline-flex items-center gap-1 text-xs font-semibold text-pine-soft-ink">
+        <span>Vis hele kildebeskeden</span>
+        <ChevronRightIcon class="h-3.5 w-3.5 shrink-0" />
+      </span>
+    </button>
   );
 }

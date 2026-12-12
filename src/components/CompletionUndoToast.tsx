@@ -121,7 +121,7 @@ export function CompletionUndoToast({
     <div
       role="status"
       aria-live="polite"
-      class="fixed bottom-[84px] left-4 z-30 flex max-w-[min(320px,calc(100vw-136px))] items-center gap-2 rounded-full bg-brand py-1.5 pr-1.5 pl-2.5 text-[12.5px] text-brand-ink scan-fab-shadow"
+      class="safe-fab-bottom fixed bottom-[84px] left-4 z-30 flex max-w-[min(320px,calc(100vw-136px))] items-center gap-2 rounded-full bg-brand py-1 pr-1 pl-2.5 text-[12.5px] text-brand-ink scan-fab-shadow"
     >
       <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ok-tint text-ok-ink dark:bg-pine dark:text-pine-ink">
         <CheckIcon class="h-3 w-3" />
@@ -135,7 +135,7 @@ export function CompletionUndoToast({
       <button
         type="button"
         onClick={onUndo}
-        class="ml-0.5 inline-flex min-h-[32px] shrink-0 items-center rounded-full bg-brand-ink/15 px-3 py-1 text-[12px] font-semibold text-brand-ink transition hover:bg-brand-ink/25 active:scale-95"
+        class="ml-0.5 inline-flex min-h-[44px] shrink-0 items-center rounded-full bg-brand-ink/15 px-3.5 py-1.5 text-[12px] font-semibold text-brand-ink transition hover:bg-brand-ink/25 active:scale-95"
       >
         Fortryd
       </button>

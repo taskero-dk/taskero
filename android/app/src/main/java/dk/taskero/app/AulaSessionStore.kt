@@ -162,10 +162,14 @@ class AulaSessionStore internal constructor(
 
     fun wipeSession() {
         clearAuthSession()
+        prefs.edit().remove("widget_payload").remove("native_checked_ids").apply()
         synchronized(stateLock) {
             stateFile.delete()
             sfoLogFile.delete()
             attachmentsCacheDir?.deleteRecursively()
+            attachmentsCacheDir?.parentFile?.listFiles { f ->
+                f.name.startsWith("seddel_") && f.name.endsWith(".jpg")
+            }?.forEach { it.delete() }
         }
     }
 

@@ -122,6 +122,7 @@ public final class BackgroundSyncManager {
                 return
             }
             let updated = SfoPresencePoller.runOnce(services: self.services)
+            _ = BetaFeedbackReminderNotifier.maybeNotifyInBackground(services: self.services)
             if updated { self.onBackgroundCompleted() }
             task.setTaskCompleted(success: true)
         }

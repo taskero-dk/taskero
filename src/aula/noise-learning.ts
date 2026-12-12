@@ -1,4 +1,5 @@
 import { type ExtractedAction, hashContent } from "skole-parser";
+import { isManualReminderAction } from "../manual/manual-reminders-types.ts";
 import type {
   LearnedNoiseRule,
   NoiseFlagEvent,
@@ -318,7 +319,7 @@ export function filterActionsWithNoiseProfile(
   const suppressed: SuppressedNoiseItem[] = [];
 
   for (const action of actions) {
-    if (restoredSet.has(action.id)) {
+    if (isManualReminderAction(action) || restoredSet.has(action.id)) {
       visible.push(action);
       continue;
     }

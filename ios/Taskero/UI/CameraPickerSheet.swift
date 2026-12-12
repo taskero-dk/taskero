@@ -49,7 +49,7 @@ struct CameraPickerSheet: UIViewControllerRepresentable {
             let fileName = "seddel_\(Int(Date().timeIntervalSince1970)).jpg"
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
             do {
-                try data.write(to: url, options: .atomic)
+                try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 onFinish([
                     "ok": true,
                     "uri": url.absoluteString,

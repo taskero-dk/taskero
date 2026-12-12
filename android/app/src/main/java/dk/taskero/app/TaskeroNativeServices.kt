@@ -10,6 +10,7 @@ class TaskeroNativeServices private constructor(context: Context) {
     val appContext: Context = context.applicationContext
     val store = AulaSessionStore(appContext)
     val httpBridge = AulaHttpBridge(store)
+    val holdsportBridge = HoldsportBridge(appContext)
     val ocrBridge = OcrAndPdfBridge(appContext, store, httpBridge)
     val onnxGate = OnnxGateEngine(appContext)
     val calendarBridge = CalendarSyncBridge(appContext)
@@ -18,6 +19,7 @@ class TaskeroNativeServices private constructor(context: Context) {
     @Volatile
     private var otaEventSink: ((JSONObject) -> Unit)? = null
     val otaUpdater = OtaSelfUpdater(appContext, store) { detail -> otaEventSink?.invoke(detail) }
+    val webBundleManager = WebBundleOtaManager(appContext, store) { detail -> otaEventSink?.invoke(detail) }
 
     @Volatile
     var uiHost: UiBridgeHost? = null

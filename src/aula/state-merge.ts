@@ -7,6 +7,8 @@ const USER_KEYS = [
   "autoCalendarSync",
   "eveningWindowEnabled",
   "backgroundSyncEnabled",
+  "forceShowSfoTab",
+  "childWeekSchedules",
 ] as const;
 
 function mergeDelta(

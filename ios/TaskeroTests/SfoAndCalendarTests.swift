@@ -261,4 +261,55 @@ final class SfoAndCalendarTests: XCTestCase {
         XCTAssertNil(SfoTimelineMerger.extractTimeForToday("00:00", todayIso: today))
         XCTAssertNil(SfoTimelineMerger.extractTimeForToday("23:59", todayIso: today))
     }
+
+    func testStaleMorningRolloverPresenceRejectedAndSelfHealsPollutedCheckout() {
+        let today = "2026-12-10"
+        var log: SfoTimelineMerger.LogMap = [
+            "c1": [
+                today: [
+                    ["time": "08:30", "kind": "checkin", "label": "Tjekket ind"],
+                    ["time": "15:52", "kind": "checkout", "label": "Hentet"]
+                ]
+            ]
+        ]
+
+        // Yesterday's status 8 with 08:30 check-in and 15:52 check-out at 07:49 is rejected and heals polluted log
+        let staleRollover: [String: Any] = [
+            "status": 8,
+            "checkInTime": "08:30:00",
+            "checkOutTime": "15:52:00"
+        ]
+        XCTAssertTrue(SfoTimelineMerger.mergeChildDailyOverview(logObj: &log, childId: "c1", todayIso: today, nowHHMM: "07:49", raw: staleRollover))
+        XCTAssertNil(log["c1"]?[today])
+
+        // Earlier check-in (06:43) + future status-8 checkout (15:52) at 07:05 is rejected cleanly
+        var logEarly: SfoTimelineMerger.LogMap = [:]
+        let staleEarly: [String: Any] = [
+            "status": 8,
+            "checkInTime": "06:43:00",
+            "checkOutTime": "15:52:00"
+        ]
+        XCTAssertFalse(SfoTimelineMerger.mergeChildDailyOverview(logObj: &logEarly, childId: "c1", todayIso: today, nowHHMM: "07:05", raw: staleEarly))
+        XCTAssertNil(logEarly["c1"])
+
+        // Live active check-in at 07:29 clears any residual stale checkout and updates to 07:29 only
+        var logPolluted: SfoTimelineMerger.LogMap = [
+            "c1": [
+                today: [
+                    ["time": "08:30", "kind": "checkin", "label": "Tjekket ind"],
+                    ["time": "15:52", "kind": "checkout", "label": "Hentet"]
+                ]
+            ]
+        ]
+        let liveMorning: [String: Any] = [
+            "status": 3,
+            "checkInTime": "07:29:00",
+            "checkOutTime": "15:52:00"
+        ]
+        XCTAssertTrue(SfoTimelineMerger.mergeChildDailyOverview(logObj: &logPolluted, childId: "c1", todayIso: today, nowHHMM: "07:49", raw: liveMorning))
+        let entries = logPolluted["c1"]?[today] ?? []
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertEqual(entries.first?["kind"], "checkin")
+        XCTAssertEqual(entries.first?["time"], "07:29")
+    }
 }

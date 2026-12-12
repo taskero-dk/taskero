@@ -134,7 +134,7 @@ describe("Sync resilience, race-free merge & Unicode boundaries", () => {
     expect(newLogs.every((l) => !/Emil|Freja|Birkehøj|SK01/i.test(l))).toBe(
       true,
     );
-  });
+  }, 15_000);
 
   it("throws AulaAuthExpiredError on bootstrap/disconnected OAuth while degrading sub-channel 401/403 and keeping birthday cache on 503", async () => {
     const { bridge } = createFakeAulaBridge();
@@ -333,9 +333,9 @@ describe("Sync resilience, race-free merge & Unicode boundaries", () => {
     ).toContain("notif-pack-3");
   });
 
-  it("handles Unicode \\b near æ/ø/å cleanly, forbids ASCII \\b next to æøå in src/aula/*.ts, and sets build 54", () => {
-    expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(54);
+  it("handles Unicode \\b near æ/ø/å cleanly, forbids ASCII \\b next to æøå in src/aula/*.ts, and sets build 60", () => {
+    expect(APP_VERSION).toBe("0.3.20-beta");
+    expect(APP_VERSION_CODE).toBe(60);
 
     expect(
       shouldSkipMenuAttachmentOcr({

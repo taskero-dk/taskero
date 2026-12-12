@@ -115,6 +115,10 @@ final class ShareViewController: UIViewController {
                 try FileManager.default.removeItem(at: dest)
             }
             try FileManager.default.copyItem(at: url, to: dest)
+            try? FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: dest.path
+            )
             TaskeroAppGroup.excludeFromBackup(dest)
             let ext = dest.pathExtension.lowercased()
             let actualMime = Self.supportedFileMimes[ext] ?? fallbackMime

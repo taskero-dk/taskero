@@ -1,7 +1,6 @@
 import type {
   ActionCompletionKind,
   ExtractedAction,
-  TimetableLesson,
 } from "skole-parser";
 import { useState } from "preact/hooks";
 import {
@@ -10,34 +9,22 @@ import {
   unwrapBaseAction,
 } from "../aula/action-milestones.ts";
 import { doesChildFilterMatch } from "../aula/child-attribution.ts";
-import { resolveCircadianPhase } from "../aula/circadian-rhythm.ts";
 import { resolveOverblikDaycareOnly } from "../aula/daycare-mode.ts";
 import {
   extractExplicitHomeworkActions,
   useShowHomeworkPreference,
 } from "../aula/homework-extractor.ts";
 import { filterActionsWithNoiseProfile } from "../aula/noise-learning.ts";
-import {
-  extractSchoolDayHighlights,
-  type SchoolDayHighlight,
-} from "../aula/school-highlights.ts";
-import type { BetaReportReasonCode } from "../aula/telemetry-types.ts";
-import type {
-  AulaChild,
-  AulaPostItem,
-  ChildPresence,
-  LunchMenuNote,
-  SchoolPioneerAccountStatus,
-  UgeplanDocument,
-  UserNoiseProfile,
-} from "../types.ts";
-import type { NoiseToastInfo } from "../useNoiseAndFeedback.ts";
+import { isItemActiveUnderSamvaer } from "../aula/samvaer-schedule.ts";
+import { extractSchoolDayHighlights } from "../aula/school-highlights.ts";
 import { ActionCard } from "./ActionCard.tsx";
 import type { ActionCardRenderOptions } from "./action-card-meta.ts";
+import { BetaFeedbackNudgeBanner } from "./BetaFounderPromptCard.tsx";
 import {
   CompletionUndoToast,
   useCompletionUndo,
 } from "./CompletionUndoToast.tsx";
+import { ManualRemindersBar } from "./ManualRemindersBar.tsx";
 import {
   DemoConnectBanner,
   OverblikCircadianHeader,
@@ -45,6 +32,7 @@ import {
 } from "./OverblikCircadianHeader.tsx";
 import { OverblikFloatingActions } from "./OverblikFloatingActions.tsx";
 import { OverblikHeroCard } from "./OverblikHeroCard.tsx";
+import { OverblikHoldsportStrip } from "./OverblikHoldsportStrip.tsx";
 import {
   DoneAndMenusBar,
   NoiseToastBanner,
@@ -55,64 +43,18 @@ import {
   OverblikAllWeeksSection,
   OverblikWeekGroups,
 } from "./OverblikWeekGroups.tsx";
+import {
+  buildOverblikSourceActions,
+  filterHeroPresence,
+  type OverblikTabProps,
+  resolveOverblikCircadianAndSamvaer,
+} from "./overblik-tab-helpers.ts";
+import { SamvaerPauseBanner } from "./SamvaerPauseBanner.tsx";
 import { SchoolPioneerCard } from "./SchoolPioneerCard.tsx";
 import { buildOverblikActionLists } from "./week-grouping.ts";
 
-interface OverblikTabProps {
-  todayIso: string;
-  actions: ExtractedAction[];
-  checkedIds: string[];
-  presence: ChildPresence[];
-  childrenList?: AulaChild[];
-  lessons?: TimetableLesson[];
-  ugeplaner?: UgeplanDocument[];
-  posts?: AulaPostItem[];
-  now?: Date | string | number;
-  defaultShowAll?: boolean;
-  lunchMenus: LunchMenuNote[];
-  selectedChild: string;
-  showTomorrow: boolean;
-  showTomorrowOverride?: boolean | null;
-  eveningWindowEnabled?: boolean;
-  copiedBox: string | null;
-  quickFlaggedIds?: string[];
-  noiseProfile?: UserNoiseProfile;
-  noiseToast?: NoiseToastInfo | null;
-  onToggleChecked: (id: string) => void;
-  onCopyMobilePay: (box: string) => void;
-  onOpenUrl: (url: string) => void;
-  onOpenIntake: () => void;
-  onOpenMissedReport?: () => void;
-  onOpenSfo?: (childName: string) => void;
-  onOpenMenu?: (menu: LunchMenuNote) => void;
-  onOpenActionSource?: (action: ExtractedAction) => void;
-  canOpenActionSource?: (action: ExtractedAction) => boolean;
-  onOpenHighlight?: (highlight: SchoolDayHighlight) => void;
-  onReportAction?: (
-    action: ExtractedAction,
-    initialReasonCode?: BetaReportReasonCode,
-  ) => void;
-  onQuickFlagAction?: (
-    action: ExtractedAction,
-    reasonCode: "noise" | "wrong_child",
-  ) => void;
-  onUndoNoiseToast?: () => void;
-  onShareNoiseToast?: () => void;
-  canShareNoiseToast?: boolean;
-  onDismissNoiseToast?: () => void;
-  onRestoreSuppressed?: (actionId: string) => void;
-  mode?: "demo" | "live";
-  isEntitled?: boolean;
-  onConnectMitId?: () => void;
-  schoolPioneer?: SchoolPioneerAccountStatus | null;
-  onSendWeeklyPioneerFeedback?: (
-    anonymize: boolean,
-    note?: string,
-  ) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
-}
-
 export function OverblikTab(props: OverblikTabProps) {
-  const { todayIso, checkedIds, presence, selectedChild, showTomorrow } = props;
+  const { todayIso, checkedIds, presence, selectedChild } = props;
   const [showSharedOnChild, setShowSharedOnChild] = useState(true);
   const [streamFilter, setStreamFilter] = useState<
     "all" | ActionCompletionKind
@@ -121,6 +63,7 @@ export function OverblikTab(props: OverblikTabProps) {
     {},
   );
   const [showPassedToday, setShowPassedToday] = useState(false);
+  const [showPausedAnyway, setShowPausedAnyway] = useState(false);
   const checkedSet = new Set(checkedIds);
   const childMatch = (c?: string | null) =>
     doesChildFilterMatch(c, selectedChild, showSharedOnChild);
@@ -134,10 +77,12 @@ export function OverblikTab(props: OverblikTabProps) {
     hwActions,
     props.noiseProfile,
   ).visible.filter((h) => childMatch(h.child) && !checkedSet.has(h.id)).length;
-  const existingIds = new Set(props.actions.map((a) => a.id));
-  const sourceActions = showHomework
-    ? [...props.actions, ...hwActions.filter((h) => !existingIds.has(h.id))]
-    : props.actions;
+  const { manualRules, sourceActions } = buildOverblikSourceActions({
+    props,
+    hwActions,
+    showHomework,
+    showPausedAnyway,
+  });
   const { visible: noiseFilteredAll, suppressed: allSuppressed } =
     filterActionsWithNoiseProfile(sourceActions, props.noiseProfile);
   const childFiltered = expandDualDateMilestones(
@@ -160,25 +105,27 @@ export function OverblikTab(props: OverblikTabProps) {
           (a) => !checkedSet.has(a.id) && !a.child?.trim(),
         ).length;
 
-  const circadian = resolveCircadianPhase({
-    now: props.now,
-    todayIso,
-    presence,
-    lessons: props.lessons,
-    actions: childFiltered,
-    doneIds: checkedIds,
-    showTomorrowOverride:
-      props.showTomorrowOverride === null
-        ? undefined
-        : (props.showTomorrowOverride ?? showTomorrow),
-    eveningWindowEnabled: props.eveningWindowEnabled,
+  const { circadian, samvaer } = resolveOverblikCircadianAndSamvaer({
+    props,
+    childFiltered,
+    showPausedAnyway,
   });
+  const effectiveChildActions = samvaer.visibleActions;
 
   const visibleHighlights = extractSchoolDayHighlights({
     ugeplaner: props.ugeplaner ?? [],
     lessons: props.lessons ?? [],
     todayIso,
-  }).filter((h) => childMatch(h.child));
+  }).filter(
+    (h) =>
+      childMatch(h.child) &&
+      isItemActiveUnderSamvaer(
+        props.childWeekSchedules,
+        h.child,
+        h.date,
+        showPausedAnyway,
+      ),
+  );
   const highlightsByWeek = groupHighlightsByWeek(visibleHighlights);
   const focusHighlights = visibleHighlights.filter(
     (h) => h.date === circadian.focusIso,
@@ -191,7 +138,7 @@ export function OverblikTab(props: OverblikTabProps) {
     kindCounts,
     weekGroups,
   } = buildOverblikActionLists({
-    childFiltered,
+    childFiltered: effectiveChildActions,
     checkedSet,
     focusIso: circadian.focusIso,
     todayIso,
@@ -226,6 +173,7 @@ export function OverblikTab(props: OverblikTabProps) {
       }
       onReport={onReport}
       onQuickFlag={onQuickFlag}
+      onEditManualReminder={props.manual?.openEditByRuleId}
       embedded={opts?.embedded}
       hideDateInPill={opts?.hideDateInPill}
     />
@@ -243,6 +191,14 @@ export function OverblikTab(props: OverblikTabProps) {
     showSharedOnChild,
   });
 
+  const heroPresence = filterHeroPresence({
+    presence,
+    selectedChild,
+    focusIso: circadian.focusIso,
+    childWeekSchedules: props.childWeekSchedules,
+    showPausedAnyway,
+  });
+
   return (
     <div class="space-y-4 pb-20">
       {props.schoolPioneer && props.onSendWeeklyPioneerFeedback && (
@@ -256,13 +212,20 @@ export function OverblikTab(props: OverblikTabProps) {
       {props.mode === "demo" && props.isEntitled && (
         <DemoConnectBanner onConnectMitId={props.onConnectMitId} />
       )}
+      <SamvaerPauseBanner
+        focusIso={circadian.focusIso}
+        pausedChildren={samvaer.pausedChildren}
+        hiddenActionCount={samvaer.pausedActions.length}
+        showAnyway={showPausedAnyway}
+        onToggleShowAnyway={() => setShowPausedAnyway((v) => !v)}
+      />
       <OverblikHeroCard
         todayIso={todayIso}
         showTomorrow={isFocusingFuture}
         pendingActions={circadian.activePending}
         doneCount={circadian.activeDoneActions.length}
         doneActions={circadian.activeDoneActions}
-        presence={presence}
+        presence={heroPresence}
         childColorOrder={childColorOrder}
         onOpenIntake={props.onOpenIntake}
         onOpenMissedReport={props.onOpenMissedReport}
@@ -277,6 +240,12 @@ export function OverblikTab(props: OverblikTabProps) {
         schoolHighlights={focusHighlights}
         isDaycareOnly={isDaycareOnly}
       />
+      {props.onOpenBetaSnapshotPrompt && !props.schoolPioneer && (
+        <BetaFeedbackNudgeBanner
+          mode={props.mode ?? "demo"}
+          onOpen={props.onOpenBetaSnapshotPrompt}
+        />
+      )}
       {props.noiseToast && (
         <NoiseToastBanner
           toast={props.noiseToast}
@@ -289,13 +258,32 @@ export function OverblikTab(props: OverblikTabProps) {
       <OverblikCircadianHeader
         circadian={circadian}
         selectedChild={selectedChild}
-        upcomingWeekActions={childFiltered}
+        upcomingWeekActions={effectiveChildActions}
         checkedIds={checkedIds}
         childColorOrder={childColorOrder}
         onToggleChecked={undo.toggleWithUndo}
         onOpenSource={openSrc}
         canOpenSource={canSrc}
       />
+
+      {props.holdsport && (
+        <OverblikHoldsportStrip
+          holdsportState={props.holdsport.state}
+          todayIso={todayIso}
+          selectedChild={selectedChild}
+          onRespond={(act, btn) =>
+            void props.holdsport?.respondToActivity(act, btn)
+          }
+        />
+      )}
+      {props.manual && (
+        <ManualRemindersBar
+          rulesCount={manualRules.length}
+          pausedCount={manualRules.filter((r) => r.paused).length}
+          onOpenCreate={() => props.manual?.openCreateModal(selectedChild)}
+          onOpenManage={() => props.manual?.openManagerSheet()}
+        />
+      )}
 
       <DoneAndMenusBar
         done={doneActions}

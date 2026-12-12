@@ -17,6 +17,7 @@ export const KNOWN_WEEKPLAN_WIDGET_IDS = new Set([
   "0030",
   "0057",
   "0004",
+  "0003",
   "0062",
 ]);
 

@@ -8,6 +8,20 @@ import android.content.Intent
  */
 object OtaBackgroundNotifier {
     const val OTA_BG_CHECK_INTERVAL_MS = 24L * 3600_000L
+    const val WEB_BUNDLE_RESUME_INTERVAL_MS = 5L * 60_000L
+
+    @Volatile
+    private var lastResumeWebBundleCheckMs = 0L
+
+    fun shouldRunWebBundleResumeCheck(
+        lastCheckedMs: Long,
+        nowMs: Long,
+        otaEnabled: Boolean = true,
+    ): Boolean {
+        if (!otaEnabled) return false
+        if (lastCheckedMs <= 0L) return true
+        return nowMs - lastCheckedMs >= WEB_BUNDLE_RESUME_INTERVAL_MS
+    }
 
     fun shouldRunBackgroundOtaCheck(
         lastCheckedMs: Long,
@@ -52,6 +66,9 @@ object OtaBackgroundNotifier {
         nowMs: Long = System.currentTimeMillis()
     ) {
         if (!services.otaUpdater.isOtaEnabled()) return
+        if (services.foregroundCount.get() <= 0 && services.webBundleManager.isEnabled()) {
+            runCatching { services.webBundleManager.checkAndStageUpdate() }
+        }
         if (!shouldRunBackgroundOtaCheck(
                 lastCheckedMs = services.store.getOtaBgLastCheckedMs(),
                 nowMs = nowMs,
@@ -90,6 +107,14 @@ object OtaBackgroundNotifier {
         val lastNotified = services.store.getOtaLastNotifiedVersionCode()
         if (shouldDismissInstalledNotification(installed, lastNotified)) {
             services.notifyBridge.dismissOtaUpdateNotification()
+        }
+        val nowMs = System.currentTimeMillis()
+        if (shouldRunWebBundleResumeCheck(lastResumeWebBundleCheckMs, nowMs, services.webBundleManager.isEnabled())) {
+            lastResumeWebBundleCheckMs = nowMs
+            Thread(
+                { runCatching { services.webBundleManager.checkAndStageUpdate() } },
+                "taskero-web-bundle-resume-check",
+            ).start()
         }
     }
 

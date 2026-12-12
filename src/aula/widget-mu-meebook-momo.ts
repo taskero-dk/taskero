@@ -8,9 +8,9 @@ import {
 } from "./aula-text-utils.ts";
 import { makeUgeplanDoc } from "./widget-easyiq-docendo.ts";
 
+export { fetchMeebook, fetchMeebookWeeklyBooks } from "./widget-meebook.ts";
 export { fetchMinUddannelse } from "./widget-minuddannelse.ts";
 
-const MEEBOOK_API = "https://app.meebook.com/aulaapi";
 const SYSTEMATIC_API = "https://systematic-momo.dk/api/aula";
 
 function matchChildByIdentity(
@@ -18,9 +18,11 @@ function matchChildByIdentity(
   userIdRaw?: unknown,
   nameRaw?: unknown,
 ): AulaChild | undefined {
-  const uid = String(userIdRaw ?? "").trim();
+  const uid = String(userIdRaw ?? "")
+    .trim()
+    .toLowerCase();
   if (uid) {
-    const byUid = children.find((c) => c.userId === uid);
+    const byUid = children.find((c) => c.userId.trim().toLowerCase() === uid);
     if (byUid) return byUid;
   }
   const full = String(nameRaw ?? "")
@@ -31,94 +33,6 @@ function matchChildByIdentity(
   if (exact) return exact;
   const first = full.split(/\s+/)[0] ?? full;
   return children.find((c) => c.firstName.trim().toLowerCase() === first);
-}
-
-export async function fetchMeebook(params: {
-  bridge: TaskeroBridge;
-  jwt: string;
-  guardianUserId: string;
-  institutionCodes?: string[];
-  children: AulaChild[];
-  isoWeek: string;
-  weekKey: "denne_uge" | "naeste_uge";
-  onWarning?: (warning: string) => void;
-}): Promise<UgeplanDocument[]> {
-  const docs: UgeplanDocument[] = [];
-  const childQs = params.children
-    .map((c) => `childFilter[]=${encodeURIComponent(c.userId)}`)
-    .join("&");
-  const instCodes = params.institutionCodes ?? [
-    ...new Set(params.children.map((c) => c.institutionCode).filter(Boolean)),
-  ];
-  const instQs = instCodes
-    .map((code) => `institutionFilter[]=${encodeURIComponent(code)}`)
-    .join("&");
-  const url =
-    `${MEEBOOK_API}/relatedweekplan/all?currentWeekNumber=${encodeURIComponent(params.isoWeek)}` +
-    `&userProfile=guardian${childQs ? `&${childQs}` : ""}${instQs ? `&${instQs}` : ""}`;
-
-  const res = await params.bridge.aulaHttpRequest({
-    url,
-    method: "GET",
-    headers: {
-      authorization: `Bearer ${params.jwt}`,
-      accept: "application/json",
-      origin: "https://www.aula.dk",
-      referer: "https://www.aula.dk/",
-      sessionuuid: params.guardianUserId,
-      "x-version": "1.0",
-    },
-  });
-  if (res.status !== 200) {
-    params.onWarning?.(`Meebook: weekplan HTTP ${res.status}`);
-    return docs;
-  }
-  const list = parseJsonUnknown(res.body);
-  if (!Array.isArray(list)) return docs;
-
-  for (const person of list as Array<Record<string, unknown>>) {
-    const child = matchChildByIdentity(
-      params.children,
-      person.userId,
-      person.name,
-    );
-    if (!child) continue;
-    const sections: Array<{ heading: string; body: string }> = [];
-    const days = Array.isArray(person.weekPlan)
-      ? (person.weekPlan as Array<Record<string, unknown>>)
-      : [];
-    for (const day of days) {
-      const tasks = Array.isArray(day.tasks)
-        ? (day.tasks as Array<Record<string, unknown>>)
-        : [];
-      for (const task of tasks) {
-        const pill = String(task.pill ?? "").trim();
-        const subjectLabel =
-          !pill || pill === "Ingen fag tilknyttet" ? "Ugeplan" : pill;
-        const titleTxt = stripHtmlToText(task.title);
-        const contentTxt = stripHtmlToText(task.content);
-        const txt =
-          task.type === "assignment"
-            ? [titleTxt, contentTxt].filter(Boolean).join(" — ")
-            : contentTxt || titleTxt;
-        if (txt) {
-          sections.push({
-            heading: `${String(day.date ?? "")} · ${subjectLabel}`,
-            body: txt,
-          });
-        }
-      }
-    }
-    const doc = makeUgeplanDoc({
-      child,
-      weekKey: params.weekKey,
-      isoWeek: params.isoWeek,
-      provider: "Meebook",
-      sections,
-    });
-    if (doc) docs.push(doc);
-  }
-  return docs;
 }
 
 function formatIsoDayMonth(iso: string): string {

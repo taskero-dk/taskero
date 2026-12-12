@@ -3,6 +3,7 @@ import Foundation
 public final class TaskeroNativeServices {
     public let store: AulaSessionStore
     public let httpBridge: AulaHttpBridge
+    public let holdsportBridge: HoldsportBridge
     public let ocrBridge: OcrAndPdfBridge
     public let calendarBridge: CalendarSyncBridge
     public let notifyBridge: NotificationAndWidgetBridge
@@ -13,21 +14,28 @@ public final class TaskeroNativeServices {
     private var foregroundActive = false
     private var backgroundActive = false
     public var onPackAckFromNotification: ((String) -> Void)?
+    public var onOpenBetaFeedbackPrompt: (() -> Void)?
 
     public init() {
         let store = AulaSessionStore()
         let httpBridge = AulaHttpBridge(store: store)
         self.store = store
         self.httpBridge = httpBridge
+        self.holdsportBridge = HoldsportBridge()
         self.ocrBridge = OcrAndPdfBridge(httpBridge: httpBridge)
         self.calendarBridge = CalendarSyncBridge()
         self.gateEngine = CoreMlGateEngine()
         var ackCallback: ((String) -> Void)?
-        self.notifyBridge = NotificationAndWidgetBridge { actionId in
-            ackCallback?(actionId)
-        }
+        var betaPromptCallback: (() -> Void)?
+        self.notifyBridge = NotificationAndWidgetBridge(
+            onPackAck: { actionId in ackCallback?(actionId) },
+            onBetaFeedbackTap: { betaPromptCallback?() }
+        )
         ackCallback = { [weak self] actionId in
             self?.onPackAckFromNotification?(actionId)
+        }
+        betaPromptCallback = { [weak self] in
+            self?.onOpenBetaFeedbackPrompt?()
         }
     }
 

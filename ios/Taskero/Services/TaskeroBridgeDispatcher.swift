@@ -1,6 +1,9 @@
 import Foundation
 import UIKit
 import WebKit
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 public protocol TaskeroUiHost: AnyObject {
     func launchAulaAuth(mode: String, completion: @escaping ([String: Any]) -> Void)
@@ -148,6 +151,9 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
     }
 
     func executeSyncMethod(method: String, args: [String: Any]) -> Any {
+        if let hsResult = services.holdsportBridge.dispatch(method: method, args: args, uiHost: uiHost) {
+            return hsResult
+        }
         let store = services.store
         switch method {
         case "getAulaSessionStatus":
@@ -156,10 +162,18 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
             store.wipeSession()
             AttachmentFileHelper.clearCache()
             services.httpBridge.clearSharedCookies()
+            #if canImport(WidgetKit)
+            WidgetCenter.shared.reloadAllTimelines()
+            #endif
             DispatchQueue.main.async {
-                let types = WKWebsiteDataStore.default().httpCookieStore
-                types.getAllCookies { cookies in cookies.forEach { types.delete($0) } }
+                WKWebsiteDataStore.default().removeData(
+                    ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                    modifiedSince: .distantPast
+                ) {}
             }
+            return true
+        case "clearAttachmentCache":
+            AttachmentFileHelper.clearCache()
             return true
         case "aulaHttpRequest":
             return services.httpBridge.executeJsonRequest(args)
@@ -210,6 +224,11 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
             return TaskeroAppGroup.consumePendingSharePayload()?.toJsonDictionary() ?? NSNull()
         case "consumeNativeCheckedIds":
             return TaskeroAppGroup.consumeNativeCheckedIds()
+        case "consumePendingBetaFeedbackPrompt":
+            return store.consumePendingBetaFeedbackPrompt()
+        case "recordBetaFeedbackSubmitted":
+            BetaFeedbackReminderNotifier.recordSubmitted(services: services)
+            return true
         case "getTaskeroAccount":
             return store.getTaskeroAccountDict() ?? NSNull()
         case "saveTaskeroAccount":
@@ -310,8 +329,8 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
     }
 
     private static func appVersionInfo() -> (shortVersion: String, versionCode: Int) {
-        let versionCode = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 54
-        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.14"
+        let versionCode = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 60
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.20"
         return (shortVersion, versionCode)
     }
 

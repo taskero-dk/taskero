@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import type { SchoolPioneerAccountStatus } from "../types.ts";
+import { BetaSnapshotPromptModal } from "./BetaSnapshotPromptModal.tsx";
 import { FlaskIcon } from "./Icons.tsx";
 
 export interface SchoolPioneerCardProps {
@@ -52,7 +53,7 @@ export function SchoolPioneerCard({
   onSendWeeklyFeedback,
 }: SchoolPioneerCardProps) {
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -68,24 +69,26 @@ export function SchoolPioneerCard({
   const isWarning =
     pioneer.compliance === "due" || pioneer.compliance === "overdue";
 
-  async function handleSend() {
-    if (mode !== "live") return;
-    setBusy(true);
+  async function handleConfirmSend(
+    _anonymize: boolean,
+    _excludePrivate: boolean,
+    submittedNote?: string,
+  ) {
+    if (mode !== "live") {
+      return { ok: false, error: "Log ind på Aula først." };
+    }
     setErrMsg(null);
     setStatusMsg(null);
-    try {
-      const res = await onSendWeeklyFeedback(true, note);
-      if (res.ok) {
-        setNote("");
-        setStatusMsg(
-          `✓ Ugentligt beta-feedback sendt (#${(res.reportId ?? "").slice(0, 8)})`,
-        );
-      } else {
-        setErrMsg(res.error ?? "Kunne ikke sende ugentligt feedback.");
-      }
-    } finally {
-      setBusy(false);
+    const res = await onSendWeeklyFeedback(true, submittedNote ?? note);
+    if (res.ok) {
+      setNote("");
+      setStatusMsg(
+        `✓ Ugentligt beta-feedback sendt (#${(res.reportId ?? "").slice(0, 8)})`,
+      );
+    } else {
+      setErrMsg(res.error ?? "Kunne ikke sende ugentligt feedback.");
     }
+    return res;
   }
 
   return (
@@ -149,17 +152,27 @@ export function SchoolPioneerCard({
 
       <button
         type="button"
-        disabled={busy || mode !== "live"}
-        onClick={() => void handleSend()}
+        disabled={mode !== "live"}
+        onClick={() => {
+          setErrMsg(null);
+          setPreviewOpen(true);
+        }}
         class="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[13px] bg-pine px-3.5 py-2 text-xs font-semibold text-pine-ink transition disabled:opacity-50"
       >
         <FlaskIcon class="h-4 w-4 shrink-0" />
-        <span>
-          {busy
-            ? "Sender anonymiseret ugerapport…"
-            : "Send anonymiseret ugerapport (1 klik)"}
-        </span>
+        <span>Gennemse &amp; send anonymiseret ugerapport</span>
       </button>
+
+      <BetaSnapshotPromptModal
+        open={previewOpen}
+        reasonCode="weekly_pioneer_feedback"
+        initialNote={note}
+        badgeLabel="Skole-pioner · Forhåndsvisning"
+        heading="Gennemse ugens anonymiserede ugerapport"
+        confirmLabel="Bekræft & send ugerapport nu"
+        onClose={() => setPreviewOpen(false)}
+        onSendSnapshot={handleConfirmSend}
+      />
 
       {mode !== "live" && (
         <p class="text-[11px] font-medium text-ochre-ink">

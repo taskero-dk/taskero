@@ -4,11 +4,12 @@ import type {
   SfoTimelineEntry,
   SfoTimelineKind,
 } from "../types.ts";
+import { getIsoWeekString, toCopenhagenTime } from "./aula-text-utils.ts";
 import {
+  isFutureClock,
   isSleepIntervalConsistent,
   toClockMins,
-} from "./aula-presence-bday-parser.ts";
-import { getIsoWeekString, toCopenhagenTime } from "./aula-text-utils.ts";
+} from "./presence-clock-guards.ts";
 import { annotateLurTextWithDuration } from "./sleep-duration.ts";
 
 const WEEKDAY_NAMES = [
@@ -83,6 +84,14 @@ function normalizeLabelKey(label: string): string {
   return label.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+function normalizeLocationKey(label: string): string {
+  const stripped = label
+    .trim()
+    .replace(/^sidst set på\s+/i, "")
+    .replace(/\s*\(kl\.\s*\d{1,2}[:.]\d{2}\)\s*$/i, "");
+  return normalizeLabelKey(stripped);
+}
+
 const SLEEP_SPAN_RE =
   /(\d{1,2}:\d{2})(?:\s*(?:[-–—]|til)\s*(\d{1,2}:\d{2}))?/gi;
 
@@ -112,15 +121,43 @@ export function isSleepEntryConsistentWithDay(
 
 export function sanitizeDayEntries(
   entries: SfoTimelineEntry[],
+  opts?: {
+    isToday?: boolean;
+    nowTimeHHMM?: string;
+    suppressCheckout?: boolean;
+  },
 ): SfoTimelineEntry[] {
-  const checkInTime = entries.find((e) => e.kind === "checkin")?.time ?? null;
-  const checkOutTime = entries.find((e) => e.kind === "checkout")?.time ?? null;
-  if (!checkInTime && !checkOutTime) return entries;
-  return entries.filter(
-    (e) =>
-      e.kind !== "sleep" ||
-      isSleepEntryConsistentWithDay(e, checkInTime, checkOutTime),
-  );
+  const preFiltered = entries.filter((e) => {
+    if (opts?.suppressCheckout && e.kind === "checkout") return false;
+    if (
+      opts?.isToday &&
+      opts.nowTimeHHMM &&
+      (e.kind === "checkin" || e.kind === "checkout" || e.kind === "sleep") &&
+      isFutureClock(e.time, opts.nowTimeHHMM)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const checkInTime =
+    preFiltered.find((e) => e.kind === "checkin")?.time ?? null;
+  const checkOutTime =
+    preFiltered.find((e) => e.kind === "checkout")?.time ?? null;
+  const checkNow = opts?.isToday ? opts.nowTimeHHMM : undefined;
+  const filtered =
+    !checkInTime && !checkOutTime && !checkNow
+      ? preFiltered
+      : preFiltered.filter(
+          (e) =>
+            e.kind !== "sleep" ||
+            isSleepEntryConsistentWithDay(
+              e,
+              checkInTime,
+              checkOutTime,
+              checkNow,
+            ),
+        );
+  return dedupeConsecutiveLocations(sortDayEntries(filtered));
 }
 
 function sortDayEntries(entries: SfoTimelineEntry[]): SfoTimelineEntry[] {
@@ -129,6 +166,24 @@ function sortDayEntries(entries: SfoTimelineEntry[]): SfoTimelineEntry[] {
     if (cmp !== 0) return cmp;
     return KIND_ORDER[a.kind] - KIND_ORDER[b.kind];
   });
+}
+
+function dedupeConsecutiveLocations(
+  sorted: SfoTimelineEntry[],
+): SfoTimelineEntry[] {
+  const out: SfoTimelineEntry[] = [];
+  let lastLocKey: string | null = null;
+  for (const entry of sorted) {
+    if (entry.kind !== "location") {
+      out.push(entry);
+      continue;
+    }
+    const key = normalizeLocationKey(entry.label);
+    if (!key || key === lastLocKey) continue;
+    lastLocKey = key;
+    out.push(entry);
+  }
+  return out;
 }
 
 export function appendEntry(
@@ -173,15 +228,7 @@ export function appendEntry(
   }
 
   if (clean.kind === "location") {
-    const locs = list.filter((e) => e.kind === "location");
-    const last = locs[locs.length - 1];
-    if (
-      last &&
-      normalizeLabelKey(last.label) === normalizeLabelKey(clean.label)
-    ) {
-      return list;
-    }
-    return sortDayEntries([...list, clean]);
+    return dedupeConsecutiveLocations(sortDayEntries([...list, clean]));
   }
 
   const dup = list.some(
@@ -195,6 +242,7 @@ export function appendEntry(
 export function pruneAndCloneHistory(
   history: SfoHistoryMap | undefined,
   todayIso: string,
+  nowTimeHHMM?: string,
 ): SfoHistoryMap {
   const cutoffIso = addDaysIso(todayIso, -16);
   const out: SfoHistoryMap = {};
@@ -203,7 +251,8 @@ export function pruneAndCloneHistory(
     if (!dayMap || typeof dayMap !== "object") continue;
     const cleanDays: Record<string, SfoTimelineEntry[]> = {};
     for (const [dateIso, entries] of Object.entries(dayMap)) {
-      if (dateIso < cutoffIso || !Array.isArray(entries)) continue;
+      if (dateIso < cutoffIso || dateIso > todayIso || !Array.isArray(entries))
+        continue;
       let clean: SfoTimelineEntry[] = [];
       for (const e of entries) {
         if (
@@ -215,7 +264,10 @@ export function pruneAndCloneHistory(
           clean = appendEntry(clean, e);
         }
       }
-      const sanitized = sanitizeDayEntries(clean);
+      const sanitized = sanitizeDayEntries(clean, {
+        isToday: dateIso === todayIso,
+        nowTimeHHMM,
+      });
       if (sanitized.length > 0) cleanDays[dateIso] = sanitized;
     }
     if (Object.keys(cleanDays).length > 0) out[childId] = cleanDays;

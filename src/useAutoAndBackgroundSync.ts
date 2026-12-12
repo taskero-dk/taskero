@@ -1,12 +1,21 @@
 import { useEffect, useRef } from "preact/hooks";
-import { parseJsonObject } from "./aula/aula-text-utils.ts";
+import {
+  parseJsonObject,
+  toCopenhagenDateIso,
+} from "./aula/aula-text-utils.ts";
 import {
   mergeSfoHistoryMaps,
+  mergeSfoPresenceSnapshot,
   stripDemoSfoHistory,
 } from "./aula/sfo-timeline.ts";
+import { nowTimeCopenhagen } from "./aula/sfo-timeline-helpers.ts";
 import type { IncomingSharePayload } from "./aula/share-intake.ts";
 import { mergeNativeHydratedState } from "./aula/state-merge.ts";
-import { parseHydratedState, saveLocalStateOnly } from "./aula/sync-engine.ts";
+import {
+  parseHydratedState,
+  saveLocalStateOnly,
+  todayInCopenhagen,
+} from "./aula/sync-engine.ts";
 import type { TaskeroBridge } from "./bridge/native-bridge.ts";
 import type {
   AulaSessionStatus,
@@ -81,11 +90,27 @@ export function useAutoAndBackgroundSync(params: {
       hydrated && (preferLiveOverDemo || (natAt && (!curAt || natAt > curAt))),
     );
     if (useNativeBase && hydrated) {
-      const todayIso =
-        natAt.slice(0, 10) || new Date().toISOString().slice(0, 10);
-      const rawHistory = nativeSfoMap
-        ? mergeSfoHistoryMaps(hydrated.sfoHistory, nativeSfoMap, todayIso)
-        : hydrated.sfoHistory;
+      const todayIso = todayInCopenhagen();
+      const liveNow =
+        hydrated.mode === "live" ? nowTimeCopenhagen() : undefined;
+      let rawHistory = mergeSfoHistoryMaps(
+        hydrated.sfoHistory,
+        nativeSfoMap ?? undefined,
+        todayIso,
+        liveNow,
+      );
+      if (
+        hydrated.mode === "live" &&
+        toCopenhagenDateIso(hydrated.diagnostics.lastSyncAt) === todayIso &&
+        hydrated.presence.length > 0
+      ) {
+        rawHistory = mergeSfoPresenceSnapshot(
+          rawHistory,
+          hydrated.presence,
+          todayIso,
+          liveNow,
+        );
+      }
       const cleanHistory =
         hydrated.mode === "live"
           ? stripDemoSfoHistory(rawHistory, hydrated.children)
@@ -112,14 +137,27 @@ export function useAutoAndBackgroundSync(params: {
       effectiveLastSyncAt = natAt;
     } else if (nativeSfoMap) {
       params.setState((latestPrev) => {
-        const todayIso = (
-          latestPrev.diagnostics.lastSyncAt || new Date().toISOString()
-        ).slice(0, 10);
-        const rawMerged = mergeSfoHistoryMaps(
+        const todayIso = todayInCopenhagen();
+        const liveNow =
+          latestPrev.mode === "live" ? nowTimeCopenhagen() : undefined;
+        let rawMerged = mergeSfoHistoryMaps(
           latestPrev.sfoHistory,
           nativeSfoMap,
           todayIso,
+          liveNow,
         );
+        if (
+          latestPrev.mode === "live" &&
+          toCopenhagenDateIso(latestPrev.diagnostics.lastSyncAt) === todayIso &&
+          latestPrev.presence.length > 0
+        ) {
+          rawMerged = mergeSfoPresenceSnapshot(
+            rawMerged,
+            latestPrev.presence,
+            todayIso,
+            liveNow,
+          );
+        }
         const merged =
           latestPrev.mode === "live"
             ? stripDemoSfoHistory(rawMerged, latestPrev.children)

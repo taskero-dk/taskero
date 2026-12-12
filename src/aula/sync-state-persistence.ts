@@ -23,10 +23,13 @@ export const CURRENT_ATTRIBUTION_SCHEMA_VERSION = 7;
 let pendingSchemaResync = false;
 let inMemoryNativeState: TaskeroAppState | null = null;
 
-/** Clears in-memory native state cache (for isolated unit tests). */
-export function clearInMemoryNativeStateForTest(): void {
+/** Clears in-memory native state cache on full wipe or isolated unit tests. */
+export function clearInMemoryNativeState(): void {
   inMemoryNativeState = null;
 }
+
+/** Alias retained for isolated unit tests. */
+export const clearInMemoryNativeStateForTest = clearInMemoryNativeState;
 
 function clearLegacyPlaintextState(): void {
   if (typeof localStorage === "undefined") return;

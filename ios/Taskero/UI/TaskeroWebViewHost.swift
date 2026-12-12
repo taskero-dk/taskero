@@ -51,6 +51,10 @@ final class TaskeroWebHostController: ObservableObject, TaskeroUiHost {
         container.services.onPackAckFromNotification = { [weak d] actionId in
             d?.emitNativeEvent(["type": "pack_ack", "actionId": actionId])
         }
+        container.services.onOpenBetaFeedbackPrompt = { [weak container, weak d] in
+            container?.services.store.setPendingBetaFeedbackPrompt(true)
+            d?.emitNativeEvent(["type": BetaFeedbackReminderNotifier.eventOpenPrompt])
+        }
     }
 
     func launchAulaAuth(mode: String, completion: @escaping ([String: Any]) -> Void) {

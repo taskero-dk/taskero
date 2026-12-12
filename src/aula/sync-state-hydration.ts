@@ -4,6 +4,7 @@ import {
   EMPTY_NOISE_PROFILE,
   normalizeNoiseProfile,
 } from "./noise-learning.ts";
+import { normalizeChildWeekSchedules } from "./samvaer-schedule.ts";
 
 const STATE_ARRAY_KEYS = [
   "children",
@@ -92,6 +93,16 @@ export function ensureHydratedDefaults(
       ? { actionSourceMap: raw.actionSourceMap }
       : {}),
     ...(isPlainObject(raw.sfoHistory) ? { sfoHistory: raw.sfoHistory } : {}),
+    ...(typeof raw.forceShowSfoTab === "boolean"
+      ? { forceShowSfoTab: raw.forceShowSfoTab }
+      : {}),
+    ...(isPlainObject(raw.childWeekSchedules)
+      ? {
+          childWeekSchedules: normalizeChildWeekSchedules(
+            raw.childWeekSchedules,
+          ),
+        }
+      : {}),
     noiseProfile: n
       ? normalizeNoiseProfile({
           dismissedIds: asStringArray(n.dismissedIds),

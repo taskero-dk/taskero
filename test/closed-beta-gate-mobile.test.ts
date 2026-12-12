@@ -38,6 +38,7 @@ function renderGate(opts: {
   isIos: boolean;
   isBetaFounder?: boolean;
   hasAccount?: boolean;
+  initialAuthView?: "signup" | "password";
 }) {
   const account: TaskeroAccountState | null = opts.hasAccount
     ? {
@@ -59,6 +60,7 @@ function renderGate(opts: {
       account,
       isEntitled: false,
       isIos: opts.isIos,
+      initialAuthView: opts.initialAuthView,
       busy: false,
       error: null,
       onLogin: noopAsync,
@@ -70,22 +72,26 @@ function renderGate(opts: {
   );
 }
 
-describe("Closed-beta mobile gate & Apple 3.1.1 compliance", () => {
-  it("shows warm lukket beta + Demo-tilstand guidance and hides external links on iOS", () => {
+describe("Open-beta mobile gate & Apple 3.1.1 compliance", () => {
+  it("shows open-beta 6-digit signup + Demo guidance and hides external links on iOS", () => {
     const androidHtml = renderGate({ isIos: false });
-    expect(androidHtml).toContain("Lukket beta · Invitation påkrævet");
-    expect(androidHtml).toContain("Demo-tilstand");
+    expect(androidHtml).toContain("Åben beta · Gratis (0 kr.)");
+    expect(androidHtml).toContain("Kom i gang (gratis)");
     expect(androidHtml).toContain("Se interaktiv demo uden konto");
     expect(androidHtml).toContain("Opret på taskero.dk");
     expect(androidHtml).not.toContain("5 dage gratis");
 
     const iosHtml = renderGate({ isIos: true });
-    expect(iosHtml).toContain("Lukket beta · Invitation påkrævet");
-    expect(iosHtml).toContain("Demo-tilstand");
+    expect(iosHtml).toContain("Åben beta · Gratis (0 kr.)");
+    expect(iosHtml).toContain("Log ind med kodeord");
     expect(iosHtml).toContain("Se interaktiv demo uden konto");
     expect(iosHtml).not.toContain("Opret på taskero.dk");
     expect(iosHtml).not.toContain("taskero.dk");
     expect(iosHtml).not.toContain("5 dage gratis");
+
+    const iosPwHtml = renderGate({ isIos: true, initialAuthView: "password" });
+    expect(iosPwHtml).toContain("Åben beta · Gratis adgang");
+    expect(iosPwHtml).not.toContain("taskero.dk");
   });
 
   it("shows Beta-adgang udløbet and hides taskero.dk renewal link on iOS", () => {

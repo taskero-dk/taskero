@@ -21,8 +21,27 @@ import {
   readAutoShareNoisePref,
   writeAutoShareNoisePref,
 } from "./auth/beta-report-telemetry.ts";
+import { scrubSensitiveCredentials } from "./auth/bundle-anonymizer.ts";
 import type { TaskeroBridge } from "./bridge/native-bridge.ts";
+import {
+  applyHoldsportBackupPrefs,
+  buildHoldsportBackupPrefs,
+  type LocalBackupHoldsportPrefs,
+  sanitizeHoldsportBackupPrefs,
+} from "./holdsport/holdsport-backup-prefs.ts";
+import {
+  loadManualReminders,
+  mergeManualRemindersFromBackup,
+  sanitizeManualRemindersList,
+  saveManualReminders,
+} from "./manual/manual-reminders-storage.ts";
+import type { ManualReminderRule } from "./manual/manual-reminders-types.ts";
 import type { TaskeroAppState } from "./types.ts";
+
+export type {
+  LocalBackupHoldsportPrefs,
+  LocalBackupHoldsportProfileLink,
+} from "./holdsport/holdsport-backup-prefs.ts";
 
 export interface LocalBackupSettings {
   eveningWindowEnabled: boolean;
@@ -39,6 +58,8 @@ export interface LocalBackupPayload {
   exportedAt: string;
   noiseProfile: NoiseProfileWithRestored;
   manualActions: ExtractedAction[];
+  manualReminders?: ManualReminderRule[];
+  holdsportPrefs?: LocalBackupHoldsportPrefs;
   settings: LocalBackupSettings;
 }
 
@@ -82,7 +103,28 @@ function readThemeSetting(): "light" | "dark" {
   return "light";
 }
 
-/** Builds a portable local backup object covering noise filter, manual slips, and settings. */
+function sanitizeManualActionForBackup(a: ExtractedAction): ExtractedAction {
+  const safeUrl = a.url ? scrubSensitiveCredentials(a.url) : null;
+  return {
+    id: a.id,
+    ...(a.child ? { child: a.child } : {}),
+    source: a.source,
+    date: a.date,
+    deadline: a.deadline,
+    type: a.type,
+    title: scrubSensitiveCredentials(a.title),
+    timePlace: a.timePlace ? scrubSensitiveCredentials(a.timePlace) : null,
+    rsvpPhone: a.rsvpPhone,
+    mobilePayBox: a.mobilePayBox,
+    amountDkk: a.amountDkk,
+    url: safeUrl === "[holdsport-url]" ? null : safeUrl,
+    quote: scrubSensitiveCredentials(a.quote),
+    prepLeadDays: a.prepLeadDays,
+    smsRsvpHref: a.smsRsvpHref,
+  };
+}
+
+/** Builds a portable local backup object covering noise filter, manual slips/reminders, Holdsport prefs, and settings (zero credentials). */
 export function buildLocalBackupPayload(params?: {
   state?: TaskeroAppState;
   noiseProfile?: NoiseProfileWithRestored;
@@ -92,12 +134,18 @@ export function buildLocalBackupPayload(params?: {
   const noiseProfile = normalizeNoiseProfile(
     params?.noiseProfile ?? base.noiseProfile,
   );
+  const manualActions = dedupeSoftManualActions(base.manualActions ?? []).map(
+    sanitizeManualActionForBackup,
+  );
+  const holdsportPrefs = buildHoldsportBackupPrefs();
   return {
     schemaVersion: 1,
     app: "taskero-mobile",
     exportedAt: params?.nowIso ?? new Date().toISOString(),
     noiseProfile,
-    manualActions: dedupeSoftManualActions(base.manualActions ?? []),
+    manualActions,
+    manualReminders: loadManualReminders(),
+    ...(holdsportPrefs ? { holdsportPrefs } : {}),
     settings: {
       eveningWindowEnabled: Boolean(base.eveningWindowEnabled),
       backgroundSyncEnabled: Boolean(base.backgroundSyncEnabled),
@@ -156,8 +204,12 @@ export function parseLocalBackupJson(
     rawNoise && typeof rawNoise === "object" ? rawNoise : undefined,
   );
   const manualActions = Array.isArray(parsed.manualActions)
-    ? dedupeSoftManualActions(parsed.manualActions.filter(isValidManualAction))
+    ? dedupeSoftManualActions(
+        parsed.manualActions.filter(isValidManualAction),
+      ).map(sanitizeManualActionForBackup)
     : [];
+  const manualReminders = sanitizeManualRemindersList(parsed.manualReminders);
+  const holdsportPrefs = sanitizeHoldsportBackupPrefs(parsed.holdsportPrefs);
   const rawSettings = (parsed.settings ?? {}) as Record<string, unknown>;
   const settings: LocalBackupSettings = {
     eveningWindowEnabled: rawSettings.eveningWindowEnabled !== false,
@@ -176,6 +228,8 @@ export function parseLocalBackupJson(
         typeof parsed.exportedAt === "string" ? parsed.exportedAt : "",
       noiseProfile,
       manualActions,
+      ...(manualReminders.length > 0 ? { manualReminders } : {}),
+      ...(holdsportPrefs ? { holdsportPrefs } : {}),
       settings,
     },
   };
@@ -222,6 +276,15 @@ export async function applyLocalBackup(params: {
   onToggleAutoShareNoise?.(backup.settings.autoShareNoise);
   liveHooks?.setAutoShareNoise?.(backup.settings.autoShareNoise);
   applyUiThemePreference(backup.settings.theme === "dark");
+  const importedReminders = backup.manualReminders ?? [];
+  if (importedReminders.length > 0) {
+    saveManualReminders(
+      mergeManualRemindersFromBackup(loadManualReminders(), importedReminders),
+    );
+  }
+  if (backup.holdsportPrefs) {
+    applyHoldsportBackupPrefs(backup.holdsportPrefs);
+  }
 
   if (liveHooks) {
     liveHooks.updateState((prev) => {
@@ -243,7 +306,11 @@ export async function applyLocalBackup(params: {
 
   const ruleCount = backup.noiseProfile.learnedRules.length;
   const slipCount = backup.manualActions.length;
+  const reminderPart =
+    importedReminders.length > 0
+      ? `, ${importedReminders.length} ${importedReminders.length === 1 ? "husketing" : "husketing/regler"}`
+      : "";
   return {
-    summary: `Gendannet: ${ruleCount} ${ruleCount === 1 ? "støjregel" : "støjregler"}, ${slipCount} ${slipCount === 1 ? "seddel" : "sedler"} og indstillinger ✓`,
+    summary: `Gendannet: ${ruleCount} ${ruleCount === 1 ? "støjregel" : "støjregler"}, ${slipCount} ${slipCount === 1 ? "seddel" : "sedler"}${reminderPart} og indstillinger ✓`,
   };
 }

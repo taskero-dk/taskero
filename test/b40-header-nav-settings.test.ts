@@ -98,29 +98,30 @@ async function runDom(
 afterEach(() => vi.restoreAllMocks());
 
 describe("Build 40 header, BottomDockNav & compact Settings", () => {
-  it("bumps Build 54 versionCode while keeping 0.3.14-beta & formats TopHeader", () => {
+  it("bumps Build 60 versionCode and 0.3.20-beta & formats TopHeader", () => {
     const gr = readFileSync(
       resolve(ROOT, "android/app/build.gradle.kts"),
       "utf8",
     );
     expect(
-      `${APP_VERSION}|${APP_VERSION_CODE}|${fbApi.APP_VERSION_CODE}|${gr.includes("versionCode = 54")}|${gr.includes('versionName = "0.3.14-beta"')}`,
-    ).toBe("0.3.14-beta|54|54|true|true");
+      `${APP_VERSION}|${APP_VERSION_CODE}|${fbApi.APP_VERSION_CODE}|${gr.includes("versionCode = 60")}|${gr.includes('versionName = "0.3.20-beta"')}`,
+    ).toBe("0.3.20-beta|60|60|true|true");
 
     vi.stubGlobal("navigator", { onLine: false });
     expect(formatSyncClockLabel("2026-11-30T14:25:00+01:00", TODAY)).toBe(
-      "Offline",
+      "Offline · 14:25",
     );
     vi.unstubAllGlobals();
     const ts = (iso: string | null, on?: boolean) =>
-      formatSyncClockLabel(iso, TODAY, on);
-    expect([
+      formatSyncClockLabel(iso, TODAY, on) ?? "null";
+    const got = [
       ts("2026-11-30T14:25:00+01:00", true),
       ts("2026-11-29T16:40:00+01:00", true),
       ts("2026-11-27T08:05:00+01:00", true),
       ts("2026-11-30T14:25:00+01:00", false),
       ts(null, true),
-    ]).toEqual(["14:25", "i går 16:40", "27/11 08:05", "Offline", null]);
+    ].join("|");
+    expect(got).toBe("14:25|i går 16:40|27/11 08:05|Offline · 14:25|null");
 
     const hdr = {
       mode: "live",

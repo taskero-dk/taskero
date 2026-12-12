@@ -1,3 +1,4 @@
+import { formatPickedUpShort } from "skole-parser";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type {
   AulaChild,
@@ -5,17 +6,20 @@ import type {
   SfoHistoryMap,
   SfoTimelineEntry,
 } from "../types.ts";
-import {
-  isAbsentPresenceStatus,
-  parsePresenceClock,
-} from "./aula-presence-bday-parser.ts";
+import { isAbsentPresenceStatus } from "./aula-presence-bday-parser.ts";
 import { parseJsonObject, toCopenhagenDateIso } from "./aula-text-utils.ts";
+import {
+  hasMismatchedDate,
+  isFutureClock,
+  parsePresenceClock,
+} from "./presence-clock-guards.ts";
 import {
   getSfoWeekWindows,
   mergeSfoHistoryMaps,
   mergeSfoPresenceSnapshot,
   stripDemoSfoHistory,
 } from "./sfo-timeline.ts";
+import { nowTimeCopenhagen } from "./sfo-timeline-helpers.ts";
 
 async function queryPresenceRegsForIds(
   bridge: TaskeroBridge,
@@ -46,10 +50,16 @@ export async function fetchAndBackfillPresenceRegistrations(params: {
   children: AulaChild[];
   todayIso: string;
   history: SfoHistoryMap;
+  nowTimeHHMM?: string;
+  skipTodayChildIds?: ReadonlySet<string>;
 }): Promise<SfoHistoryMap> {
   if (params.children.length === 0) return params.history;
   const fromDate =
     getSfoWeekWindows(params.todayIso).prevWeek.days[0]?.iso ?? params.todayIso;
+  const realTodayIso = toCopenhagenDateIso(new Date().toISOString());
+  const filterNow =
+    params.nowTimeHHMM ??
+    (params.todayIso === realTodayIso ? nowTimeCopenhagen() : undefined);
   const ids = params.children.map((c) => c.id);
   const incoming: SfoHistoryMap = {};
 
@@ -92,13 +102,36 @@ export async function fetchAndBackfillPresenceRegistrations(params: {
         rec.institutionProfileId ?? rec.childId ?? "",
       ).trim();
       const dateIso = toCopenhagenDateIso(String(rec.date ?? ""));
-      if (!childId || !dateIso) continue;
-      const checkIn = parsePresenceClock(rec.checkInTime, dateIso);
-      const checkOut = parsePresenceClock(rec.checkOutTime, dateIso);
-      const exitWith =
-        typeof rec.exitWith === "string" && rec.exitWith.trim()
-          ? rec.exitWith.trim()
-          : null;
+      if (!childId || !dateIso || dateIso > params.todayIso) continue;
+      if (
+        dateIso === params.todayIso &&
+        params.skipTodayChildIds?.has(childId)
+      ) {
+        continue;
+      }
+      const rawCheckIn = parsePresenceClock(rec.checkInTime, dateIso);
+      const rawCheckOut = parsePresenceClock(rec.checkOutTime, dateIso);
+      const checkIn = rawCheckIn;
+      let checkOut = rawCheckOut;
+      if (dateIso === params.todayIso) {
+        const recStatus =
+          rec.status !== undefined &&
+          rec.status !== null &&
+          String(rec.status).trim() !== ""
+            ? Number(rec.status)
+            : -1;
+        const staleToday =
+          hasMismatchedDate([rec.checkInTime], dateIso) ||
+          isFutureClock(rawCheckIn, filterNow) ||
+          (recStatus === 8 &&
+            (hasMismatchedDate([rec.checkOutTime], dateIso) ||
+              isFutureClock(rawCheckOut, filterNow)));
+        if (staleToday) continue;
+        checkOut = isFutureClock(rawCheckOut, filterNow) ? null : rawCheckOut;
+      }
+      const exitWith = formatPickedUpShort(
+        typeof rec.exitWith === "string" ? rec.exitWith : null,
+      );
       if (!checkIn && !checkOut) continue;
 
       incoming[childId] ??= {};
@@ -119,7 +152,12 @@ export async function fetchAndBackfillPresenceRegistrations(params: {
     return params.history;
   }
 
-  return mergeSfoHistoryMaps(params.history, incoming, params.todayIso);
+  return mergeSfoHistoryMaps(
+    params.history,
+    incoming,
+    params.todayIso,
+    filterNow,
+  );
 }
 
 export async function syncAndBackfillSfoHistory(params: {
@@ -130,6 +168,7 @@ export async function syncAndBackfillSfoHistory(params: {
   todayIso: string;
   prevHistory: SfoHistoryMap | undefined;
   isBackground?: boolean;
+  nowTimeHHMM?: string;
 }): Promise<SfoHistoryMap> {
   const nativeRaw = await params.bridge.readNativeSfoLog?.();
   const nativeMap = nativeRaw
@@ -139,19 +178,33 @@ export async function syncAndBackfillSfoHistory(params: {
   const cleanNative = nativeMap
     ? stripDemoSfoHistory(nativeMap, params.children)
     : undefined;
-  const withSnap = mergeSfoPresenceSnapshot(
-    mergeSfoHistoryMaps(cleanPrev, cleanNative, params.todayIso),
+  const realTodayIso = toCopenhagenDateIso(new Date().toISOString());
+  const filterNow =
+    params.nowTimeHHMM ??
+    (params.todayIso === realTodayIso ? nowTimeCopenhagen() : undefined);
+  const mergedBase = mergeSfoHistoryMaps(
+    cleanPrev,
+    cleanNative,
+    params.todayIso,
+    filterNow,
+  );
+  const withBackfill = params.isBackground
+    ? mergedBase
+    : await fetchAndBackfillPresenceRegistrations({
+        bridge: params.bridge,
+        apiUrl: params.apiUrl,
+        children: params.children,
+        todayIso: params.todayIso,
+        history: mergedBase,
+        nowTimeHHMM: filterNow,
+        skipTodayChildIds: new Set(params.presence.map((p) => p.childId)),
+      });
+  return mergeSfoPresenceSnapshot(
+    withBackfill,
     params.presence,
     params.todayIso,
+    params.nowTimeHHMM,
   );
-  if (params.isBackground) return withSnap;
-  return fetchAndBackfillPresenceRegistrations({
-    bridge: params.bridge,
-    apiUrl: params.apiUrl,
-    children: params.children,
-    todayIso: params.todayIso,
-    history: withSnap,
-  });
 }
 
 export function buildDemoSfoHistory(todayIso: string): SfoHistoryMap {

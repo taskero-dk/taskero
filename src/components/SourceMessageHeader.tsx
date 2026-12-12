@@ -93,7 +93,7 @@ export function SourceMessageHeader({
         type="button"
         onClick={onClose}
         aria-label="Luk"
-        class="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-hairline bg-tinted text-ink-muted"
+        class="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-hairline bg-tinted text-ink-muted"
       >
         <XIcon class="h-4 w-4" />
       </button>

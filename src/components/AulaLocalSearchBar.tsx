@@ -27,7 +27,7 @@ export function AulaLocalSearchBar(p: AulaLocalSearchBarProps) {
 
   return (
     <div class="space-y-2">
-      <div class="paper-card flex items-center gap-2 rounded-[16px] border border-hairline bg-card px-3 py-2 transition focus-within:border-pine dark:focus-within:border-ok">
+      <div class="paper-card flex min-h-[44px] items-center gap-2 rounded-[16px] border border-hairline bg-card px-3 py-0.5 transition focus-within:border-pine dark:focus-within:border-ok">
         <svg
           viewBox="0 0 24 24"
           fill="none"
@@ -50,16 +50,16 @@ export function AulaLocalSearchBar(p: AulaLocalSearchBarProps) {
           }
           placeholder="Søg lokalt i beskeder, opslag og ugeplaner…"
           aria-label="Søg i Aula lokalt"
-          class="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-ink-subtle focus:outline-none"
+          class="min-h-[44px] min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-ink placeholder:text-ink-subtle focus:outline-none"
         />
         {query.length > 0 && (
           <button
             type="button"
             onClick={() => onChangeQuery("")}
             aria-label="Ryd søgning"
-            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-tinted text-ink-muted transition hover:text-ink active:scale-95"
+            class="-mr-1.5 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-ink-muted transition hover:text-ink active:scale-95"
           >
-            <XIcon class="h-3.5 w-3.5" />
+            <XIcon class="h-4 w-4" />
           </button>
         )}
       </div>
@@ -77,7 +77,7 @@ export function AulaLocalSearchBar(p: AulaLocalSearchBarProps) {
                   type="button"
                   aria-pressed={Boolean(p.includeShared)}
                   onClick={p.onToggleIncludeShared}
-                  class={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold transition ${
+                  class={`inline-flex min-h-[44px] items-center rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
                     p.includeShared
                       ? "bg-ochre text-brand-ink"
                       : "border border-ochre-border bg-ochre-tint text-ochre-ink"

@@ -67,16 +67,24 @@ export function useLiveSourceDetail(params: {
       (res) => {
         if (cancelled) return;
         setLoadingDetail(false);
+        const err403 = Boolean(
+          res.error && /\b403\b|forbidden|adgang/i.test(res.error),
+        );
+        const sensitive403 = res.isSensitive403 || err403;
         setBodyText(res.bodyText);
         setAttachments(res.attachments);
-        setIsSensitive403(res.isSensitive403);
+        setIsSensitive403(sensitive403);
         if (res.error) {
-          setDetailNote("Viser gemt besked — kunne ikke hente hele tråden.");
+          setDetailNote(
+            err403
+              ? "Beskeden kan ikke hentes (403) - åbn i Aula for at læse den."
+              : "Viser gemt besked — kunne ikke hente hele tråden.",
+          );
         } else if (res.fetchedLive && source.threadItem) {
           params.onThreadDetailLoaded?.(source.threadItem.threadId, {
             bodyText: res.bodyText,
             attachments: res.attachments,
-            isSensitive403: res.isSensitive403,
+            isSensitive403: sensitive403,
           });
         }
       },

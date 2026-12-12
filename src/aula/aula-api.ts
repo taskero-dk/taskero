@@ -284,10 +284,14 @@ export async function fetchPresenceForChildrenWithStatus(
     retryDelaysMs?: readonly number[];
   },
 ): Promise<PresenceFetchResult> {
-  const resolvedTodayIso =
-    todayIso ?? toCopenhagenDateIso(new Date().toISOString()) ?? undefined;
+  const realTodayIso =
+    toCopenhagenDateIso(new Date().toISOString()) ?? undefined;
+  const resolvedTodayIso = todayIso ?? realTodayIso;
   const resolvedNow =
-    nowTimeHHMM ?? toCopenhagenTime(new Date().toISOString()) ?? undefined;
+    nowTimeHHMM ??
+    (resolvedTodayIso === realTodayIso
+      ? (toCopenhagenTime(new Date().toISOString()) ?? undefined)
+      : undefined);
   const items: ChildPresence[] = [];
   const failedChildIds: string[] = [];
   const warnings = new Set<string>();

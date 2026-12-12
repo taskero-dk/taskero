@@ -40,6 +40,35 @@ export function isExpectedEasyIqProbeWarning(warning: string): boolean {
   );
 }
 
+const SAFE_SCHEMA_KEY_RE = /^[a-zA-Z0-9_]{1,28}$/;
+
+function isNonEmptySchemaValue(val: unknown): boolean {
+  if (typeof val === "string") return val.trim().length > 0;
+  if (Array.isArray(val)) return val.length > 0;
+  return Boolean(val && typeof val === "object");
+}
+
+/** Summarizes safe alphanumeric key names and non-empty presence (`+`) without leaking values. */
+export function collectSafeSchemaKeys(
+  records: Array<Record<string, unknown>>,
+  limit = 10,
+): string {
+  const keys = new Map<string, boolean>();
+  for (const rec of records) {
+    for (const [k, v] of Object.entries(rec)) {
+      if (!SAFE_SCHEMA_KEY_RE.test(k)) continue;
+      if (!keys.has(k) && keys.size >= limit) continue;
+      const prev = keys.get(k) ?? false;
+      keys.set(k, prev || isNonEmptySchemaValue(v));
+    }
+  }
+  if (keys.size === 0) return "-";
+  return [...keys.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, nonEmpty]) => (nonEmpty ? `${k}+` : k))
+    .join("|");
+}
+
 function emptyProviderEntry(widgetIds: string[]): ProviderDiagnosticsEntry {
   return {
     configured: widgetIds.length > 0,
@@ -74,7 +103,7 @@ export function createProviderDiagnosticsCollector(
   const providers: Record<ProviderName, ProviderDiagnosticsEntry> = {
     EasyIQ: emptyProviderEntry(pickWidgets(["0001", "0128", "00142", "0142"])),
     MinUddannelse: emptyProviderEntry(pickWidgets(["0029", "0023", "0030"])),
-    Meebook: emptyProviderEntry(pickWidgets(["0004"])),
+    Meebook: emptyProviderEntry(pickWidgets(["0004", "0003"])),
     Docendo: emptyProviderEntry(pickWidgets(["0057"])),
     Momo: emptyProviderEntry(pickWidgets(["0062"])),
   };

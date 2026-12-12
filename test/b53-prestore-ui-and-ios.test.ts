@@ -138,8 +138,16 @@ describe("Build 53 pre-store iOS PrivacyInfo, Play link guard, contrast, hydrati
       isPlayChannelDeviceInfo(normalizeDeviceInfo(base, "web")),
     ]).toEqual([false, false]);
 
-    const gateHtml = renderToString(
+    const signupGateHtml = renderToString(
       h(AccountGateScreen, gateProps({ error: "Fejl" })),
+    );
+    expect(signupGateHtml).not.toContain("taskero.dk");
+
+    const gateHtml = renderToString(
+      h(
+        AccountGateScreen,
+        gateProps({ error: "Fejl", initialAuthView: "password" }),
+      ),
     );
     expect(gateHtml).not.toContain("taskero.dk");
     expect(gateHtml).toContain("i din browser");

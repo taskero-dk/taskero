@@ -10,6 +10,10 @@ import {
   getBridgePlatform,
   type TaskeroBridge,
 } from "../bridge/native-bridge.ts";
+import {
+  isManualReminderAction,
+  isManualReminderActionId,
+} from "../manual/manual-reminders-types.ts";
 import type { TaskeroAppState, TaskeroPlatform } from "../types.ts";
 import { scrubNoiseRuleStems } from "./beta-report-scrub.ts";
 import {
@@ -23,6 +27,14 @@ import {
   scrubSourceId,
   scrubText,
 } from "./bundle-anonymizer.ts";
+import {
+  anonEntityId,
+  buildScrubbedDeviceInfo,
+  scrubDiagnosticLogLine,
+  scrubProviderDiagnostics,
+  tokenizeSourceKey,
+  tokenizeUgeplanId,
+} from "./bundle-id-tokens.ts";
 import {
   type BundleTier,
   DEFAULT_BUNDLE_TIERS,
@@ -94,40 +106,6 @@ function utf8Bytes(val: unknown): number {
 const optScrub = (ctx: AnonContext, val: string | null | undefined) =>
   val ? scrubText(ctx, val) : null;
 
-function buildDeviceInfoPayload(
-  info: DeviceLlmRuntimeInfo | null | undefined,
-  ctx: AnonContext,
-): DeviceLlmRuntimeInfo | null {
-  if (!info) return null;
-  return {
-    ...info,
-    gpuInitError: optScrub(ctx, info.gpuInitError),
-    lastError: optScrub(ctx, info.lastError),
-  };
-}
-
-function scrubDiagnosticLogLine(
-  ctx: AnonContext,
-  mode: TaskeroAppState["mode"],
-  line: string,
-): string {
-  const scrubbed = scrubText(ctx, line);
-  if (!ctx.anonymize) return scrubbed;
-  const noDemoNames =
-    mode === "live"
-      ? scrubbed.replace(
-          /(?<![\p{L}\d])(?:Emil|Freja)(?![\p{L}\d])/giu,
-          "[Demo-barn]",
-        )
-      : scrubbed;
-  return noDemoNames.startsWith("[Summary]")
-    ? noDemoNames.replace(
-        /([:\s]\s*)(?!Barn\s+[A-Z](?![\p{L}\d])|Person\s+\d+(?![\p{L}\d]))\p{Lu}[\p{L}'’-]{2,}(?=\s*:)/gu,
-        "$1[Barn]",
-      )
-    : noDemoNames;
-}
-
 function assembleBundle(
   state: TaskeroAppState,
   todayIso: string,
@@ -137,7 +115,7 @@ function assembleBundle(
 ): Record<string, unknown> {
   const extDiag = readExtendedDiagnostics(state);
   const schemaMap = new Map<string, string>();
-  const excludePrivate = Boolean(opts.excludePrivateThreads);
+  const excludePrivate = opts.excludePrivateThreads !== false;
 
   const omittedThreadIds = new Set<string>();
   const visibleThreads = excludePrivate
@@ -147,19 +125,24 @@ function assembleBundle(
         return false;
       })
     : state.threads;
+  const nonManualActions = state.actions.filter(
+    (a) =>
+      !isManualReminderAction(a) &&
+      state.actionSourceMap?.[a.id] !== "manual_reminder",
+  );
   const selectedActions = (
     excludePrivate
-      ? state.actions.filter((a) => {
+      ? nonManualActions.filter((a) => {
           const src = state.actionSourceMap?.[a.id];
           return !src?.startsWith("th:") || !omittedThreadIds.has(src.slice(3));
         })
-      : state.actions
+      : nonManualActions
   ).slice(0, tier.actionCap);
   const actionSourceMap: Record<string, string> = {};
   const actionProducedBy: Record<string, string> = {};
   for (const a of selectedActions) {
     const srcKey = state.actionSourceMap?.[a.id];
-    if (srcKey) actionSourceMap[a.id] = srcKey;
+    if (srcKey) actionSourceMap[a.id] = tokenizeSourceKey(ctx, srcKey);
     actionProducedBy[a.id] = inferActionProvenance(a, extDiag.actionProducedBy);
   }
 
@@ -170,38 +153,41 @@ function assembleBundle(
     .map((l) => ({
       child: optScrub(ctx, l.child),
       date: l.date,
-      subject: l.subject,
+      subject: scrubText(ctx, l.subject),
       ...(l.note ? { note: scrubText(ctx, l.note) } : {}),
     }));
 
   const attCache = Object.fromEntries(
     Object.entries(state.attachmentTextCache)
       .slice(0, tier.attCap)
-      .map(([k, v]) => [k, scrubText(ctx, v.slice(0, tier.attCharCap))]),
+      .map(([k, v]) => [
+        anonEntityId(ctx, "ATT", k),
+        scrubText(ctx, v).slice(0, tier.attCharCap),
+      ]),
   );
 
   const threads = visibleThreads.slice(0, tier.threadCap).map((th) => ({
-    threadId: th.threadId,
+    threadId: anonEntityId(ctx, "TH", th.threadId),
     subject: scrubText(ctx, th.subject),
     publishedAt: th.publishedAt,
     sender: personToken(ctx, th.sender),
     childName: optScrub(ctx, th.childName),
-    bodyText: scrubText(ctx, th.bodyText.slice(0, tier.bodyCap)),
+    bodyText: scrubText(ctx, th.bodyText).slice(0, tier.bodyCap),
     attachments: (th.attachments ?? []).map((a) => ({
-      id: a.id,
+      id: anonEntityId(ctx, "ATT", a.id),
       kind: a.kind,
     })),
     debugMeta: scrubDebugMeta(ctx, th.debugMeta, schemaMap),
   }));
 
   const posts = state.posts.slice(0, tier.postCap).map((p) => ({
-    postId: p.postId,
+    postId: anonEntityId(ctx, "POST", p.postId),
     title: scrubText(ctx, p.title),
     publishedAt: p.publishedAt,
     institution: institutionToken(ctx, p.institution),
     groups: p.groups.map((g) => groupToken(ctx, g)),
     childName: optScrub(ctx, p.childName),
-    bodyText: scrubText(ctx, p.bodyText.slice(0, tier.bodyCap)),
+    bodyText: scrubText(ctx, p.bodyText).slice(0, tier.bodyCap),
     debugMeta: scrubDebugMeta(ctx, p.debugMeta, schemaMap),
   }));
 
@@ -213,7 +199,7 @@ function assembleBundle(
   );
 
   const bookedMeetings = state.meetings.filter((m) => m.booked).length;
-  const userNote = optScrub(ctx, opts.note?.trim().slice(0, 240));
+  const userNote = optScrub(ctx, opts.note?.trim())?.slice(0, 240) ?? null;
 
   return {
     itemData: {
@@ -226,7 +212,7 @@ function assembleBundle(
       mode: state.mode,
       apiVersion: state.diagnostics.apiVersion,
       providers: state.diagnostics.providers,
-      deviceInfo: buildDeviceInfoPayload(
+      deviceInfo: buildScrubbedDeviceInfo(
         opts.deviceInfo ?? extDiag.deviceInfo,
         ctx,
       ),
@@ -244,13 +230,13 @@ function assembleBundle(
       threads,
       posts,
       ugeplaner: state.ugeplaner.slice(0, 8).map((u) => ({
-        id: u.id,
+        id: tokenizeUgeplanId(ctx, u.id),
         provider: u.provider,
         childName: scrubText(ctx, u.childName),
         isoWeek: u.isoWeek,
-        plainText: scrubText(
-          ctx,
-          trimUgeplanPreservingActionLines(u.plainText, tier.ugeCap),
+        plainText: trimUgeplanPreservingActionLines(
+          scrubText(ctx, u.plainText),
+          tier.ugeCap,
         ),
       })),
       actions: selectedActions.map((a) => ({
@@ -264,7 +250,7 @@ function assembleBundle(
         source: a.source,
         producedBy: actionProducedBy[a.id],
         sourceKey: actionSourceMap[a.id] ?? null,
-        quote: scrubText(ctx, a.quote.slice(0, 240)),
+        quote: scrubText(ctx, a.quote).slice(0, 240),
       })),
       actionSourceMap,
       actionProducedBy,
@@ -294,6 +280,7 @@ function assembleBundle(
       noiseProfile: {
         dismissedCount: state.noiseProfile?.dismissedIds.length ?? 0,
         flagEvents: (state.noiseProfile?.flagEvents ?? [])
+          .filter((ev) => !isManualReminderActionId(ev.id))
           .slice(0, tier.noiseCap)
           .map((ev) => ({
             id: ev.id,
@@ -317,11 +304,11 @@ function assembleBundle(
       chunks: tier.includeExtras
         ? (extDiag.chunks ?? []).slice(0, tier.chunkCap).map((ch) => ({
             ...ch,
-            sourceId: scrubSourceId(ctx, ch.sourceId),
+            sourceId: tokenizeSourceKey(ctx, scrubSourceId(ctx, ch.sourceId)),
           }))
         : [],
       providerDiagnostics: tier.includeExtras
-        ? (extDiag.providerDiagnostics ?? null)
+        ? scrubProviderDiagnostics(ctx, extDiag.providerDiagnostics)
         : null,
       diagnostics: {
         aiEngine: state.diagnostics.aiEngine,
@@ -344,7 +331,7 @@ function assembleBundle(
 export function buildBenchmarkBundlePayload(
   state: TaskeroAppState,
   todayIso: string,
-  anonymize = false,
+  anonymize = true,
   options: BenchmarkBundleOptions = {},
 ): Record<string, unknown> {
   const ctx = createAnonContext(state, anonymize);
@@ -384,9 +371,9 @@ export async function buildBenchmarkBundlePayloadAsync(params: {
   return buildBenchmarkBundlePayload(
     params.state,
     params.todayIso,
-    Boolean(params.anonymize),
+    params.anonymize !== false,
     {
-      excludePrivateThreads: Boolean(params.excludePrivateThreads),
+      excludePrivateThreads: params.excludePrivateThreads !== false,
       deviceInfo,
       platform: getBridgePlatform(params.bridge),
       note: params.note,

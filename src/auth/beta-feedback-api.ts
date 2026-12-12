@@ -10,6 +10,7 @@ import {
   isNativeBridge,
   type TaskeroBridge,
 } from "../bridge/native-bridge.ts";
+import { isManualReminderAction } from "../manual/manual-reminders-types.ts";
 import type {
   AulaPostItem,
   AulaThreadItem,
@@ -22,6 +23,7 @@ import {
   buildBenchmarkBundlePayload,
   isPrivateSnapshotThread,
 } from "./benchmark-bundle.ts";
+import { buildRedactedManualReportTarget } from "./beta-report-scrub.ts";
 import {
   type BetaReportTargetWithMeta,
   buildAnonymizedTargetSnapshot,
@@ -30,8 +32,8 @@ import {
 } from "./beta-report-telemetry.ts";
 import { TASKERO_API_BASE } from "./taskero-account-api.ts";
 
-export const APP_VERSION = "0.3.14-beta";
-export const APP_VERSION_CODE = 54;
+export const APP_VERSION = "0.3.20-beta";
+export const APP_VERSION_CODE = 60;
 
 export interface BetaFeedbackPayload {
   appVersion: string;
@@ -198,6 +200,9 @@ export function buildActionReportTarget(
   action: ExtractedAction,
   options?: Omit<ReportTargetBuildOptions, "state">,
 ): BetaReportTargetWithMeta {
+  if (isManualReminderAction(action)) {
+    return buildRedactedManualReportTarget(action);
+  }
   const srcKey = state.actionSourceMap?.[action.id];
   const backingThread = srcKey?.startsWith("th:")
     ? state.threads.find((t) => t.threadId === srcKey.slice(3))
@@ -227,7 +232,7 @@ export function buildActionReportTarget(
       date: action.date,
       deadline: action.deadline,
       timePlace: action.timePlace ?? null,
-      quote: action.quote.slice(0, 600),
+      quote: action.quote,
       ...(isPrivateThreadSource ? { isPrivateThreadSource: true } : {}),
     },
     debugMeta,
@@ -254,7 +259,7 @@ export function buildThreadReportTarget(
         threadId: th.threadId,
         subject: th.subject,
         sender: th.sender,
-        bodyText: th.bodyText.slice(0, 600),
+        bodyText: th.bodyText,
       },
       debugMeta: th.debugMeta ?? null,
     },
@@ -276,7 +281,7 @@ export function buildPostReportTarget(
         title: post.title,
         institution: post.institution,
         groups: post.groups,
-        bodyText: post.bodyText.slice(0, 600),
+        bodyText: post.bodyText,
       },
       debugMeta: post.debugMeta ?? null,
     },
@@ -297,7 +302,7 @@ export function buildUgeplanReportTarget(
         id: doc.id,
         provider: doc.provider,
         isoWeek: doc.isoWeek,
-        plainText: doc.plainText.slice(0, 800),
+        plainText: doc.plainText,
       },
       debugMeta: null,
     },
@@ -345,13 +350,29 @@ export async function submitBenchmarkBundleReport(params: {
   token: string;
   state: TaskeroAppState;
   todayIso: string;
-  anonymize: boolean;
+  anonymize?: boolean;
+  excludePrivateThreads?: boolean;
   reasonCode?: "benchmark_capture" | "weekly_pioneer_feedback";
   note?: string | null;
 }) {
+  const anonymize = params.anonymize !== false;
+  const excludePrivateThreads = params.excludePrivateThreads !== false;
   const reasonCode = params.reasonCode ?? "benchmark_capture";
-  const noteParts = [params.anonymize ? "anonymized=true" : "anonymized=false"];
-  if (params.note?.trim()) noteParts.push(params.note.trim());
+  const trimmedNote = params.note?.trim().slice(0, 240) || undefined;
+  const payload = buildBenchmarkBundlePayload(
+    params.state,
+    params.todayIso,
+    anonymize,
+    {
+      excludePrivateThreads,
+      platform: getBridgePlatform(params.bridge),
+      note: trimmedNote,
+    },
+  );
+  const itemData = payload.itemData as { userNote?: string } | undefined;
+  const safeNote = trimmedNote ? (itemData?.userNote ?? trimmedNote) : "";
+  const noteParts = [anonymize ? "anonymized=true" : "anonymized=false"];
+  if (safeNote) noteParts.push(safeNote);
   return submitBetaFeedback(params.bridge, params.token, {
     appVersion: APP_VERSION,
     itemKind: "sync_snapshot",
@@ -359,11 +380,6 @@ export async function submitBenchmarkBundleReport(params: {
     assignedChild: null,
     expectedChild: null,
     note: noteParts.join(" | "),
-    payload: buildBenchmarkBundlePayload(
-      params.state,
-      params.todayIso,
-      params.anonymize,
-      { platform: getBridgePlatform(params.bridge) },
-    ),
+    payload,
   });
 }

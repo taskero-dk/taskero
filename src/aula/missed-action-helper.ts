@@ -10,6 +10,7 @@ import {
   sanitizeDebugMetaForReport,
 } from "../auth/beta-report-telemetry.ts";
 import { createAnonContext, scrubText } from "../auth/bundle-anonymizer.ts";
+import { anonEntityId, tokenizeUgeplanId } from "../auth/bundle-id-tokens.ts";
 import { isPrivateSnapshotThread } from "../auth/bundle-privacy.ts";
 import {
   getBridgePlatform,
@@ -112,7 +113,7 @@ function resolveLinkedSource(
         assignedChild: u.childName ? maybeScrub(u.childName) : null,
         sourceProvider: u.provider,
         snippet: {
-          id: u.id,
+          id: tokenizeUgeplanId(ctx, u.id),
           provider: u.provider,
           isoWeek: u.isoWeek,
           plainText: maybeScrub(u.plainText).slice(0, 1800),
@@ -129,7 +130,7 @@ function resolveLinkedSource(
         itemKind: "thread",
         assignedChild: th.childName ? maybeScrub(th.childName) : null,
         snippet: {
-          threadId: th.threadId,
+          threadId: anonEntityId(ctx, "TH", th.threadId),
           subject: blocked
             ? "[udeladt: privat 1:1-besked / kontaktbog]"
             : maybeScrub(th.subject),
@@ -149,7 +150,7 @@ function resolveLinkedSource(
         itemKind: "post",
         assignedChild: p.childName ? maybeScrub(p.childName) : null,
         snippet: {
-          postId: p.postId,
+          postId: anonEntityId(ctx, "POST", p.postId),
           title: maybeScrub(p.title),
           institution: maybeScrub(p.institution),
           bodyText: maybeScrub(p.bodyText).slice(0, 1200),

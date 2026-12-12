@@ -1,4 +1,11 @@
-import type { ExtractedAction } from "skole-parser";
+import {
+  type ExtractedAction,
+  shouldFlipToTomorrow,
+} from "skole-parser";
+import {
+  getCopenhagenClockParts,
+  isChildCheckedOut,
+} from "./aula/circadian-rhythm.ts";
 import { buildDemoState } from "./aula/demo-fixtures.ts";
 import type { LocalSearchHit } from "./aula/local-search.ts";
 import {
@@ -11,9 +18,39 @@ import {
   savePersistedState,
   syncWidgetAndNotifications,
 } from "./aula/sync-engine.ts";
+import { clearInMemoryNativeState } from "./aula/sync-state-persistence.ts";
 import { clearAulaBindState } from "./auth/aula-bind-client.ts";
 import type { TaskeroBridge } from "./bridge/native-bridge.ts";
-import type { TaskeroAppState } from "./types.ts";
+import { mapHoldsportToPhoneCalendarUpserts } from "./holdsport/holdsport-mapper.ts";
+import { clearHoldsportLocalState } from "./holdsport/holdsport-sync.ts";
+import type { HoldsportState } from "./holdsport/holdsport-types.ts";
+import { clearManualRemindersStorage } from "./manual/manual-reminders-storage.ts";
+import type { ChildPresence, TaskeroAppState } from "./types.ts";
+
+/** Aligns TopHeader day-flip with circadian-rhythm.ts (`every(isChildCheckedOut)` + pre-dawn immunity). */
+export function resolveTopHeaderDayFlip(params: {
+  presence: readonly ChildPresence[];
+  eveningWindowEnabled: boolean;
+  now?: Date | string | number;
+}) {
+  const { minutesOfDay } = getCopenhagenClockParts(params.now);
+  const allCheckedOut =
+    params.presence.length > 0 &&
+    params.presence.every(isChildCheckedOut) &&
+    minutesOfDay >= 330;
+  return shouldFlipToTomorrow({
+    presenceState: allCheckedOut ? "hentet" : "til_stede",
+    isEveningWindow: params.eveningWindowEnabled && minutesOfDay >= 960,
+  });
+}
+
+const EMPTY_WIDGET_PAYLOAD = {
+  headline: "Taskero · Forbered i morgen",
+  subline: "Skoletaske + Ro",
+  presenceLine: "Åbn appen for Aula-synk",
+  pendingCount: 0,
+  items: [] as Array<{ id: string; label: string; done: boolean }>,
+};
 
 export async function performAulaLogoutReset(params: {
   bridge: TaskeroBridge;
@@ -27,6 +64,10 @@ export async function performAulaLogoutReset(params: {
   ) => void;
 }): Promise<void> {
   await params.bridge.logoutAulaAndWipeSession();
+  await params.bridge.clearAttachmentCache?.().catch(() => undefined);
+  await params.bridge
+    .updateHomeWidget(EMPTY_WIDGET_PAYLOAD)
+    .catch(() => undefined);
   clearAulaBindState();
   params.clearOverlap();
   params.setNeedsReauth(false);
@@ -52,7 +93,15 @@ export async function performWipeAllReset(params: {
   applyState: (next: TaskeroAppState) => void;
 }): Promise<void> {
   await params.bridge.logoutAulaAndWipeSession();
+  await params.bridge.holdsportClearCredentials?.().catch(() => undefined);
+  clearHoldsportLocalState();
+  await params.bridge.clearAttachmentCache?.().catch(() => undefined);
+  await params.bridge
+    .updateHomeWidget(EMPTY_WIDGET_PAYLOAD)
+    .catch(() => undefined);
+  clearInMemoryNativeState();
   clearAulaBindState();
+  clearManualRemindersStorage();
   params.clearOverlap();
   await params.logoutAccount();
   if (typeof localStorage !== "undefined") localStorage.clear();
@@ -82,12 +131,17 @@ export function createSessionResetHandlers(deps: {
 export async function performSyncCalendarNow(params: {
   bridge: TaskeroBridge;
   state: TaskeroAppState;
+  holdsportState?: HoldsportState | null;
   updateState: (updater: (prev: TaskeroAppState) => TaskeroAppState) => void;
 }): Promise<void> {
   if (!params.state.selectedCalendarId) return;
+  const events = [
+    ...buildCalendarEventsFromState(params.state),
+    ...mapHoldsportToPhoneCalendarUpserts(params.holdsportState),
+  ];
   const res = await params.bridge.syncActionsToCalendar({
     calendarId: params.state.selectedCalendarId,
-    events: buildCalendarEventsFromState(params.state),
+    events,
   });
   params.updateState((prev) => ({
     ...prev,

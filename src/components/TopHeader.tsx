@@ -46,7 +46,7 @@ const CHILD_DOT_VARS = [
   "var(--child-4)",
 ] as const;
 
-/** Format an honest sync timestamp: Offline when disconnected, HH:MM today, i går HH:MM yesterday, or DD/MM HH:MM. */
+/** Format an honest sync timestamp: Offline (with cached freshness when available), HH:MM today, i går HH:MM yesterday, or DD/MM HH:MM. */
 export function formatSyncClockLabel(
   lastSyncIso?: string | null,
   todayIso?: string | null,
@@ -55,28 +55,34 @@ export function formatSyncClockLabel(
   const online =
     isOnline ??
     (typeof navigator === "undefined" || navigator.onLine !== false);
-  if (!online) return "Offline";
-  if (!lastSyncIso) return null;
-  const parsed = new Date(lastSyncIso);
-  if (Number.isNaN(parsed.getTime())) return null;
-
-  const syncDate = toCopenhagenDateIso(lastSyncIso);
-  const clock = toCopenhagenTime(lastSyncIso);
-  if (!syncDate) return clock;
-
-  const refToday =
-    todayIso && /^\d{4}-\d{2}-\d{2}$/.test(todayIso)
-      ? todayIso
-      : toCopenhagenDateIso(new Date().toISOString());
-
-  if (refToday && syncDate === refToday) return clock;
-  if (refToday && syncDate === addDaysIso(refToday, -1)) {
-    return clock ? `i går ${clock}` : "i går";
+  let freshness: string | null = null;
+  if (lastSyncIso) {
+    const parsed = new Date(lastSyncIso);
+    if (!Number.isNaN(parsed.getTime())) {
+      const syncDate = toCopenhagenDateIso(lastSyncIso);
+      const clock = toCopenhagenTime(lastSyncIso);
+      if (!syncDate) {
+        freshness = clock;
+      } else {
+        const refToday =
+          todayIso && /^\d{4}-\d{2}-\d{2}$/.test(todayIso)
+            ? todayIso
+            : toCopenhagenDateIso(new Date().toISOString());
+        if (refToday && syncDate === refToday) {
+          freshness = clock;
+        } else if (refToday && syncDate === addDaysIso(refToday, -1)) {
+          freshness = clock ? `i går ${clock}` : "i går";
+        } else {
+          const parts = syncDate.split("-");
+          const ddMm =
+            parts.length === 3 ? `${parts[2]}/${parts[1]}` : syncDate;
+          freshness = clock ? `${ddMm} ${clock}` : ddMm;
+        }
+      }
+    }
   }
-
-  const parts = syncDate.split("-");
-  const ddMm = parts.length === 3 ? `${parts[2]}/${parts[1]}` : syncDate;
-  return clock ? `${ddMm} ${clock}` : ddMm;
+  if (!online) return freshness ? `Offline · ${freshness}` : "Offline";
+  return freshness;
 }
 
 function formatIsoWeekPill(todayIso: string): string {
@@ -123,7 +129,7 @@ export function TopHeader({
   const syncClock = isConnectedHealthy
     ? formatSyncClockLabel(lastSyncAt, resolvedTodayIso, isOnline)
     : null;
-  const isOffline = syncClock === "Offline";
+  const isOffline = Boolean(syncClock?.startsWith("Offline"));
 
   return (
     <header class="safe-top sticky top-0 z-20 border-b border-hairline bg-canvas/90 px-3 pb-2.5 backdrop-blur-md min-[380px]:px-4">
@@ -174,7 +180,7 @@ export function TopHeader({
               type="button"
               onClick={onToggleTheme}
               aria-label="Skift tema"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-[12px] border border-hairline bg-card text-ink-muted transition active:scale-95 dark:text-clay"
+              class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[12px] border border-hairline bg-card text-ink-muted transition active:scale-95 dark:text-clay"
             >
               {isDark ? (
                 <SunIcon class="h-[18px] w-[18px]" />
@@ -187,7 +193,7 @@ export function TopHeader({
               disabled={syncing}
               onClick={onSyncNow}
               aria-label="Opdatér Aula"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-[12px] border border-hairline bg-card text-ink-muted transition active:scale-95 disabled:opacity-60"
+              class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[12px] border border-hairline bg-card text-ink-muted transition active:scale-95 disabled:opacity-60"
             >
               <RefreshIcon
                 class={`h-[18px] w-[18px] ${syncing ? "animate-spin" : ""}`}

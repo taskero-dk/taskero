@@ -37,7 +37,7 @@ export function AulaUgeplanerSection({
               key={wk}
               type="button"
               onClick={() => onSelectPlanWeek(wk)}
-              class={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              class={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-semibold transition ${
                 planWeek === wk
                   ? "bg-ink text-canvas"
                   : "border border-hairline bg-card text-ink-muted"
@@ -60,7 +60,7 @@ export function AulaUgeplanerSection({
             <button
               type="button"
               onClick={() => onSelectPlanWeek(otherWeek)}
-              class="rounded-[13px] bg-pine px-3.5 py-2 text-xs font-semibold text-pine-ink"
+              class="min-h-[44px] rounded-[13px] bg-pine px-3.5 py-2 text-xs font-semibold text-pine-ink"
             >
               {otherWeek === "naeste_uge"
                 ? `Se ${otherWeekCount} ugeplan${otherWeekCount === 1 ? "" : "er"} for næste uge`
@@ -102,9 +102,9 @@ export function AulaUgeplanerSection({
                     <button
                       type="button"
                       onClick={() => onReportUgeplan(doc)}
-                      class="inline-flex items-center gap-1 rounded-full bg-pine-ink/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-pine-ink transition hover:bg-pine-ink/25"
+                      class="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-pine-ink/15 px-3 py-1.5 text-[11px] font-semibold text-pine-ink transition hover:bg-pine-ink/25"
                     >
-                      <FlagIcon class="h-3 w-3 shrink-0" />
+                      <FlagIcon class="h-3.5 w-3.5 shrink-0" />
                       <span>Rapportér</span>
                     </button>
                   )}

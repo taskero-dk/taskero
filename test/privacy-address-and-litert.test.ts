@@ -197,7 +197,9 @@ describe("Build 31 privacy scrubber (Danish addresses, postal codes, greetings) 
     const itemData = fields.payload.itemData as { timePlace?: string | null };
     expect(itemData.timePlace).toBe("kl. 14:00 · [adresse], [postnr by]");
 
-    const bundle = buildBenchmarkBundlePayload(state, TEST_TODAY, true) as {
+    const bundle = buildBenchmarkBundlePayload(state, TEST_TODAY, true, {
+      excludePrivateThreads: false,
+    }) as {
       itemData: {
         actions: Array<{ id: string; timePlace: string | null }>;
         threads: Array<{
@@ -208,14 +210,15 @@ describe("Build 31 privacy scrubber (Danish addresses, postal codes, greetings) 
     const bundledAct = bundle.itemData.actions.find((a) => a.id === act.id);
     expect(bundledAct?.timePlace).toBe("kl. 14:00 · [adresse], [postnr by]");
     expect(bundle.itemData.threads[0]?.attachments).toEqual([
-      { id: "att-901", kind: "pdf" },
+      { id: "[ATT_1]", kind: "pdf" },
     ]);
+    expect(JSON.stringify(bundle)).not.toContain("att-901");
     expect(JSON.stringify(bundle)).not.toContain("hemmelig-navneliste.pdf");
   });
 
-  it("uses compact prompt + 2000-char ugeplan cap for .litertlm, caches slow salvaged chunks, and bumps versionCode to 54", async () => {
-    expect(APP_VERSION).toBe("0.3.14-beta");
-    expect(APP_VERSION_CODE).toBe(54);
+  it("uses compact prompt + 2000-char ugeplan cap for .litertlm, caches slow salvaged chunks, and bumps versionCode to 60", async () => {
+    expect(APP_VERSION).toBe("0.3.20-beta");
+    expect(APP_VERSION_CODE).toBe(60);
 
     const { bridge } = createFakeAulaBridge();
     const prompts: string[] = [];
@@ -360,7 +363,9 @@ describe("Build 31 privacy scrubber (Danish addresses, postal codes, greetings) 
       },
     };
 
-    const bundle = buildBenchmarkBundlePayload(liveState, TEST_TODAY, true) as {
+    const bundle = buildBenchmarkBundlePayload(liveState, TEST_TODAY, true, {
+      excludePrivateThreads: false,
+    }) as {
       itemData: {
         threads: Array<{ sender: string; bodyText: string }>;
         posts: Array<{ bodyText: string }>;
@@ -376,7 +381,7 @@ describe("Build 31 privacy scrubber (Danish addresses, postal codes, greetings) 
     expect(bundle.itemData.posts[0]?.bodyText).toBe(
       "Kontakt Klasselærer Person 1 eller Person 1 ved spørgsmål.",
     );
-    expect(bundle.itemData.attachmentTextCache["att-1"]).toBe(
+    expect(bundle.itemData.attachmentTextCache["[ATT_1]"]).toBe(
       "Med hilsen fra Person 1s stue og Person 1.",
     );
     const logJoined = bundle.itemData.diagnostics.logLines.join("\n");

@@ -1,10 +1,11 @@
-import { addDaysIso } from "skole-parser";
+import { addDaysIso, formatPickedUpShort } from "skole-parser";
 import type {
   ChildPresence,
   SfoHistoryMap,
   SfoTimelineEntry,
 } from "../types.ts";
 import { isAbsentPresenceStatus } from "./aula-presence-bday-parser.ts";
+import { toCopenhagenDateIso } from "./aula-text-utils.ts";
 import {
   appendEntry,
   getSfoWeekWindows,
@@ -36,8 +37,9 @@ export function mergeSfoHistoryMaps(
   base: SfoHistoryMap | undefined,
   incoming: SfoHistoryMap | undefined,
   todayIso: string,
+  nowTimeHHMM?: string,
 ): SfoHistoryMap {
-  const out = pruneAndCloneHistory(base, todayIso);
+  const out = pruneAndCloneHistory(base, todayIso, nowTimeHHMM);
   if (!incoming) return out;
   const cutoffIso = addDaysIso(todayIso, -16);
   for (const [childId, dayMap] of Object.entries(incoming)) {
@@ -45,7 +47,8 @@ export function mergeSfoHistoryMaps(
     const targetChildMap = out[childId] ?? {};
     out[childId] = targetChildMap;
     for (const [dateIso, entries] of Object.entries(dayMap)) {
-      if (dateIso < cutoffIso || !Array.isArray(entries)) continue;
+      if (dateIso < cutoffIso || dateIso > todayIso || !Array.isArray(entries))
+        continue;
       let dayList = targetChildMap[dateIso] ?? [];
       for (const e of entries) {
         if (
@@ -57,7 +60,10 @@ export function mergeSfoHistoryMaps(
           dayList = appendEntry(dayList, e);
         }
       }
-      const sanitized = sanitizeDayEntries(dayList);
+      const sanitized = sanitizeDayEntries(dayList, {
+        isToday: dateIso === todayIso,
+        nowTimeHHMM,
+      });
       if (sanitized.length > 0) targetChildMap[dateIso] = sanitized;
       else delete targetChildMap[dateIso];
     }
@@ -70,9 +76,13 @@ export function mergeSfoPresenceSnapshot(
   prevHistory: SfoHistoryMap | undefined,
   presence: ChildPresence[],
   todayIso: string,
-  nowTimeHHMM = nowTimeCopenhagen(),
+  nowTimeHHMM?: string,
 ): SfoHistoryMap {
-  const out = pruneAndCloneHistory(prevHistory, todayIso);
+  const stampNow = nowTimeHHMM ?? nowTimeCopenhagen();
+  const realTodayIso = toCopenhagenDateIso(new Date().toISOString());
+  const filterNow =
+    nowTimeHHMM ?? (todayIso === realTodayIso ? stampNow : undefined);
+  const out = pruneAndCloneHistory(prevHistory, todayIso, filterNow);
   for (const p of presence) {
     if (isAbsentPresenceStatus(p.statusCode)) {
       if (p.statusCode === 1 || p.statusCode === 2) {
@@ -80,11 +90,14 @@ export function mergeSfoPresenceSnapshot(
         out[p.childId] = childDays;
         const fallbackLabel = p.statusCode === 1 ? "Syg" : "Ferie/Fri";
         const dayList = appendEntry(childDays[todayIso] ?? [], {
-          time: nowTimeHHMM,
+          time: stampNow,
           kind: "status",
           label: p.statusLabel.trim() || fallbackLabel,
         });
-        const sanitized = sanitizeDayEntries(dayList);
+        const sanitized = sanitizeDayEntries(dayList, {
+          isToday: true,
+          nowTimeHHMM: filterNow,
+        });
         if (sanitized.length > 0) childDays[todayIso] = sanitized;
       }
       continue;
@@ -95,6 +108,9 @@ export function mergeSfoPresenceSnapshot(
     let dayList = childDays[todayIso] ?? [];
     if (p.checkInTime || p.location) {
       dayList = dayList.filter((e) => e.kind !== "status");
+    }
+    if (!p.isPickedUp && !p.checkOutTime && p.statusCode !== 8) {
+      dayList = dayList.filter((e) => e.kind !== "checkout");
     }
 
     if (p.checkInTime) {
@@ -111,16 +127,16 @@ export function mergeSfoPresenceSnapshot(
       !isAbsentPresenceStatus(p.statusCode);
     if (p.location && activeAtInstitution) {
       dayList = appendEntry(dayList, {
-        time: nowTimeHHMM,
+        time: stampNow,
         kind: "location",
         label: p.location,
       });
     }
 
     if (p.sleepSummary) {
-      const firstTime = /\d{2}:\d{2}/.exec(p.sleepSummary)?.[0] ?? nowTimeHHMM;
+      const firstTime = /\d{2}:\d{2}/.exec(p.sleepSummary)?.[0] ?? stampNow;
       const ongoingNow =
-        !p.isPickedUp && !p.checkOutTime ? nowTimeHHMM : undefined;
+        !p.isPickedUp && !p.checkOutTime ? stampNow : undefined;
       const sleepEntry: SfoTimelineEntry = {
         time: firstTime,
         kind: "sleep",
@@ -135,7 +151,7 @@ export function mergeSfoPresenceSnapshot(
           sleepEntry,
           p.checkInTime,
           p.checkOutTime,
-          nowTimeHHMM,
+          stampNow,
         )
       ) {
         dayList = appendEntry(dayList, sleepEntry);
@@ -145,14 +161,18 @@ export function mergeSfoPresenceSnapshot(
     }
 
     if (p.checkOutTime || p.isPickedUp) {
+      const shortExitWith = formatPickedUpShort(p.exitWith);
       dayList = appendEntry(dayList, {
-        time: p.checkOutTime ?? nowTimeHHMM,
+        time: p.checkOutTime ?? stampNow,
         kind: "checkout",
-        label: p.exitWith ? `Hentet · ${p.exitWith}` : "Hentet",
+        label: shortExitWith ? `Hentet · ${shortExitWith}` : "Hentet",
       });
     }
 
-    const sanitized = sanitizeDayEntries(dayList);
+    const sanitized = sanitizeDayEntries(dayList, {
+      isToday: true,
+      nowTimeHHMM: filterNow,
+    });
     if (sanitized.length > 0) {
       childDays[todayIso] = sanitized;
     } else {

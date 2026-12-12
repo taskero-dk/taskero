@@ -105,7 +105,85 @@ export interface OpenAulaAttachmentResult {
   error?: string;
 }
 
-export interface TaskeroBridge {
+export type WebBundleUpdateState =
+  | "idle"
+  | "checking"
+  | "downloading"
+  | "ready_to_reload"
+  | "up_to_date"
+  | "error";
+
+export interface WebBundleUpdateStatus {
+  otaEnabled: boolean;
+  state: WebBundleUpdateState;
+  nativeVersionCode: number;
+  nativeVersionName: string;
+  activeBundleVersion: number;
+  activeBundleLabel: string | null;
+  pendingBundleVersion: number;
+  pendingBundleLabel: string | null;
+  sizeBytes: number;
+  notes: string | null;
+  error: string | null;
+}
+
+export interface HoldsportSaveCredentialsResult {
+  ok: boolean;
+  status: number;
+  error: string | null;
+}
+
+export interface HoldsportHasCredentialsResult {
+  hasCredentials: boolean;
+}
+
+export interface HoldsportClearCredentialsResult {
+  ok: boolean;
+}
+
+export interface HoldsportRequestParams {
+  method: "GET" | "POST" | "PUT" | "DELETE";
+  path: string;
+  profileId?: string | null;
+  body?: string | null;
+  ifNoneMatch?: string | null;
+}
+
+export interface HoldsportRequestResult {
+  status: number;
+  body: string;
+  etag: string | null;
+  retryAfter: string | null;
+  wwwAuthenticate: string | null;
+  error: string | null;
+}
+
+export interface HoldsportOpenPaymentUrlParams {
+  activityId: number;
+  profileId?: string | null;
+}
+
+export interface HoldsportOpenPaymentUrlResult {
+  ok: boolean;
+  error: string | null;
+}
+
+export interface HoldsportBridgeMethods {
+  holdsportSaveCredentials?(
+    username: string,
+    password: string,
+  ): Promise<HoldsportSaveCredentialsResult>;
+  holdsportHasCredentials?(): Promise<HoldsportHasCredentialsResult>;
+  holdsportClearCredentials?(): Promise<HoldsportClearCredentialsResult>;
+  holdsportRequest?(
+    req: HoldsportRequestParams,
+  ): Promise<HoldsportRequestResult>;
+  holdsportOpenPaymentUrl?(
+    req: HoldsportOpenPaymentUrlParams,
+  ): Promise<HoldsportOpenPaymentUrlResult>;
+}
+
+export interface TaskeroBridge extends HoldsportBridgeMethods {
   isAndroid(): boolean;
   isIos?(): boolean;
   isNative?(): boolean;
@@ -115,6 +193,7 @@ export interface TaskeroBridge {
     mode?: "oauth" | "cookie",
   ): Promise<{ ok: boolean; authMode?: string; error?: string }>;
   logoutAulaAndWipeSession(): Promise<void>;
+  clearAttachmentCache?(): Promise<void>;
   aulaHttpRequest(req: HttpBridgeRequest): Promise<HttpBridgeResponse>;
   extractImageOrPdfText(req: ExtractTextRequest): Promise<ExtractTextResult>;
   capturePhotoFromCamera?: () => Promise<{

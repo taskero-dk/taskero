@@ -10,6 +10,11 @@ export interface BetaSnapshotPromptModalProps {
   open: boolean;
   state?: TaskeroAppState | null;
   todayIso?: string;
+  reasonCode?: "benchmark_capture" | "weekly_pioneer_feedback";
+  initialNote?: string;
+  badgeLabel?: string;
+  heading?: string;
+  confirmLabel?: string;
   onClose: () => void;
   onSendSnapshot: (
     anonymize: boolean,
@@ -18,29 +23,36 @@ export interface BetaSnapshotPromptModalProps {
   ) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
 }
 
-/** 1-tap Danish modal for sending an anonymized weekly Aula-snapshot bundle. */
+/** Confirmation & JSON-preview modal for sending an anonymized Aula-snapshot bundle. */
 export function BetaSnapshotPromptModal({
   open,
   state,
   todayIso,
+  reasonCode = "benchmark_capture",
+  initialNote = "",
+  badgeLabel = "Beta-feedback · 1 tryk",
+  heading = "Send ugens Aula-snapshot",
+  confirmLabel = "Send beta-snapshot nu",
   onClose,
   onSendSnapshot,
 }: BetaSnapshotPromptModalProps) {
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(initialNote);
   const [busy, setBusy] = useState(false);
   const [sentId, setSentId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setNote("");
+    setNote(initialNote);
     setBusy(false);
     setSentId(null);
     setErrorMsg(null);
-  }, [open]);
+  }, [open, initialNote]);
 
   if (!open) return null;
   const locked = busy || Boolean(sentId);
+  const Icon = busy ? RefreshIcon : sentId ? CheckIcon : FlaskIcon;
+  const iconCls = busy ? "h-4 w-4 shrink-0 animate-spin" : "h-4 w-4 shrink-0";
 
   async function handleSend() {
     setBusy(true);
@@ -51,8 +63,7 @@ export function BetaSnapshotPromptModal({
       if (res.ok) setSentId(res.reportId || "gemt");
       else setErrorMsg(res.error ?? "Kunne ikke sende beta-snapshot.");
     } catch (err) {
-      const fb = "Kunne ikke sende beta-snapshot.";
-      setErrorMsg(err instanceof Error ? err.message : fb);
+      setErrorMsg(err instanceof Error ? err.message : "Afsendelse fejlede.");
     } finally {
       setBusy(false);
     }
@@ -70,18 +81,18 @@ export function BetaSnapshotPromptModal({
           <div class="min-w-0">
             <p class="tnum inline-flex items-center gap-1.5 rounded-full border border-ochre-border bg-ochre-tint px-2.5 py-0.5 text-[11px] font-semibold uppercase text-ochre-ink">
               <FlaskIcon class="h-3.5 w-3.5 shrink-0" />
-              <span>Beta-feedback · 1 tryk</span>
+              <span>{badgeLabel}</span>
             </p>
             <h2
               id="beta-snapshot-prompt-title"
               class="mt-1.5 font-display text-base font-semibold tracking-[-0.012em] text-ink"
             >
-              Send ugens Aula-snapshot
+              {heading}
             </h2>
             <p class="mt-0.5 text-xs text-ink-muted">
-              Del et anonymiseret udtræk af synk og komme/gå-status (inkl.
-              skrubbede ugeplaner, opslag, tråde, bilagsudsnit og støjfilter).
-              Gemmes i maks. 60 dage og kan slettes fra din konto.
+              Del et anonymiseret udtræk af synk og komme/gå-status (skrubbede
+              ugeplaner, opslag, tråde, bilagsudsnit og støjfilter). Gemmes i
+              maks. 60 dage og kan slettes fra din konto.
             </p>
           </div>
           <button
@@ -113,7 +124,7 @@ export function BetaSnapshotPromptModal({
 
         <BetaJsonPreviewPanel
           getPreviewJson={() =>
-            buildSnapshotPreviewJson({ state, todayIso, note })
+            buildSnapshotPreviewJson({ state, todayIso, note, reasonCode })
           }
         />
 
@@ -128,7 +139,6 @@ export function BetaSnapshotPromptModal({
             {errorMsg}
           </p>
         )}
-
         <div class="flex flex-wrap gap-2 pt-1">
           <button
             type="button"
@@ -136,16 +146,8 @@ export function BetaSnapshotPromptModal({
             onClick={() => void handleSend()}
             class="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[13px] bg-pine px-4 py-2.5 text-xs font-semibold text-pine-ink transition disabled:opacity-60"
           >
-            {busy ? (
-              <RefreshIcon class="h-4 w-4 shrink-0 animate-spin" />
-            ) : sentId ? (
-              <CheckIcon class="h-4 w-4 shrink-0" />
-            ) : (
-              <FlaskIcon class="h-4 w-4 shrink-0" />
-            )}
-            <span>
-              {busy ? "Sender…" : sentId ? "Sendt ✓" : "Send beta-snapshot nu"}
-            </span>
+            <Icon class={iconCls} />
+            <span>{busy ? "Sender…" : sentId ? "Sendt ✓" : confirmLabel}</span>
           </button>
           <button
             type="button"

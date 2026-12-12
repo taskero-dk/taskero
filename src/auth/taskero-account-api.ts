@@ -9,6 +9,8 @@ import type {
 } from "../types.ts";
 
 export const TASKERO_API_BASE = "https://taskero.dk";
+export const TASKERO_PRIVACY_URL = `${TASKERO_API_BASE}/privatliv`;
+export const TASKERO_TERMS_URL = `${TASKERO_API_BASE}/vilkaar`;
 
 export type HouseholdRole = "owner" | "partner";
 

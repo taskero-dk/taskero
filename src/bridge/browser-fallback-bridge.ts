@@ -4,6 +4,7 @@ import type {
   LocalModelSpec,
   TaskeroAccountState,
 } from "../types.ts";
+import { createBrowserHoldsportFallbackMethods } from "./holdsport-bridge-methods.ts";
 import type {
   TaskeroBetaPromptBridge,
   TaskeroBridge,
@@ -99,6 +100,7 @@ export function createBrowserFallbackBridge(): TaskeroBetaPromptBridge {
       error: "MitID Aula-login kræver Taskero-appen på telefonen.",
     }),
     logoutAulaAndWipeSession: async () => undefined,
+    clearAttachmentCache: async () => undefined,
     aulaHttpRequest: async () => ({ status: 0, body: "" }),
     extractImageOrPdfText: async (req) => ({
       ok: false,
@@ -226,6 +228,7 @@ export function createBrowserFallbackBridge(): TaskeroBetaPromptBridge {
       backend: "CPU",
     }),
     classifySentencesOnnx: async () => ({ available: false, results: [] }),
+    ...createBrowserHoldsportFallbackMethods(),
   };
   return {
     ...fallback,

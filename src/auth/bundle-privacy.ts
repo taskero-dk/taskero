@@ -7,6 +7,7 @@ import {
   personToken,
   scrubText,
 } from "./bundle-anonymizer.ts";
+import { tokenizeStructuralIds } from "./bundle-id-tokens.ts";
 
 const PRIVATE_SUBJECT_RE =
   /\b[a-zæøå-]*kontaktbog\w*\b|\b1\s*:\s*1\b|\b(?:privat(?:e)?|personlig(?:e|t)?|fortrolig(?:e|t)?)\s+(?:besked|samtale|tråd|henvendelse|notat)\b/i;
@@ -28,11 +29,15 @@ export function isPrivateSnapshotThread(rec: {
   if (rec.isSensitive403 === true) return true;
   const subject = typeof rec.subject === "string" ? rec.subject : "";
   if (PRIVATE_SUBJECT_RE.test(subject)) return true;
+  const bodyText = typeof rec.bodyText === "string" ? rec.bodyText : "";
   const dm =
     rec.debugMeta && typeof rec.debugMeta === "object"
       ? (rec.debugMeta as Record<string, unknown>)
       : null;
-  if (!dm) return false;
+  if (!dm) {
+    if (PERSONAL_CONTACT_RE.test(`${subject}\n${bodyText}`)) return true;
+    return !BROADCAST_SUBJECT_RE.test(subject);
+  }
   const groupsCount = Array.isArray(dm.sharedWithGroupsRaw)
     ? dm.sharedWithGroupsRaw.length
     : 0;
@@ -42,9 +47,12 @@ export function isPrivateSnapshotThread(rec: {
       : Array.isArray(dm.recipientsRaw)
         ? dm.recipientsRaw.length
         : 0;
-  if (recCount <= 0 || recCount > 5) return false;
+  if (recCount <= 0) {
+    if (PERSONAL_CONTACT_RE.test(`${subject}\n${bodyText}`)) return true;
+    return groupsCount === 0 && !BROADCAST_SUBJECT_RE.test(subject);
+  }
+  if (recCount > 5) return false;
   if (groupsCount === 0 && !BROADCAST_SUBJECT_RE.test(subject)) return true;
-  const bodyText = typeof rec.bodyText === "string" ? rec.bodyText : "";
   return PERSONAL_CONTACT_RE.test(`${subject}\n${bodyText}`);
 }
 
@@ -135,7 +143,7 @@ export function scrubDebugMeta(
     if (typeof copy.institutionCode === "string") {
       copy.institutionCode = institutionCodeToken(ctx, copy.institutionCode);
     }
-    return copy;
+    return tokenizeStructuralIds(ctx, copy, "CHILD");
   };
 
   const mapGroupEntry = (entry: unknown) => {
@@ -149,7 +157,7 @@ export function scrubDebugMeta(
     if (typeof copy.institutionCode === "string") {
       copy.institutionCode = institutionCodeToken(ctx, copy.institutionCode);
     }
-    return copy;
+    return tokenizeStructuralIds(ctx, copy, "GRP");
   };
 
   return {

@@ -6,9 +6,14 @@ import { AppModalsHost } from "./components/AppModalsHost.tsx";
 import { AppUpdateBanner } from "./components/AppUpdateCard.tsx";
 import { AppUpdateModal } from "./components/AppUpdateModal.tsx";
 import { AulaChannelsTab } from "./components/AulaChannelsTab.tsx";
+import { shouldShowBetaFounderCard } from "./components/BetaFounderPromptCard.tsx";
 import { BottomDockNav } from "./components/BottomDockNav.tsx";
 import { buildCalendarPushProps } from "./components/CalendarAndPushTab.tsx";
 import { CalendarEventsTab } from "./components/CalendarEventsTab.tsx";
+import {
+  buildFamilyDisplayProps,
+  openCalendarSettingsTab,
+} from "./components/FamilyDisplaySettingsCard.tsx";
 import {
   AlertTriangleIcon,
   CheckCircleIcon,
@@ -19,6 +24,7 @@ import { PrivacyAndEngineTab } from "./components/PrivacyAndEngineTab.tsx";
 import { PullToRefreshBanner } from "./components/PullToRefreshBanner.tsx";
 import { SyncProgressBanner } from "./components/SyncProgressBanner.tsx";
 import { TopHeader } from "./components/TopHeader.tsx";
+import { WebBundleUpdateBanner } from "./components/WebBundleUpdateBanner.tsx";
 import { sendTestPackNotification } from "./controller-action-helpers.ts";
 import { useAppUpdate } from "./useAppUpdate.ts";
 import { useBetaFeedbackPrompt } from "./useBetaFeedbackPrompt.ts";
@@ -69,6 +75,8 @@ export function App() {
         onConfirmPasswordReset={acct.confirmPasswordReset}
         onRequestLoginCode={acct.requestLoginCode}
         onConfirmLoginCode={acct.confirmLoginCode}
+        onRequestMobileSignup={acct.requestMobileSignup}
+        onConfirmMobileSignup={acct.confirmMobileSignup}
         onChangePassword={acct.changePassword}
         onDeleteAccount={async () => {
           const deleted = await acct.deleteAccount();
@@ -80,28 +88,13 @@ export function App() {
     );
   }
 
-  function openCalendarSettings() {
-    c.setTab("privatliv");
-    const focus = () => {
-      const el = document.getElementById(
-        "taskero-calendar-settings",
-      ) as HTMLDetailsElement | null;
-      if (!el) return;
-      el.open = true;
-      el.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => setTimeout(focus, 0));
-    } else setTimeout(focus, 0);
-  }
-
+  const st = appUpdate.status?.state;
   const hasSettingsAlert =
     c.needsReauth ||
-    appUpdate.status?.state === "available" ||
-    appUpdate.status?.state === "browser_opened" ||
-    appUpdate.status?.state === "ready_to_install" ||
-    appUpdate.status?.state === "needs_install_permission";
-
+    st === "available" ||
+    st === "browser_opened" ||
+    st === "ready_to_install" ||
+    st === "needs_install_permission";
   return (
     <div class="min-h-dvh overflow-x-clip bg-canvas pb-32 text-ink">
       <TopHeader
@@ -135,7 +128,7 @@ export function App() {
             <button
               type="button"
               onClick={() => acct.setDemoPreview(false)}
-              class="shrink-0 rounded-xl bg-brand px-3 py-1.5 text-[11px] font-semibold text-brand-ink"
+              class="min-h-[44px] shrink-0 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink"
             >
               Log ind
             </button>
@@ -152,7 +145,7 @@ export function App() {
           onRefresh={() => void c.handleSyncNow()}
         />
         <AppUpdateBanner appUpdate={appUpdate} />
-
+        <WebBundleUpdateBanner appUpdate={appUpdate} />
         {c.loginSuccessNotice && (
           <div class="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-pine-border bg-ok-tint px-3.5 py-2.5 text-xs font-semibold text-ok-ink">
             <span class="inline-flex min-w-0 items-center gap-2">
@@ -163,13 +156,12 @@ export function App() {
               type="button"
               onClick={c.dismissLoginSuccess}
               aria-label="Luk"
-              class="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-lg"
+              class="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg"
             >
               <XIcon class="h-4 w-4" />
             </button>
           </div>
         )}
-
         {c.needsReauth && (
           <div class="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-clay-border bg-clay-tint px-3.5 py-2.5 text-xs text-clay-ink">
             <span class="inline-flex min-w-0 items-center gap-2">
@@ -181,20 +173,18 @@ export function App() {
             <button
               type="button"
               onClick={() => void c.handleLoginMitId("oauth")}
-              class="shrink-0 rounded-xl bg-brand px-3 py-1.5 text-[11px] font-semibold text-brand-ink"
+              class="min-h-[44px] shrink-0 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink"
             >
               Log ind med MitID
             </button>
           </div>
         )}
-
         <SyncProgressBanner
           syncing={c.syncing}
           isFirstSync={state.mode === "demo"}
           syncStep={c.syncStep}
           syncStatusText={c.syncStatusText}
         />
-
         {c.bannerError && !c.needsReauth && (
           <div class="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-clay-border bg-clay-tint px-3.5 py-2.5 text-xs font-medium text-clay-ink">
             <span class="min-w-0">{c.bannerError}</span>
@@ -202,7 +192,7 @@ export function App() {
               type="button"
               onClick={() => c.setBannerError(null)}
               aria-label="Luk"
-              class="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-lg"
+              class="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg"
             >
               <XIcon class="h-4 w-4" />
             </button>
@@ -215,6 +205,7 @@ export function App() {
             actions={state.actions}
             checkedIds={state.checkedActionIds}
             presence={state.presence}
+            childrenList={state.children}
             lessons={state.lessons}
             ugeplaner={state.ugeplaner}
             posts={state.posts}
@@ -227,6 +218,7 @@ export function App() {
                 : null
             }
             eveningWindowEnabled={state.eveningWindowEnabled}
+            childWeekSchedules={state.childWeekSchedules}
             copiedBox={c.copiedBox}
             quickFlaggedIds={c.quickFlaggedIds}
             noiseProfile={state.noiseProfile}
@@ -253,6 +245,13 @@ export function App() {
             onConnectMitId={() => c.setTab("privatliv")}
             schoolPioneer={acct.account?.schoolPioneer ?? null}
             onSendWeeklyPioneerFeedback={c.handleSendWeeklyPioneerFeedback}
+            onOpenBetaSnapshotPrompt={
+              shouldShowBetaFounderCard(acct.account)
+                ? betaPrompt.openPrompt
+                : undefined
+            }
+            holdsport={c.holdsport}
+            manual={c.manual}
           />
         )}
 
@@ -273,6 +272,7 @@ export function App() {
             birthdays={state.birthdays}
             seenKeys={state.seenItemKeys}
             selectedChild={c.selectedChild}
+            forceShowSfoTab={Boolean(state.forceShowSfoTab)}
             onMarkSeen={(keys) =>
               c.updateState((prev) => ({
                 ...prev,
@@ -298,9 +298,12 @@ export function App() {
           <CalendarEventsTab
             todayIso={c.todayIso}
             actions={state.actions}
+            manualReminders={c.manual.rules}
+            childWeekSchedules={state.childWeekSchedules}
             checkedActionIds={state.checkedActionIds}
             meetings={state.meetings}
             birthdays={state.birthdays}
+            holdsportState={c.holdsport.state}
             noiseProfile={state.noiseProfile}
             selectedChild={c.selectedChild}
             autoCalendarSync={state.autoCalendarSync}
@@ -308,7 +311,7 @@ export function App() {
             lastCalendarSyncResult={state.lastCalendarSyncResult}
             onOpenActionSource={c.openActionSource}
             canOpenActionSource={c.canOpenActionSource}
-            onOpenCalendarSettings={openCalendarSettings}
+            onOpenCalendarSettings={() => openCalendarSettingsTab(c.setTab)}
           />
         )}
 
@@ -339,12 +342,12 @@ export function App() {
             onLoginMitId={c.handleLoginMitId}
             onSyncNow={() => void c.handleSyncNow()}
             onLogout={c.handleLogout}
-            onSwitchToDemo={() => {
+            onSwitchToDemo={() =>
               c.setState((prev) => ({
                 ...buildDemoState(c.todayIso),
                 noiseProfile: prev.noiseProfile,
-              }));
-            }}
+              }))
+            }
             onWipeLocalData={c.handleWipeAll}
             manualSlipsCount={state.manualActions.length}
             onClearCacheAndReload={c.handleClearCacheAndReload}
@@ -353,21 +356,23 @@ export function App() {
             onRemoveNoiseRule={c.handleRemoveNoiseRule}
             onResetNoiseFilter={c.handleResetNoiseFilter}
             onOpenBetaGuide={c.openBetaWelcome}
-            onLocalModelCleared={() => {
-              if (state.diagnostics.aiEngine.startsWith("Lokal")) {
-                c.updateState((prev) => ({
-                  ...prev,
-                  diagnostics: {
-                    ...prev.diagnostics,
-                    aiEngine: "Dansk Hybrid-motor",
-                  },
-                }));
-              }
-            }}
+            onLocalModelCleared={() =>
+              state.diagnostics.aiEngine.startsWith("Lokal") &&
+              c.updateState((prev) => ({
+                ...prev,
+                diagnostics: {
+                  ...prev.diagnostics,
+                  aiEngine: "Dansk Hybrid-motor",
+                },
+              }))
+            }
             onOpenSyncReport={c.openSyncReport}
             onOpenBetaSnapshotPrompt={betaPrompt.openPrompt}
             onSendBenchmarkBundle={c.handleSendBenchmarkBundle}
             onSendWeeklyPioneerFeedback={c.handleSendWeeklyPioneerFeedback}
+            familyDisplay={buildFamilyDisplayProps(c)}
+            holdsport={c.holdsport}
+            aulaChildren={state.children}
             calendarPush={{
               ...buildCalendarPushProps(c, nativeBridge),
               onSendTestPush: () =>
@@ -376,14 +381,12 @@ export function App() {
           />
         )}
       </main>
-
       <AppModalsHost
         controller={c}
         bridge={nativeBridge}
         betaPrompt={betaPrompt}
       />
       <AppUpdateModal appUpdate={appUpdate} />
-
       <BottomDockNav
         activeTab={c.tab}
         hasSettingsAlert={hasSettingsAlert}

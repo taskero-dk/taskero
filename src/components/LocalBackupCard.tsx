@@ -1,5 +1,5 @@
 import { useRef, useState } from "preact/hooks";
-import type { TaskeroBridge } from "../bridge/native-bridge.ts";
+import { isIosBridge, type TaskeroBridge } from "../bridge/native-bridge.ts";
 import {
   applyLocalBackup,
   buildLocalBackupPayload,
@@ -13,6 +13,159 @@ interface LocalBackupCardProps {
   noiseProfile?: UserNoiseProfile;
   manualSlipsCount?: number;
   onToggleAutoShareNoise?: (next: boolean) => void;
+}
+
+export type BackupCopyOutcome =
+  | { ok: true; message: string }
+  | { ok: false; error: string };
+
+export type BackupExportOutcome =
+  | { ok: true; method: "download" | "share" | "clipboard"; message: string }
+  | { ok: false; cancelled?: boolean; error: string };
+
+export interface ExportLocalBackupEnv {
+  isIos?: boolean;
+  navigator?: Partial<
+    Pick<Navigator, "clipboard" | "share" | "canShare" | "userAgent">
+  >;
+  document?: Document;
+  urlApi?: Pick<typeof URL, "createObjectURL" | "revokeObjectURL">;
+  FileCtor?: typeof File;
+}
+
+/** Detects iOS WKWebView / Safari where `<a download="blob:...">` silently fails. */
+export function isIosBackupExportEnv(
+  bridge?: TaskeroBridge,
+  nav?: Partial<Pick<Navigator, "userAgent">>,
+): boolean {
+  if (bridge && isIosBridge(bridge)) return true;
+  if (typeof window !== "undefined") {
+    if (
+      window.TaskeroNative?.platform === "ios" ||
+      window.webkit?.messageHandlers?.TaskeroNative
+    ) {
+      return true;
+    }
+  }
+  const ua =
+    nav?.userAgent ??
+    (typeof navigator !== "undefined" ? navigator.userAgent : "");
+  return /iPad|iPhone|iPod/.test(ua);
+}
+
+/** Awaits clipboard write and returns an honest error when unavailable or rejected. */
+export async function copyLocalBackupText(
+  json: string,
+  nav: Partial<Pick<Navigator, "clipboard">> | undefined = typeof navigator !==
+  "undefined"
+    ? navigator
+    : undefined,
+): Promise<BackupCopyOutcome> {
+  if (!nav?.clipboard || typeof nav.clipboard.writeText !== "function") {
+    return {
+      ok: false,
+      error:
+        "Udklipsholder er ikke tilgængelig her. Brug Eksporter-knappen eller prøv igen.",
+    };
+  }
+  try {
+    await nav.clipboard.writeText(json);
+    return { ok: true, message: "Backup kopieret til udklipsholder ✓" };
+  } catch {
+    return {
+      ok: false,
+      error:
+        "Kunne ikke kopiere backup til udklipsholderen. Tjek tilladelser eller prøv Eksporter.",
+    };
+  }
+}
+
+/** Exports backup JSON using native share / honest fallback on iOS WKWebView and blob download elsewhere. */
+export async function exportLocalBackupFile(
+  json: string,
+  filename: string,
+  env?: ExportLocalBackupEnv,
+): Promise<BackupExportOutcome> {
+  const nav =
+    env?.navigator ??
+    (typeof navigator !== "undefined" ? navigator : undefined);
+  const doc =
+    env?.document ?? (typeof document !== "undefined" ? document : undefined);
+  const urlApi = env?.urlApi ?? (typeof URL !== "undefined" ? URL : undefined);
+  const FileCtor =
+    env?.FileCtor ?? (typeof File !== "undefined" ? File : undefined);
+  const isIos = env?.isIos ?? isIosBackupExportEnv(undefined, nav);
+
+  if (isIos) {
+    if (typeof nav?.share === "function") {
+      try {
+        if (FileCtor && typeof nav.canShare === "function") {
+          const file = new FileCtor([json], filename, {
+            type: "application/json",
+          });
+          if (nav.canShare({ files: [file] })) {
+            await nav.share({ title: filename, files: [file] });
+            return {
+              ok: true,
+              method: "share",
+              message: "Backup delt (.json) ✓",
+            };
+          }
+        }
+        await nav.share({ title: filename, text: json });
+        return { ok: true, method: "share", message: "Backup delt ✓" };
+      } catch (err) {
+        if ((err as { name?: string } | null)?.name === "AbortError") {
+          return { ok: false, cancelled: true, error: "" };
+        }
+      }
+    }
+    const copied = await copyLocalBackupText(json, nav);
+    if (copied.ok) {
+      return {
+        ok: true,
+        method: "clipboard",
+        message:
+          "Direkte fil-download understøttes ikke på iOS — backup kopieret til udklipsholder ✓",
+      };
+    }
+    return {
+      ok: false,
+      error:
+        "Direkte fil-download understøttes ikke på iOS, og kopiering til udklipsholder mislykkedes.",
+    };
+  }
+
+  if (doc && urlApi && typeof urlApi.createObjectURL === "function") {
+    try {
+      const blob = new Blob([json], { type: "application/json" });
+      const href = urlApi.createObjectURL(blob);
+      const a = doc.createElement("a");
+      a.href = href;
+      a.download = filename;
+      doc.body?.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => urlApi.revokeObjectURL?.(href), 1500);
+      return {
+        ok: true,
+        method: "download",
+        message: "Backup-fil gemt (.json) ✓",
+      };
+    } catch {
+      // Fall through to honest clipboard fallback
+    }
+  }
+
+  const copied = await copyLocalBackupText(json, nav);
+  if (copied.ok) {
+    return { ok: true, method: "clipboard", message: copied.message };
+  }
+  return {
+    ok: false,
+    error:
+      "Kunne ikke gemme backup-fil eller kopiere til udklipsholderen. Prøv igen.",
+  };
 }
 
 /** Local-only backup export/import card for noise rules, manual slips, and settings. */
@@ -36,39 +189,42 @@ export function LocalBackupCard({
     return JSON.stringify(buildLocalBackupPayload({ noiseProfile }), null, 2);
   }
 
-  function handleExportFile() {
+  async function handleExportFile() {
     setErrorMsg(null);
+    setStatusMsg(null);
     const json = buildJsonString();
     const dateTag = new Date().toISOString().slice(0, 10);
-    if (typeof document !== "undefined" && typeof URL !== "undefined") {
-      try {
-        const blob = new Blob([json], { type: "application/json" });
-        const href = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = href;
-        a.download = `taskero-backup-${dateTag}.json`;
-        document.body?.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(href), 1500);
-        setStatusMsg("Backup-fil gemt (.json) ✓");
-        return;
-      } catch {
-        // Fall through to clipboard fallback
+    const outcome = await exportLocalBackupFile(
+      json,
+      `taskero-backup-${dateTag}.json`,
+      { isIos: isIosBackupExportEnv(bridge) },
+    );
+    if (outcome.ok) {
+      setStatusMsg(outcome.message);
+      if (outcome.method === "clipboard") {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
       }
+      return;
     }
-    handleCopyBackup(json);
+    if (!outcome.cancelled && outcome.error) {
+      setErrorMsg(outcome.error);
+    }
   }
 
-  function handleCopyBackup(precomputed?: string) {
+  async function handleCopyBackup(precomputed?: string) {
     setErrorMsg(null);
+    setStatusMsg(null);
     const json = precomputed ?? buildJsonString();
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(json).catch(() => undefined);
+    const outcome = await copyLocalBackupText(json);
+    if (outcome.ok) {
+      setCopied(true);
+      setStatusMsg(outcome.message);
+      setTimeout(() => setCopied(false), 2000);
+      return;
     }
-    setCopied(true);
-    setStatusMsg("Backup kopieret til udklipsholder ✓");
-    setTimeout(() => setCopied(false), 2000);
+    setCopied(false);
+    setErrorMsg(outcome.error);
   }
 
   async function importRawJson(raw: string) {
@@ -115,16 +271,16 @@ export function LocalBackupCard({
       <div class="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
         <button
           type="button"
-          onClick={handleExportFile}
-          class="flex min-h-[40px] items-center justify-center gap-1.5 rounded-[13px] bg-pine px-3 py-2 text-xs font-semibold text-pine-ink"
+          onClick={() => void handleExportFile()}
+          class="flex min-h-[44px] items-center justify-center gap-1.5 rounded-[13px] bg-pine px-3 py-2 text-xs font-semibold text-pine-ink"
         >
           <DownloadIcon class="h-4 w-4 shrink-0" />
           <span>Eksporter backup (.json)</span>
         </button>
         <button
           type="button"
-          onClick={() => handleCopyBackup()}
-          class="min-h-[40px] rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink"
+          onClick={() => void handleCopyBackup()}
+          class="min-h-[44px] rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink"
         >
           {copied ? "Kopieret ✓" : "Kopiér backup-JSON"}
         </button>
@@ -147,14 +303,14 @@ export function LocalBackupCard({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          class="min-h-[38px] rounded-[13px] border border-pine-border bg-pine-soft px-3 py-1.5 text-xs font-semibold text-pine-soft-ink"
+          class="min-h-[44px] rounded-[13px] border border-pine-border bg-pine-soft px-3 py-2 text-xs font-semibold text-pine-soft-ink"
         >
           Indlæs backup-fil
         </button>
         <button
           type="button"
           onClick={() => setPasteOpen((v) => !v)}
-          class="min-h-[38px] rounded-[13px] border border-hairline bg-tinted px-3 py-1.5 text-xs font-semibold text-ink"
+          class="min-h-[44px] rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink"
         >
           {pasteOpen ? "Skjul tekstfelt" : "Indsæt backup-tekst"}
         </button>
@@ -174,7 +330,7 @@ export function LocalBackupCard({
           <button
             type="button"
             onClick={() => void importRawJson(pasteText)}
-            class="min-h-[38px] rounded-[13px] bg-brand px-3.5 py-1.5 text-xs font-semibold text-brand-ink"
+            class="min-h-[44px] rounded-[13px] bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink"
           >
             Gendan fra backup
           </button>

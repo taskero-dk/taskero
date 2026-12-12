@@ -1,4 +1,8 @@
 import { APP_VERSION } from "../auth/beta-feedback-api.ts";
+import {
+  TASKERO_PRIVACY_URL,
+  TASKERO_TERMS_URL,
+} from "../auth/taskero-account-api.ts";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 
 export function PrivacyAgplFooter({ bridge }: { bridge: TaskeroBridge }) {
@@ -9,6 +13,20 @@ export function PrivacyAgplFooter({ bridge }: { bridge: TaskeroBridge }) {
         leveres uden garanti.
       </p>
       <div class="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void bridge.openExternalUrl(TASKERO_PRIVACY_URL)}
+          class="rounded-lg border border-hairline bg-tinted px-2.5 py-1 font-semibold text-ink transition active:opacity-80"
+        >
+          Privatlivspolitik
+        </button>
+        <button
+          type="button"
+          onClick={() => void bridge.openExternalUrl(TASKERO_TERMS_URL)}
+          class="rounded-lg border border-hairline bg-tinted px-2.5 py-1 font-semibold text-ink transition active:opacity-80"
+        >
+          Vilkår
+        </button>
         <button
           type="button"
           onClick={() =>

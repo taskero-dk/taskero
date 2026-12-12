@@ -195,10 +195,14 @@ class AndroidSessionCryptoTest {
 
         val attDir = File(tempDir.root, "aula_attachments").apply { mkdirs() }
         val cachedAtt = File(attDir, "ugeskema.pdf").apply { writeText("pdf-bytes", Charsets.UTF_8) }
+        val camTemp = File(tempDir.root, "seddel_1700000000.jpg").apply { writeText("jpg-bytes", Charsets.UTF_8) }
+        val unrelatedTemp = File(tempDir.root, "other_keep.tmp").apply { writeText("keep", Charsets.UTF_8) }
         val storeWithAtt = AulaSessionStore(prefs, stateFile, sfoFile, codec, attDir)
         storeWithAtt.saveOAuthTokens("acc-2", "ref-2", 3600L)
         storeWithAtt.writeAppStateJson(legacyState)
         storeWithAtt.writeSfoLogJson("""{"2026-12-06":{}}""")
+        storeWithAtt.saveWidgetState("""{"pendingCount":1,"items":[{"title":"Madpakke"}]}""")
+        storeWithAtt.recordNativeCheckedId("act-1")
 
         // invalid_grant clears auth tokens ONLY, keeping local school state & SFO log intact.
         storeWithAtt.clearAuthSession()
@@ -207,14 +211,32 @@ class AndroidSessionCryptoTest {
         assertEquals(legacyState, storeWithAtt.readAppStateJson())
         assertEquals("""{"2026-12-06":{}}""", storeWithAtt.readSfoLogJson())
         assertTrue(cachedAtt.exists())
+        assertTrue(camTemp.exists())
 
-        // Full wipe deletes encrypted state files AND cached attachments.
+        // Full wipe deletes encrypted state files, widget/checked prefs, cached attachments, and seddel_*.jpg.
         storeWithAtt.wipeSession()
         assertNull(prefs.getString("access_token", null))
         assertFalse(stateFile.exists())
         assertFalse(sfoFile.exists())
         assertFalse(prefs.contains("mitid_username"))
+        assertFalse(prefs.contains("widget_payload"))
+        assertFalse(prefs.contains("native_checked_ids"))
+        assertNull(storeWithAtt.getWidgetStateJson())
         assertFalse(attDir.exists())
+        assertFalse(camTemp.exists())
+        assertTrue(unrelatedTemp.exists())
+    }
+
+    @Test
+    fun `ShareAndChooserHelper deleteAllCameraFiles removes seddel jpgs only`() {
+        val dir = tempDir.newFolder("cam_cache")
+        val cam1 = File(dir, "seddel_1.jpg").apply { writeText("a") }
+        val cam2 = File(dir, "seddel_2.jpg").apply { writeText("b") }
+        val keep = File(dir, "keep.jpg").apply { writeText("c") }
+        ShareAndChooserHelper.deleteAllCameraFiles(dir)
+        assertFalse(cam1.exists())
+        assertFalse(cam2.exists())
+        assertTrue(keep.exists())
     }
 
     @Test

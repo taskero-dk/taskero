@@ -14,6 +14,7 @@ import type {
   AulaFocusRequest,
   SourceMessageView,
 } from "../aula/source-message-lookup.ts";
+import { shouldHideSfoNavTab } from "../aula/udskoling-sfo.ts";
 import type {
   AulaAttachment,
   AulaChild,
@@ -55,6 +56,7 @@ interface AulaChannelsTabProps {
   actionSourceMap?: Record<string, string>;
   seenKeys: string[];
   selectedChild: string;
+  forceShowSfoTab?: boolean;
   activeSubTab?: AulaSubTabId;
   focusRequest?: AulaFocusRequest | null;
   onChangeSubTab?: (tab: AulaSubTabId) => void;
@@ -117,6 +119,13 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
     hasFilteredPostsOrThreads: hasFilteredDaycareContent,
   });
   const isDaycareOnly = presenceScope === "daycare";
+  const hideSfoForUdskoling =
+    !isDaycareOnly &&
+    shouldHideSfoNavTab({
+      childrenList: p.childrenList,
+      selectedChild,
+      forceShowSfoTab: p.forceShowSfoTab,
+    });
   const presenceLabel = presenceScope === "school" ? "SFO" : "Komme & Gå";
 
   const effectiveFocus = searchFocus ?? focusRequest ?? null;
@@ -128,17 +137,24 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
   const subTab: AulaSubTabId =
     isDaycareOnly && (rawSubTab === "ugeplaner" || rawSubTab === "skema")
       ? "indbakke"
-      : rawSubTab;
+      : hideSfoForUdskoling && rawSubTab === "sfo"
+        ? "ugeplaner"
+        : rawSubTab;
 
   useEffect(() => {
-    if (!isDaycareOnly) return;
-    if (manualSubTab === "ugeplaner" || manualSubTab === "skema") {
-      setManualSubTab(null);
+    if (isDaycareOnly) {
+      if (manualSubTab === "ugeplaner" || manualSubTab === "skema") {
+        setManualSubTab(null);
+      }
+      if (activeSubTab === "ugeplaner" || activeSubTab === "skema") {
+        p.onChangeSubTab?.("indbakke");
+      }
+      return;
     }
-    if (activeSubTab === "ugeplaner" || activeSubTab === "skema") {
-      p.onChangeSubTab?.("indbakke");
-    }
-  }, [isDaycareOnly, manualSubTab, activeSubTab]);
+    if (!hideSfoForUdskoling) return;
+    if (manualSubTab === "sfo") setManualSubTab(null);
+    if (activeSubTab === "sfo") p.onChangeSubTab?.("ugeplaner");
+  }, [isDaycareOnly, hideSfoForUdskoling, manualSubTab, activeSubTab]);
 
   const setSubTab = (next: AulaSubTabId) => {
     setManualSubTab(next);
@@ -230,7 +246,17 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
     ["sfo", presenceLabel],
     ["skema", "Skema"],
   ];
-  const subTabs = hideSchool ? allTabs.slice(1, 3) : allTabs;
+  const subTabs = hideSchool
+    ? allTabs.slice(1, 3)
+    : hideSfoForUdskoling
+      ? allTabs.filter(([id]) => id !== "sfo")
+      : allTabs;
+  const tabGridCls =
+    subTabs.length === 2
+      ? "grid-cols-2"
+      : subTabs.length === 3
+        ? "grid-cols-3"
+        : "grid-cols-4";
 
   return (
     <div class="space-y-3.5">
@@ -245,14 +271,14 @@ export function AulaChannelsTab(p: AulaChannelsTabProps) {
       />
 
       <div
-        class={`grid ${hideSchool ? "grid-cols-2" : "grid-cols-4"} gap-1 rounded-[14px] border border-hairline bg-tinted p-1`}
+        class={`grid ${tabGridCls} gap-1 rounded-[14px] border border-hairline bg-tinted p-1`}
       >
         {subTabs.map(([id, label]) => (
           <button
             key={id}
             type="button"
             onClick={() => setSubTab(id)}
-            class={`flex min-h-[34px] items-center justify-center rounded-[10px] px-1.5 py-1.5 text-center text-[11.5px] font-semibold leading-tight transition min-[380px]:min-h-[36px] min-[380px]:px-2 min-[380px]:text-xs ${
+            class={`flex min-h-[44px] items-center justify-center rounded-[10px] px-1.5 py-2 text-center text-[11.5px] font-semibold leading-tight transition min-[380px]:px-2 min-[380px]:text-xs ${
               subTab === id
                 ? "bg-card text-ink shadow-xs"
                 : "text-ink-muted hover:text-ink"

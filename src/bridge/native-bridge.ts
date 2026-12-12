@@ -1,3 +1,4 @@
+import { recordBetaNudgeSubmitted } from "../components/BetaFounderPromptCard.tsx";
 import type {
   DeviceInfo,
   GemmaModelStatus,
@@ -9,6 +10,7 @@ import {
 } from "./bridge-parsers.ts";
 import type { TaskeroBridge } from "./bridge-types.ts";
 import { createBrowserFallbackBridge } from "./browser-fallback-bridge.ts";
+import { createNativeHoldsportBridgeMethods } from "./holdsport-bridge-methods.ts";
 
 export {
   normalizeInstalledFiles,
@@ -141,7 +143,10 @@ function ensureResolverRegistered(): void {
   };
 }
 
-function invokeNative<T>(method: string, args: unknown = {}): Promise<T> {
+export function invokeNative<T>(
+  method: string,
+  args: unknown = {},
+): Promise<T> {
   ensureResolverRegistered();
   const rawIface =
     typeof window !== "undefined" ? window.TaskeroNative : undefined;
@@ -149,9 +154,8 @@ function invokeNative<T>(method: string, args: unknown = {}): Promise<T> {
     typeof window !== "undefined"
       ? window.webkit?.messageHandlers?.TaskeroNative
       : undefined;
-  if (!rawIface?.callAsync && !wkHandler) {
+  if (!rawIface?.callAsync && !wkHandler)
     return Promise.reject(new Error(`Native bridge missing for ${method}`));
-  }
   const callId = `c_${Date.now()}_${++seqCounter}`;
   const timeoutMs = method === "runLocalGemmaPrompt" ? 180_000 : 120_000;
   const argsJson = JSON.stringify(args);
@@ -194,8 +198,12 @@ function run<T>(
   return fallbackFn(createBrowserFallbackBridge());
 }
 
-async function runAndroidBoolean(method: string): Promise<boolean> {
-  if (detectNativePlatform() !== "android") return false;
+async function runBoolean(
+  method: string,
+  scope: "android" | "native",
+): Promise<boolean> {
+  const p = detectNativePlatform();
+  if (scope === "android" ? p !== "android" : p === "web") return false;
   try {
     return (await invokeNative<unknown>(method, {})) === true;
   } catch {
@@ -212,6 +220,11 @@ const opt = <T>(
   f: (b: TaskeroBridge) => Promise<T> | undefined,
   d: T,
 ) => run(m, a, (fb) => f(fb) ?? Promise.resolve(d));
+const optVoid = (
+  m: string,
+  a: unknown,
+  f: (b: TaskeroBridge) => Promise<void> | undefined,
+) => opt(m, a, f, undefined);
 const req = <T>(
   m: string,
   a: unknown,
@@ -229,6 +242,8 @@ export const nativeBridge: TaskeroBetaPromptBridge = {
     run("startAulaMitIdLogin", { mode }, (fb) => fb.startAulaMitIdLogin(mode)),
   logoutAulaAndWipeSession: () =>
     noArg("logoutAulaAndWipeSession", (fb) => fb.logoutAulaAndWipeSession()),
+  clearAttachmentCache: () =>
+    optVoid("clearAttachmentCache", {}, (fb) => fb.clearAttachmentCache?.()),
   aulaHttpRequest: (req) =>
     run("aulaHttpRequest", req, (fb) => fb.aulaHttpRequest(req)),
   extractImageOrPdfText: (req) =>
@@ -307,7 +322,7 @@ export const nativeBridge: TaskeroBetaPromptBridge = {
       .then((v) => v === true)
       .catch(() => false),
   openBatteryOptimizationSettings: () =>
-    runAndroidBoolean("openBatteryOptimizationSettings"),
+    runBoolean("openBatteryOptimizationSettings", "android"),
   setSystemBarTheme: (isDark) =>
     run("setSystemBarTheme", { isDark }, (fb) => fb.setSystemBarTheme(isDark)),
   openExternalUrl: (url) =>
@@ -330,32 +345,23 @@ export const nativeBridge: TaskeroBetaPromptBridge = {
   readNativeAppState: () =>
     opt("readNativeAppState", {}, (fb) => fb.readNativeAppState?.(), null),
   writeNativeAppState: (stateJson) =>
-    opt(
-      "writeNativeAppState",
-      { stateJson },
-      (fb) => fb.writeNativeAppState?.(stateJson),
-      undefined,
+    optVoid("writeNativeAppState", { stateJson }, (fb) =>
+      fb.writeNativeAppState?.(stateJson),
     ),
   readNativeSfoLog: () =>
     run("readNativeSfoLog", {}, () => Promise.resolve(null)),
   setForegroundSyncActive: (active) =>
-    opt(
-      "setForegroundSyncActive",
-      { active },
-      (fb) => fb.setForegroundSyncActive?.(active),
-      undefined,
+    optVoid("setForegroundSyncActive", { active }, (fb) =>
+      fb.setForegroundSyncActive?.(active),
     ),
   reportBackgroundSyncResult: (report) =>
-    opt(
-      "reportBackgroundSyncResult",
-      report,
-      (fb) => fb.reportBackgroundSyncResult?.(report),
-      undefined,
+    optVoid("reportBackgroundSyncResult", report, (fb) =>
+      fb.reportBackgroundSyncResult?.(report),
     ),
   consumePendingBetaFeedbackPrompt: () =>
-    runAndroidBoolean("consumePendingBetaFeedbackPrompt"),
+    runBoolean("consumePendingBetaFeedbackPrompt", "native"),
   recordBetaFeedbackSubmitted: () =>
-    runAndroidBoolean("recordBetaFeedbackSubmitted"),
+    runBoolean("recordBetaFeedbackSubmitted", "native"),
   getAppUpdateStatus: () =>
     noArg("getAppUpdateStatus", (fb) => fb.getAppUpdateStatus()),
   checkAppUpdate: (baseUrl) =>
@@ -376,6 +382,7 @@ export const nativeBridge: TaskeroBetaPromptBridge = {
     req("classifySentencesOnnx", { texts }, (fb) =>
       fb.classifySentencesOnnx?.(texts),
     ),
+  ...createNativeHoldsportBridgeMethods(run),
 };
 
 /** Records beta-feedback submission safely across Android/iOS/web to reset the 84h push cooldown. */
@@ -383,6 +390,7 @@ export async function recordBetaFeedbackSubmittedSafe(
   bridge: TaskeroBetaPromptBridge = nativeBridge,
 ): Promise<boolean> {
   try {
+    recordBetaNudgeSubmitted();
     return (await bridge.recordBetaFeedbackSubmitted?.()) === true;
   } catch {
     return false;

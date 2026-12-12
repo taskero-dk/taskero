@@ -15,6 +15,7 @@ import {
 import type { SchoolDayHighlight } from "../aula/school-highlights.ts";
 import { resolveHeroFocusSummary } from "../aula/sync-helpers.ts";
 import type { ChildPresence } from "../types.ts";
+import { resolveManualBadgeMeta } from "./action-card-meta.ts";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -155,6 +156,7 @@ export function OverblikHeroCard(props: OverblikHeroCardProps) {
               kind === "pakket"
                 ? "border border-pine-border bg-pine-soft text-pine-soft-ink"
                 : "border border-hairline bg-card text-ink";
+            const manualBadge = resolveManualBadgeMeta(a);
             const rowInner = (
               <>
                 <span class="inline-flex shrink-0 items-center gap-1 rounded-[7px] bg-card px-1.5 py-0.5 text-xs font-semibold text-ink">
@@ -164,6 +166,13 @@ export function OverblikHeroCard(props: OverblikHeroCardProps) {
                   />
                   {a.child?.trim() || "Fælles"}
                 </span>
+                {manualBadge && (
+                  <span
+                    class={`inline-flex shrink-0 items-center rounded-[6px] px-1.5 py-0.5 text-[10px] font-semibold ${manualBadge.toneClass}`}
+                  >
+                    {manualBadge.label}
+                  </span>
+                )}
                 <span class="min-w-0 flex-1 truncate text-[14.5px] font-semibold text-ink">
                   {shortTitle}
                 </span>
@@ -180,20 +189,20 @@ export function OverblikHeroCard(props: OverblikHeroCardProps) {
             return (
               <div
                 key={a.id}
-                class="flex items-center gap-2 rounded-xl border border-hairline bg-tinted/75 px-2.5 py-1.5"
+                class="flex items-center gap-2 rounded-xl border border-hairline bg-tinted/75 px-2.5 py-1"
               >
                 {canTap ? (
                   <button
                     type="button"
                     onClick={() => props.onOpenActionSource?.(a)}
                     aria-haspopup="dialog"
-                    class="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left transition hover:opacity-85 active:scale-[0.99]"
+                    class="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg py-1 text-left transition hover:opacity-85 active:scale-[0.99]"
                   >
                     {rowInner}
                     <ChevronRightIcon class="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                   </button>
                 ) : (
-                  <div class="flex min-w-0 flex-1 items-center gap-2">
+                  <div class="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 py-1">
                     {rowInner}
                   </div>
                 )}
@@ -202,7 +211,7 @@ export function OverblikHeroCard(props: OverblikHeroCardProps) {
                     type="button"
                     aria-label={`Marker ${shortTitle} som ${checkLabel.toLowerCase()}`}
                     onClick={() => props.onToggleChecked?.(a.id)}
-                    class={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-xs font-semibold transition active:scale-95 ${checkBtnCls}`}
+                    class={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-[10px] px-3 text-xs font-semibold transition active:scale-95 ${checkBtnCls}`}
                   >
                     {kind === "set" ? (
                       <EyeIcon class="h-3.5 w-3.5 shrink-0" />
@@ -220,7 +229,7 @@ export function OverblikHeroCard(props: OverblikHeroCardProps) {
               type="button"
               onClick={() => setExpanded((v) => !v)}
               aria-expanded={expanded}
-              class="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-1.5 py-1 text-[11.5px] font-semibold text-pine-soft-ink transition hover:bg-tinted active:scale-95 dark:text-ok tnum"
+              class="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 py-1.5 text-[11.5px] font-semibold text-pine-soft-ink transition hover:bg-tinted active:scale-95 dark:text-ok tnum"
             >
               <span>
                 {expanded

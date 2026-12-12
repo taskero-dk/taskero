@@ -12,9 +12,18 @@ import {
   isDaycareInstitutionName,
 } from "./daycare-mode.ts";
 import {
+  assessPresenceClockStaleness,
+  hasMismatchedDate,
+  isSleepIntervalConsistent,
+  parsePresenceClock,
+  toClockMins,
+} from "./presence-clock-guards.ts";
+import {
   annotateLurTextWithDuration,
   formatSleepIntervalsSummary,
 } from "./sleep-duration.ts";
+
+export { isSleepIntervalConsistent, parsePresenceClock, toClockMins };
 
 export const PRESENCE_LABELS: Record<number, string> = {
   0: "Ikke kommet",
@@ -31,58 +40,6 @@ export const PRESENCE_LABELS: Record<number, string> = {
 
 export const isAbsentPresenceStatus = (statusCode: number): boolean =>
   statusCode === 0 || statusCode === 1 || statusCode === 2 || statusCode === 9;
-
-const REJECT_CLOCKS = new Set(" null 00:00 00:00:00 23:59 23:59:00".split(" "));
-
-export function parsePresenceClock(
-  raw: unknown,
-  todayIso?: string,
-): string | null {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (REJECT_CLOCKS.has(trimmed.toLowerCase())) return null;
-  if (
-    /^\d{4}-\d{2}-\d{2}/.test(trimmed) &&
-    todayIso &&
-    toCopenhagenDateIso(trimmed) !== todayIso
-  ) {
-    return null;
-  }
-  const hhmm = toCopenhagenTime(trimmed);
-  return hhmm && hhmm !== "00:00" && hhmm !== "23:59" ? hhmm : null;
-}
-
-export function toClockMins(hhmm: string | null): number | null {
-  const m = hhmm ? /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim()) : null;
-  if (!m?.[1] || !m[2]) return null;
-  const [h, min] = [Number(m[1]), Number(m[2])];
-  return h >= 0 && h <= 23 && min >= 0 && min <= 59 ? h * 60 + min : null;
-}
-
-export function isSleepIntervalConsistent(
-  sM: number,
-  eM: number | null,
-  inM: number | null,
-  outM: number | null,
-  nowM: number | null,
-): boolean {
-  if (outM !== null && (sM >= outM || (eM !== null && eM > outM + 10)))
-    return false;
-  if (inM !== null && (sM < inM - 10 || (eM !== null && eM <= inM)))
-    return false;
-  if (nowM !== null && (sM > nowM + 10 || (eM !== null && eM > nowM + 10)))
-    return false;
-  return true;
-}
-
-const hasMismatchedDate = (values: unknown[], todayIso?: string): boolean =>
-  Boolean(todayIso) &&
-  values.some(
-    (v) =>
-      typeof v === "string" &&
-      /^\d{4}-\d{2}-\d{2}/.test(v.trim()) &&
-      toCopenhagenDateIso(v.trim()) !== todayIso,
-  );
 
 const ACTIVITY_TYPE_LABELS: Record<number, string> = {
   0: "Hentes af",
@@ -203,16 +160,23 @@ export function normalizePresence(
   child: AulaChild,
   ctx?: { todayIso?: string; nowTimeHHMM?: string },
 ): ChildPresence {
-  const statusCode = resolvePresenceStatusCode(raw);
+  const rawStatusCode = resolvePresenceStatusCode(raw);
   const { todayIso, nowTimeHHMM } = ctx ?? {};
-  const staleDate = hasMismatchedDate([raw.date, raw.byDate], todayIso);
+  const assessed = assessPresenceClockStaleness(
+    raw,
+    rawStatusCode,
+    todayIso,
+    nowTimeHHMM,
+  );
+  const statusCode = assessed.staleWholeRecord ? 0 : rawStatusCode;
   const sickOrVac = statusCode === 1 || statusCode === 2;
-  const suppress = isAbsentPresenceStatus(statusCode) || staleDate;
+  const suppress =
+    isAbsentPresenceStatus(statusCode) || assessed.staleWholeRecord;
   const ck = parsePresenceClock;
   const entryTime = sickOrVac ? null : ck(raw.entryTime);
   const exitTime = sickOrVac ? null : ck(raw.exitTime);
-  const checkInTime = suppress ? null : ck(raw.checkInTime, todayIso);
-  const checkOutTime = suppress ? null : ck(raw.checkOutTime, todayIso);
+  const checkInTime = suppress ? null : assessed.checkInTime;
+  const checkOutTime = suppress ? null : assessed.checkOutTime;
   const sleepSummary = suppress
     ? null
     : formatSleepSummary(raw.sleepIntervals, {

@@ -43,12 +43,12 @@ const ANON_PREFIX_TAIL_RE = /^(Person\s+\d+|Barn\s+[A-Z])[ \t]+(.+)$/u;
 const TRAILING_SURNAME_AFTER_ANON_RE =
   /(?<![\p{L}\d])(Person\s+\d+|Barn\s+[A-Z])((?:[ \t]+(?:(?:af|von|van|de|la|al|el)[ \t]+)?\p{Lu}[\p{Ll}'’-]+(?:-\p{Lu}[\p{Ll}'’-]+)?){1,3})(?![\p{L}\d])/gu;
 const ROLE_SIGNATURE_RE =
-  /(?<![\p{L}\d])(vikar|klasselærere?|lærere?|pædagoger?)\s*:\s*([^\r\n·()[\]]+)/giu;
+  /(?<![\p{L}\d])(vikar|klasselærere?|lærere?|pædagoger?|deltagere|til\s+stede|fremmødte|fraværende|afbud|referent|ordstyrer|formand|næstformand|kasserer|suppleant(?:er)?|forældrerepræsentant(?:er)?|medarbejderrepræsentant(?:er)?|bestyrelsesmedlem(?:mer)?|kontaktforældr?e?)\s*:\s*([^\r\n·()[\]]+)/giu;
 const GREETING_SIGNATURE_RE =
   /(^|[\n.!?,;–—·]\s*)((?:med\s+venlig(?:e)?|venlig(?:e)?|kærlig(?:e)?|mange|bedste)\s+hils(?:en|ner)(?:\s+fra)?|hils(?:en|ner)(?:\s+fra)?|kh\.?|mvh\.?|bh\.?)([ \t,:]+|[ \t,:]*\r?\n[ \t]*)((?:[^\r\n.!?;·()[\]]|\b\p{Lu}\.)+)/giu;
 const KARE_GREETING_RE = /(?<![\p{L}\d])(kære)([ \t]+)([^\r\n.!?;:()[\]]+)/giu;
 const RSVP_CONTACT_RE =
-  /\b(til|hos|kontakt|skriv\s+til|sms\s+til)(\s+)([A-ZÆØÅa-zæøå'’-]{1,22}\.?(?:[ \t]+[A-ZÆØÅa-zæøå'’-]{2,22})?)(\s+på\s+(?:(?:tlf\.?|mobil\.?|telefon\.?)\s+)?(?:\[tlf\]|(?:\+?45[\s-]?)?\d{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}))/giu;
+  /\b(til|hos|kontakt|skriv\s+til|sms\s+til)(\s+)([A-ZÆØÅa-zæøå'’-]{1,22}\.?(?:[ \t]+[A-ZÆØÅa-zæøå'’-]{2,22})?)(\s+på\s+(?:(?:tlf\.?|mobil\.?|telefon\.?)\s+)?(?:\[tlf\]|(?:\+?45[\s-]?)?(?:\d{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}|\d{3}[\s.-]\d{5}|\d{3}[\s.-]\d{2}[\s.-]\d{3})))/giu;
 const NAME_SEP_RE = /(\s*(?:,|&|\bog\b|\bsamt\b|\/)\s*)/iu;
 const NAME_ATOM =
   "(?:Person\\s+\\d+|Barn\\s+[A-Z]|\\p{Lu}\\.|\\p{Lu}[\\p{L}'’-]+)";

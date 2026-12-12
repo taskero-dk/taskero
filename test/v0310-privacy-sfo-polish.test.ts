@@ -14,7 +14,7 @@ interface BundleView {
   itemData: {
     lessons: Array<{ date: string; subject: string; note?: string }>;
     threads: Array<{ bodyText: string; sender: string }>;
-    posts: Array<{ bodyText: string }>;
+    posts: Array<{ postId?: string; bodyText: string }>;
     ugeplaner: Array<{ plainText: string }>;
     attachmentTextCache: Record<string, string>;
     chunks: Array<{ sourceId: string }>;
@@ -96,6 +96,15 @@ describe("v0.3.10 polish: privacy scrubbing & live sfoHistory cleanup", () => {
           threadId: "87654321",
           bodyText:
             "Send en hilsen til mormor.\nMange hilsner\nNanna Vestergaard",
+          debugMeta: {
+            rawKeys: [],
+            regardingChildrenRaw: [],
+            sharedWithGroupsRaw: [{ name: "3.A" }],
+            recipientsRaw: [],
+            matchedChild: "Sofie",
+            matchReason: "group-match",
+            institutionCode: "SK01",
+          },
         },
       ],
       attachmentTextCache: {
@@ -162,10 +171,18 @@ describe("v0.3.10 polish: privacy scrubbing & live sfoHistory cleanup", () => {
     expect(anonBundle.itemData.threads[0]?.bodyText).toContain(
       "Send en hilsen til mormor.",
     );
-    expect(anonBundle.itemData.chunks.map((c) => c.sourceId)).toEqual([
-      "post:13936746",
-      "post:13936746#att:220503276",
-    ]);
+    const postToken = anonBundle.itemData.posts[0]?.postId ?? "";
+    expect(postToken).toMatch(/^\[POST_\d+\]$/);
+    const chunkIds = anonBundle.itemData.chunks.map((c) => c.sourceId);
+    expect(chunkIds[0]).toBe(`post:${postToken}`);
+    expect(chunkIds[1]).toMatch(
+      new RegExp(
+        `^post:${postToken.replace(/[[\]]/g, "\\$&")}#att:\\[ATT_\\d+\\]$`,
+      ),
+    );
+    expect(rawJson).not.toContain("13936746");
+    expect(rawJson).not.toContain("220503276");
+    expect(rawJson).not.toContain("87654321");
 
     const ctx = createAnonContext(state, true);
     const once = scrubText(

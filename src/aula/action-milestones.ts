@@ -1,5 +1,6 @@
 import {
   type ActionCompletionKind,
+  addDaysIso,
   type ExtractedAction,
   resolveActionCompletionKind,
 } from "skole-parser";
@@ -131,6 +132,7 @@ export function expandDualDateMilestones(
       ? checkedIds
       : new Set(checkedIds)
     : null;
+  const tomorrowIso = addDaysIso(todayIso, 1);
   const expanded: OverblikActionItem[] = [];
   for (const action of actions) {
     if (
@@ -170,7 +172,8 @@ export function expandDualDateMilestones(
           (checkedSet.has(`${action.id}${DEADLINE_MILESTONE_SUFFIX}`) ||
             checkedSet.has(action.id)),
       );
-      const keepOverdue = !includeDeadline && !deadlineDone;
+      const keepOverdue =
+        !includeDeadline && !deadlineDone && action.date > tomorrowIso;
       expanded.push({
         ...action,
         date: action.date,

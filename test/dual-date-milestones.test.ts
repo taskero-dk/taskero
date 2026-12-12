@@ -167,7 +167,9 @@ describe("Dual-date milestone projection (S.U. deadline day + event day)", () =>
     expect(postDeadlineHtml).not.toContain("S.U. senest 4/12");
     expect(postDeadlineHtml).toContain("Næste uge · Uge 50");
     expect(postDeadlineHtml).toContain("Onsdag · 9/12");
-    expect(postDeadlineHtml).toContain("Frist overskredet (d. 4/12)");
+    expect(postDeadlineHtml).toContain("S.U. var d. 4/12");
+    expect(postDeadlineHtml).toContain("Svaret ✓");
+    expect(postDeadlineHtml).not.toContain("Frist overskredet");
     expect(postDeadlineHtml).toContain("Åbn SMS-svar (12345678)");
     expect(postDeadlineHtml).toContain("Pakket");
 
@@ -184,6 +186,7 @@ describe("Dual-date milestone projection (S.U. deadline day + event day)", () =>
         ),
       ),
     );
+    expect(postDeadlineCheckedSuHtml).not.toContain("S.U. var");
     expect(postDeadlineCheckedSuHtml).not.toContain("Frist overskredet");
     expect(postDeadlineCheckedSuHtml).not.toContain("Åbn SMS-svar");
     expect(postDeadlineCheckedSuHtml).toContain("Pakket");
@@ -200,6 +203,8 @@ describe("Dual-date milestone projection (S.U. deadline day + event day)", () =>
     );
     expect(evePrepHtml).toContain("Forbered i morgen · Onsdag");
     expect(evePrepHtml).toContain("1 vigtig til i morgen");
+    expect(evePrepHtml).not.toContain("S.U. var");
+    expect(evePrepHtml).not.toContain("Frist overskredet");
     expect(evePrepHtml).toContain(
       "Julehygge for 2.a – medbring egen skål og ske",
     );

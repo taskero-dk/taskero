@@ -1,6 +1,8 @@
 import { APP_VERSION, APP_VERSION_CODE } from "../auth/beta-feedback-api.ts";
 import { type AppUpdateController, formatApkMb } from "../useAppUpdate.ts";
+import { triggerWebBundleCheckNow } from "../useWebBundleUpdate.ts";
 import { ExternalLinkIcon, RefreshIcon, XIcon } from "./Icons.tsx";
+import { WebBundleStatusSection } from "./WebBundleUpdateBanner.tsx";
 
 const BANNER_STATES = new Set(["available", "browser_opened"]);
 
@@ -123,6 +125,10 @@ export function AppUpdateCard({
     return null;
   }
   const { isAndroid, status, busy } = appUpdate;
+  const checkAllUpdates = () => {
+    void appUpdate.checkNow();
+    void triggerWebBundleCheckNow();
+  };
   const curName = status?.currentVersionName ?? APP_VERSION;
   const curCode = status?.currentVersionCode ?? APP_VERSION_CODE;
   const state = status?.state ?? "idle";
@@ -222,6 +228,10 @@ export function AppUpdateCard({
             låseskærm-besked pr. ny build - 0 Google push eller sporing.
           </p>
 
+          <WebBundleStatusSection
+            enabled={isAndroid && status?.otaEnabled !== false}
+          />
+
           {hasUpdateAction ? (
             <div class="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
               <button
@@ -240,7 +250,7 @@ export function AppUpdateCard({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void appUpdate.checkNow()}
+                onClick={checkAllUpdates}
                 class="flex min-h-[42px] items-center justify-center gap-1.5 rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"
               >
                 <RefreshIcon
@@ -253,7 +263,7 @@ export function AppUpdateCard({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void appUpdate.checkNow()}
+              onClick={checkAllUpdates}
               class="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"
             >
               <RefreshIcon

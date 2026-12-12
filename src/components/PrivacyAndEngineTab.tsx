@@ -1,6 +1,12 @@
 import { useEffect, useState } from "preact/hooks";
-import type { TaskeroBridge } from "../bridge/native-bridge.ts";
+import {
+  TASKERO_PRIVACY_URL,
+  TASKERO_TERMS_URL,
+} from "../auth/taskero-account-api.ts";
+import { isNativeBridge, type TaskeroBridge } from "../bridge/native-bridge.ts";
+import type { HoldsportController } from "../holdsport/useHoldsport.ts";
 import type {
+  AulaChild,
   AulaSessionStatus,
   DeviceInfo,
   StartLoginMode,
@@ -20,6 +26,11 @@ import {
   type CalendarAndPushTabProps,
 } from "./CalendarAndPushTab.tsx";
 import { ClearCacheButtonAndModal } from "./ClearCacheButtonAndModal.tsx";
+import {
+  FamilyDisplaySettingsCard,
+  type FamilyDisplaySettingsCardProps,
+} from "./FamilyDisplaySettingsCard.tsx";
+import { HoldsportSettingsCard } from "./HoldsportSettingsCard.tsx";
 import {
   CalendarIcon,
   CheckCircleIcon,
@@ -75,6 +86,9 @@ interface PrivacyAndEngineTabProps {
     note?: string,
   ) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
   calendarPush?: CalendarAndPushTabProps;
+  familyDisplay?: FamilyDisplaySettingsCardProps;
+  holdsport?: HoldsportController;
+  aulaChildren?: AulaChild[];
 }
 
 export function PrivacyAndEngineTab({
@@ -112,6 +126,9 @@ export function PrivacyAndEngineTab({
   onSendBenchmarkBundle,
   onSendWeeklyPioneerFeedback,
   calendarPush,
+  familyDisplay,
+  holdsport,
+  aulaChildren = [],
 }: PrivacyAndEngineTabProps) {
   const [devInfo, setDevInfo] = useState<DeviceInfo | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
@@ -161,7 +178,7 @@ export function PrivacyAndEngineTab({
             type="button"
             aria-expanded={showConnectionDetails}
             onClick={() => setShowConnectionDetails((v) => !v)}
-            class="shrink-0 rounded-xl border border-pine-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-ink transition active:scale-95"
+            class="min-h-[44px] shrink-0 rounded-xl border border-pine-border bg-card px-3 py-2 text-[11px] font-semibold text-ink transition active:scale-95"
           >
             {showConnectionDetails ? "Skjul detaljer ▴" : "Vis detaljer ▾"}
           </button>
@@ -208,12 +225,22 @@ export function PrivacyAndEngineTab({
         <BetaFounderPromptCard onOpen={() => onOpenBetaSnapshotPrompt?.()} />
       )}
 
+      {familyDisplay && <FamilyDisplaySettingsCard {...familyDisplay} />}
+
+      {holdsport && (
+        <HoldsportSettingsCard
+          holdsport={holdsport}
+          aulaChildren={aulaChildren}
+          isNative={isNativeBridge(bridge)}
+        />
+      )}
+
       {calendarPush && (
         <details
           id="taskero-calendar-settings"
-          class="paper-card group rounded-[20px] border border-hairline bg-card p-4 text-ink"
+          class="paper-card group rounded-[20px] border border-hairline bg-card px-4 py-2 text-ink"
         >
-          <summary class="flex cursor-pointer list-none items-center justify-between gap-2 font-display text-sm font-semibold tracking-[-0.012em] text-ink">
+          <summary class="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-display text-sm font-semibold tracking-[-0.012em] text-ink">
             <span class="flex min-w-0 items-center gap-2">
               <CalendarIcon class="h-4 w-4 shrink-0 text-pine dark:text-ok" />
               <span class="truncate">
@@ -271,7 +298,7 @@ export function PrivacyAndEngineTab({
             <button
               type="button"
               onClick={() => setConfirmWipe(true)}
-              class="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-clay-border bg-clay-tint px-3 py-1.5 text-xs font-semibold text-clay-ink"
+              class="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-clay-border bg-clay-tint px-3 py-2 text-xs font-semibold text-clay-ink"
             >
               <TrashIcon class="h-4 w-4 shrink-0" />
               <span>Slet alle lokale data</span>
@@ -298,7 +325,7 @@ export function PrivacyAndEngineTab({
                     setWiping(false);
                   }
                 }}
-                class="min-h-[38px] rounded-[13px] bg-clay px-3 py-1.5 font-semibold text-pine-ink disabled:opacity-50"
+                class="min-h-[44px] rounded-[13px] bg-clay px-3.5 py-2 font-semibold text-pine-ink disabled:opacity-50"
               >
                 {wiping ? "Sletter…" : "Ja, slet alt lokalt"}
               </button>
@@ -306,7 +333,7 @@ export function PrivacyAndEngineTab({
                 type="button"
                 disabled={wiping}
                 onClick={() => setConfirmWipe(false)}
-                class="min-h-[38px] rounded-[13px] border border-hairline bg-card px-3 py-1.5 font-semibold text-ink"
+                class="min-h-[44px] rounded-[13px] border border-hairline bg-card px-3.5 py-2 font-semibold text-ink"
               >
                 Annuller
               </button>
@@ -327,7 +354,23 @@ export function PrivacyAndEngineTab({
           0 bytes Aula-data i skyen ved almindelig brug - kun valgfri
           anonymiseret fejlrapportering (inkl. evt. auto-deling af støj). Åben
           app-kode (AGPLv3) + MIT-parser; web-backend og modelvægte distribueres
-          separat.
+          separat. Se{" "}
+          <button
+            type="button"
+            onClick={() => void bridge.openExternalUrl(TASKERO_PRIVACY_URL)}
+            class="font-semibold text-ink underline underline-offset-2"
+          >
+            Privatlivspolitik
+          </button>{" "}
+          og{" "}
+          <button
+            type="button"
+            onClick={() => void bridge.openExternalUrl(TASKERO_TERMS_URL)}
+            class="font-semibold text-ink underline underline-offset-2"
+          >
+            Vilkår
+          </button>
+          .
         </p>
 
         <PrivacyAgplFooter bridge={bridge} />

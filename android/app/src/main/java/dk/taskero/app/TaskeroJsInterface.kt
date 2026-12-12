@@ -18,6 +18,7 @@ interface UiBridgeHost {
     fun consumePendingSharePayload(): JSONObject?
     fun openExternalUrl(url: String)
     fun updateSystemBarTheme(isDark: Boolean)
+    fun reloadWebApp()
 }
 
 class TaskeroJsInterface(
@@ -96,6 +97,13 @@ class TaskeroJsInterface(
                 dispatchCallback(callId, true, true)
                 return
             }
+            "reloadWebApp" -> {
+                val host = uiHost
+                val canReload = host != null && services.webBundleManager.isEnabled()
+                if (canReload) host.reloadWebApp()
+                dispatchCallback(callId, true, canReload)
+                return
+            }
         }
 
         executor.execute {
@@ -104,7 +112,10 @@ class TaskeroJsInterface(
                     "getAulaSessionStatus" -> store.getStatusJson()
                     "logoutAulaAndWipeSession" -> {
                         store.wipeSession()
+                        services.httpBridge.clearScopedCookies()
                         AttachmentOpener.clearCache(appContext.cacheDir)
+                        ShareAndChooserHelper.deleteAllCameraFiles(appContext.cacheDir)
+                        runCatching { TaskeroWidgetProvider.refreshAllWidgets(appContext) }
                         try {
                             CookieManager.getInstance().removeAllCookies(null)
                             CookieManager.getInstance().flush()
@@ -112,7 +123,19 @@ class TaskeroJsInterface(
                         }
                         true
                     }
+                    "clearAttachmentCache" -> {
+                        AttachmentOpener.clearCache(appContext.cacheDir)
+                        true
+                    }
                     "aulaHttpRequest" -> services.httpBridge.executeJsonRequest(args)
+                    "holdsportSaveCredentials" -> services.holdsportBridge.saveCredentials(args)
+                    "holdsportHasCredentials" -> services.holdsportBridge.hasCredentialsJson()
+                    "holdsportClearCredentials" -> services.holdsportBridge.clearCredentials()
+                    "holdsportRequest" -> services.holdsportBridge.executeRequest(args)
+                    "holdsportOpenPaymentUrl" -> services.holdsportBridge.openPaymentUrl(
+                        args,
+                        uiHost?.let { host -> { url -> host.openExternalUrl(url) } },
+                    )
                     "extractImageOrPdfText" -> services.ocrBridge.extractImageOrPdfText(args)
                     "openAulaAttachment" -> AttachmentOpener.openRemoteAttachment(appContext, services.httpBridge, args)
                     "runLocalGemmaPrompt" -> services.ocrBridge.runLocalGemmaPrompt(args.optString("prompt", ""))
@@ -199,6 +222,12 @@ class TaskeroJsInterface(
                     "installDownloadedAppUpdate" ->
                         otaUpdater?.installDownloadedApk()
                             ?: JSONObject().put("state", "error").put("error", "Ikke tilgængelig")
+                    "getWebBundleStatus" -> services.webBundleManager.getStatusJson()
+                    "checkWebBundleUpdate" ->
+                        services.webBundleManager.checkAndStageUpdate(
+                            args.optString("baseUrl", "").takeIf { it.isNotBlank() }
+                        )
+                    "confirmWebBundleBoot" -> services.webBundleManager.confirmBoot()
                     else -> JSONObject().put("error", "Unknown bridge method: $method")
                 }
                 dispatchCallback(callId, true, result)

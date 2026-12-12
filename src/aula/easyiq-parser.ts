@@ -182,8 +182,10 @@ function buildHeadline(s: string, t: string, typ = ""): string {
 const joinDesc = (h: string, b: string, suf = "") =>
   `${h}${suf}${b && b.toLowerCase() !== h.toLowerCase() ? ` — ${b}` : ""}`;
 
-const headTag = (a: boolean, s: string, t: string, dl: string, tag: string) =>
-  a ? (s ? `${s} · ${tag}` : tag) : `${dl ? `${dl} · ` : ""}${s || t || tag}`;
+const headTag = (a: boolean, s: string, t: string, dl: string, tag: string) => {
+  const pfx = dl ? `${dl} · ` : "";
+  return a ? `${pfx}${s ? `${s} · ${tag}` : tag}` : `${pfx}${s || t || tag}`;
+};
 
 function appendItemSection(
   secs: Sec[],
@@ -262,7 +264,10 @@ function appendItemSection(
     } else if (dateIso && !core.includes(dm)) {
       body = `${core} (${dm})`;
     }
-    secs.push({ heading: subjHead, body });
+    secs.push({
+      heading: dateIso ? `${dateIso} · ${subjHead}` : subjHead,
+      body,
+    });
     return;
   }
 

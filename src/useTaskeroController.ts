@@ -1,4 +1,3 @@
-import { shouldFlipToTomorrow } from "skole-parser";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { executeClearCacheAndReload } from "./aula/clear-cache-helper.ts";
 import { filterActionsWithNoiseProfile } from "./aula/noise-learning.ts";
@@ -24,9 +23,12 @@ import {
   copyMobilePayBox,
   createSessionResetHandlers,
   performSyncCalendarNow,
+  resolveTopHeaderDayFlip,
   toggleCheckedActionAndSync,
   toggleUiThemeWithBridge,
 } from "./controller-action-helpers.ts";
+import { useHoldsport } from "./holdsport/useHoldsport.ts";
+import { useManualReminders } from "./manual/useManualReminders.ts";
 import {
   applyMergedSyncResult,
   handleAulaSyncFailure,
@@ -46,6 +48,11 @@ export function useTaskeroController() {
   const [state, setState] = useState<TaskeroAppState>(() =>
     loadPersistedState(),
   );
+  const holdsport = useHoldsport({
+    bridge: nativeBridge,
+    aulaChildren: state.children,
+    todayIso,
+  });
   const stateRef = useRef(state);
   stateRef.current = state;
   const [tab, setTab] = useState<
@@ -85,10 +92,9 @@ export function useTaskeroController() {
   );
   const [manualTomorrow, setManualTomorrow] = useState<boolean | null>(null);
 
-  const anyPickedUp = state.presence.some((p) => p.isPickedUp);
-  const autoFlip = shouldFlipToTomorrow({
-    presenceState: anyPickedUp ? "hentet" : "til_stede",
-    isEveningWindow: state.eveningWindowEnabled && new Date().getHours() >= 16,
+  const autoFlip = resolveTopHeaderDayFlip({
+    presence: state.presence,
+    eveningWindowEnabled: state.eveningWindowEnabled,
   });
   const showTomorrow = manualTomorrow ?? autoFlip.showTomorrow;
 
@@ -130,6 +136,11 @@ export function useTaskeroController() {
     setTab,
     updateState,
   });
+  const manual = useManualReminders({
+    bridge: nativeBridge,
+    getState: () => stateRef.current,
+    todayIso,
+  });
 
   const mergeNativeCheckedIds = () =>
     consumeAndMergeNativeCheckedIds(nativeBridge, updateState);
@@ -161,11 +172,12 @@ export function useTaskeroController() {
   async function runSyncWithState(
     automatic?: boolean,
   ): Promise<TaskeroAppState> {
+    const liveTodayIso = todayInCopenhagen();
     const syncStartSnapshot = stateRef.current;
     const syncedNext = await syncLiveAula(
       syncStartSnapshot,
       nativeBridge,
-      todayIso,
+      liveTodayIso,
       {
         skipPersist: true,
         account: acct.account,
@@ -188,7 +200,7 @@ export function useTaskeroController() {
         syncedNext,
         syncStartSnapshot,
         bridge: nativeBridge,
-        todayIso,
+        todayIso: liveTodayIso,
       }),
     );
     setNeedsReauth(false);
@@ -207,6 +219,7 @@ export function useTaskeroController() {
   async function handleSyncNow(opts?: {
     automatic?: boolean;
   }): Promise<boolean> {
+    void holdsport.syncNow(Boolean(opts?.automatic));
     const okToSync = await runSyncPreChecks({
       acct,
       bridge: nativeBridge,
@@ -228,7 +241,7 @@ export function useTaskeroController() {
         err,
         bridge: nativeBridge,
         isLiveMode: stateRef.current.mode === "live",
-        todayIso,
+        todayIso: todayInCopenhagen(),
         setNeedsReauth,
         setBannerError,
         updateState,
@@ -310,6 +323,7 @@ export function useTaskeroController() {
 
   return {
     acct,
+    holdsport,
     todayIso,
     state,
     setState: applyState,
@@ -323,6 +337,7 @@ export function useTaskeroController() {
     syncStatusText,
     aulaOverlapStatus,
     copiedBox,
+    manual,
     ...slipIntake,
     bannerError,
     setBannerError,
@@ -368,6 +383,7 @@ export function useTaskeroController() {
       await performSyncCalendarNow({
         bridge: nativeBridge,
         state: stateRef.current,
+        holdsportState: holdsport.state,
         updateState,
       });
     },

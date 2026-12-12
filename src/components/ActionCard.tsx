@@ -1,17 +1,27 @@
 import type { ExtractedAction } from "skole-parser";
 import { useRef, useState } from "preact/hooks";
 import {
+  DEADLINE_MILESTONE_SUFFIX,
   formatMilestoneShortTitle,
   getMilestoneEventDate,
   getOverdueDeadlineIso,
   resolveMilestoneCompletionKind,
 } from "../aula/action-milestones.ts";
 import type { BetaReportReasonCode } from "../aula/telemetry-types.ts";
-import { ActionCardMenu, ActionCardMenuTrigger } from "./ActionCardMenu.tsx";
-import { resolveAccentPill, resolveCtaMeta } from "./action-card-meta.ts";
+import {
+  ActionCardMenu,
+  ActionCardMenuTrigger,
+  ActionCardQuoteBox,
+} from "./ActionCardMenu.tsx";
+import {
+  resolveAccentPill,
+  resolveActionSourceLabel,
+  resolveCtaMeta,
+  resolveManualBadgeMeta,
+  resolvePastDeadlineMeta,
+} from "./action-card-meta.ts";
 import {
   CheckIcon,
-  ChevronRightIcon,
   CreditCardIcon,
   ExternalLinkIcon,
   EyeIcon,
@@ -50,6 +60,7 @@ interface ActionCardProps {
   embedded?: boolean;
   hideDateInPill?: boolean;
   checked?: boolean;
+  onEditManualReminder?: (ruleId: string) => void;
 }
 
 export const SWIPE_COMPLETE_MIN_DX = 76;
@@ -86,6 +97,7 @@ export function ActionCard({
   embedded = false,
   hideDateInPill = false,
   checked = false,
+  onEditManualReminder,
 }: ActionCardProps) {
   const [showQuote, setShowQuote] = useState(false);
   const [menuOpen, setMenuOpen] = useState(defaultMenuOpen);
@@ -106,6 +118,9 @@ export function ActionCard({
   const overdueTag = !checked
     ? formatShortDate(getOverdueDeadlineIso(action))
     : null;
+  const pastDeadline = overdueTag
+    ? resolvePastDeadlineMeta(action, overdueTag)
+    : null;
   const hasEarlyDeadline = Boolean(
     action.deadline && eventDate && action.deadline < eventDate && deadlineTag,
   );
@@ -116,6 +131,7 @@ export function ActionCard({
     deadlineTag,
     hideDateInPill,
   );
+  const manualBadge = resolveManualBadgeMeta(action);
   const childDot = resolveChildDotVar(action.child, childColorOrder);
   const eventNote =
     hasEarlyDeadline && dateTag
@@ -247,6 +263,9 @@ export function ActionCard({
                   <span>{action.child?.trim() || "Fælles"}</span>
                 </span>
               )}
+              {manualBadge && (
+                <span class={manualBadge.pillClass}>{manualBadge.label}</span>
+              )}
               {accentPill && (
                 <span
                   class={`inline-flex items-center rounded-[7px] px-2 py-[2.5px] text-xs font-semibold tnum ${accentPill.toneClass}`}
@@ -254,9 +273,18 @@ export function ActionCard({
                   {accentPill.label}
                 </span>
               )}
-              {overdueTag && (
-                <span class="inline-flex items-center rounded-[7px] bg-clay-tint px-2 py-[2.5px] text-xs font-semibold text-clay-ink tnum">
-                  {`Frist overskredet (d. ${overdueTag})`}
+              {pastDeadline && (
+                <span class="inline-flex items-center gap-1 rounded-[7px] bg-ochre-tint px-2 py-[2.5px] text-xs font-semibold text-ochre-ink tnum">
+                  <span>{pastDeadline.pillLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onCheck(`${action.id}${DEADLINE_MILESTONE_SUFFIX}`)
+                    }
+                    class="rounded bg-card/80 px-1.5 py-0.5 text-[11px] font-bold text-ink underline-offset-2 hover:bg-card"
+                  >
+                    {pastDeadline.ackLabel}
+                  </button>
                 </span>
               )}
               <ActionCardMenuTrigger
@@ -348,34 +376,20 @@ export function ActionCard({
         {menuOpen && (
           <ActionCardMenu
             action={action}
-            sourceLabel={SOURCE_LABEL[action.source]}
+            sourceLabel={resolveActionSourceLabel(action, SOURCE_LABEL)}
             showQuote={showQuote}
             quickFlagged={quickFlagged}
             onToggleQuote={() => setShowQuote((v) => !v)}
             onOpenSource={onOpenSource}
             onReport={onReport}
             onQuickFlag={onQuickFlag}
+            onEditManualReminder={onEditManualReminder}
           />
         )}
 
-        {showQuote &&
-          (onOpenSource ? (
-            <button
-              type="button"
-              onClick={() => onOpenSource(action)}
-              class="mt-2 block w-full space-y-1.5 rounded-xl border border-hairline bg-tinted p-2.5 text-left text-[13.5px] text-ink-muted transition hover:opacity-90 active:scale-[0.99]"
-            >
-              <p class="break-words">“{action.quote}”</p>
-              <span class="inline-flex items-center gap-1 text-xs font-semibold text-pine-soft-ink">
-                <span>Vis hele kildebeskeden</span>
-                <ChevronRightIcon class="h-3.5 w-3.5 shrink-0" />
-              </span>
-            </button>
-          ) : (
-            <div class="mt-2 rounded-xl border border-hairline bg-tinted p-2.5 text-[13.5px] text-ink-muted">
-              <p class="break-words">“{action.quote}”</p>
-            </div>
-          ))}
+        {showQuote && (
+          <ActionCardQuoteBox action={action} onOpenSource={onOpenSource} />
+        )}
       </article>
     </div>
   );

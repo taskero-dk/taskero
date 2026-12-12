@@ -56,6 +56,10 @@ const isSchMeta = (c?: ChildRef) =>
         c.groupNames?.some((g) => SCH_CLS.test(g) || SCH_INST.test(g))),
   );
 
+/** True when child metadata clearly indicates a daycare (vuggestue/børnehave/stue) without school markers. */
+export const isMetadataDaycareChild = (c?: ChildRef): boolean =>
+  Boolean(c && isMetaDc(c) && !isSchMeta(c));
+
 /** Returns neutral wording (`Dagen i dag` / `Næste hverdag`) for mixed daycare+school families. */
 export function resolveScopeDayCopy(scope: PresenceScope): ScopeDayCopy {
   if (scope === "daycare") {

@@ -10,7 +10,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -33,10 +32,7 @@ object HeadlessSyncRunner {
         val webViewRef = AtomicReference<WebView?>(null)
         val jsRef = AtomicReference<TaskeroJsInterface?>(null)
 
-        val assetLoader = WebViewAssetLoader.Builder()
-            .setDomain("appassets.androidplatform.net")
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(appContext))
-            .build()
+        val assetLoader = WebBundleAssetLoader.build(appContext, services.webBundleManager)
 
         mainHandler.post {
             try {

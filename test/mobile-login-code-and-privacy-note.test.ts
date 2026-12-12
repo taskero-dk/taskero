@@ -98,6 +98,7 @@ describe("Mobile 6-digit login code API/UI & always-on privacy notes", () => {
         account: null,
         isEntitled: false,
         isIos: true,
+        initialAuthView: "password",
         busy: false,
         error: null,
         onLogin: noop,

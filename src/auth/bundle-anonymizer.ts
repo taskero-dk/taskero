@@ -1,3 +1,4 @@
+import type { HoldsportState } from "../holdsport/holdsport-types.ts";
 import type { TaskeroAppState } from "../types.ts";
 import { scrubDanishAddressesAndPostalCodes } from "./bundle-address-scrub.ts";
 import {
@@ -26,6 +27,7 @@ export interface AnonContext {
   institutionCodeTokens: Map<string, string>;
   classTokens: Map<string, string>;
   groupTokens: Map<string, string>;
+  idTokens: Map<string, string>;
 }
 
 function getOrAssignToken(
@@ -82,6 +84,7 @@ export function createAnonContext(
     institutionCodeTokens: new Map(),
     classTokens: new Map(),
     groupTokens: new Map(),
+    idTokens: new Map(),
   };
   if (!anonymize) return ctx;
 
@@ -208,6 +211,27 @@ export function createAnonContext(
   }
   for (const mt of state.meetings) registerPerson(mt.teacher);
   for (const b of state.birthdays) registerPerson(b.name);
+  for (const ma of state.manualActions ?? []) {
+    registerSignatures(ma.quote);
+    registerSignatures(ma.title);
+    registerSignatures(ma.timePlace, false);
+  }
+  const hs = (state as TaskeroAppState & { holdsport?: HoldsportState })
+    .holdsport;
+  if (hs) {
+    for (const p of hs.profiles ?? []) {
+      registerPerson(p.fullName);
+      registerInstitution(p.clubName);
+    }
+    for (const a of hs.activities ?? []) {
+      registerGroup(a.teamName);
+      registerGroup(a.rawTeamName);
+      registerInstitution(a.place);
+      registerSignatures(a.comment);
+      for (const t of a.tasks ?? []) registerPerson(t.assigneeName);
+    }
+    for (const n of hs.notes ?? []) registerSignatures(n.cleanText);
+  }
 
   textEntries.sort(
     (a, b) =>
@@ -228,14 +252,38 @@ export function createAnonContext(
   return ctx;
 }
 
+/** Always scrubs Basic/Bearer credentials, passwords, and Holdsport/SportMember URLs. */
+export function scrubSensitiveCredentials(raw: string): string {
+  if (!raw) return raw;
+  return raw
+    .replace(
+      /(authorization\s*[:=]\s*["']?basic\s+)[a-z0-9+/=]{4,}/gi,
+      "$1[redacted]",
+    )
+    .replace(/\bbasic\s+[a-z0-9+/]{12,}={0,2}\b/gi, "Basic [redacted]")
+    .replace(
+      /(authorization\s*[:=]\s*["']?bearer\s+)[a-z0-9._~+/=-]{6,}/gi,
+      "$1[redacted]",
+    )
+    .replace(
+      /https?:\/\/(?:[\w-]+\.)*(?:holdsport|sportmember)\.dk\/[^\s"'<>]+/gi,
+      "[holdsport-url]",
+    )
+    .replace(
+      /((?:holdsport_?password|password|adgangskode)\s*[:=]\s*["']?)[^\s"',}]+/gi,
+      "$1[redacted]",
+    );
+}
+
 function scrubTextCore(
   ctx: AnonContext,
   raw: string | null | undefined,
   opts: { skipPhoneScrub?: boolean; skipInlineSignatures?: boolean } = {},
 ): string {
   if (!raw) return "";
-  if (!ctx.anonymize) return raw;
-  let out = raw;
+  const credSafe = scrubSensitiveCredentials(raw);
+  if (!ctx.anonymize) return credSafe;
+  let out = credSafe;
   for (const { re, label } of ctx.childReplacements) {
     out = out.replace(re, (_, poss?: string) => (poss ? `${label}s` : label));
   }
@@ -256,6 +304,10 @@ function scrubTextCore(
     out = out.replace(
       /(?<!\d)(?:\+45\s*)?\d{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,
       (match) => (/^20\d{2}-\d{2}-\d{2}$/.test(match) ? match : "[tlf]"),
+    );
+    out = out.replace(
+      /(?<!\d)(?:\+45\s*)?(?:\d{3}[\s.-]\d{5}|\d{3}[\s.-]\d{2}[\s.-]\d{3})(?!\d)/g,
+      "[tlf]",
     );
     out = out.replace(
       /(?<!\p{L})(box\s*[:#]?\s*)[0-9]{4}[a-z]{1,3}(?![\p{L}\d])/giu,

@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type { DeviceInfo, SyncDiagnostics } from "../types.ts";
+import { BetaSnapshotPromptModal } from "./BetaSnapshotPromptModal.tsx";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -32,9 +33,7 @@ export function PrivacyAdvancedFoldout({
   onSendBenchmarkBundle,
 }: PrivacyAdvancedFoldoutProps) {
   const [showLogs, setShowLogs] = useState(false);
-  const anonymizeBench = true;
-  const excludePrivateBench = true;
-  const [benchBusy, setBenchBusy] = useState(false);
+  const [benchModalOpen, setBenchModalOpen] = useState(false);
   const [benchMsg, setBenchMsg] = useState<string | null>(null);
 
   return (
@@ -64,44 +63,48 @@ export function PrivacyAdvancedFoldout({
               <>
                 <button
                   type="button"
-                  disabled={benchBusy}
-                  onClick={async () => {
-                    setBenchBusy(true);
+                  onClick={() => {
                     setBenchMsg(null);
-                    try {
-                      const res = await onSendBenchmarkBundle(
-                        anonymizeBench,
-                        excludePrivateBench,
-                      );
-                      setBenchMsg(
-                        res.ok
-                          ? `✓ Benchmark-pakke sendt (#${(res.reportId ?? "").slice(0, 8)})`
-                          : (res.error ?? "Kunne ikke sende benchmark-pakke."),
-                      );
-                    } finally {
-                      setBenchBusy(false);
-                    }
+                    setBenchModalOpen(true);
                   }}
                   class="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[13px] bg-pine px-3 py-2 text-xs font-semibold text-pine-ink disabled:opacity-50"
                 >
                   <FlaskIcon class="h-4 w-4 shrink-0" />
-                  <span>
-                    {benchBusy
-                      ? "Sender benchmark-pakke…"
-                      : "Send fuld benchmark-pakke (1 klik)"}
-                  </span>
+                  <span>Gennemse &amp; send benchmark-pakke</span>
                 </button>
                 <p class="rounded-xl border border-hairline bg-card/70 px-2.5 py-2 text-[11px] leading-relaxed text-ink-muted">
                   <strong>Anonymisering er altid slået til:</strong>{" "}
                   Børne-/forældrenavne og telefonnumre fjernes automatisk på
                   telefonen før afsendelse, og private 1:1-beskeder /
-                  kontaktbøger udelades altid.
+                  kontaktbøger udelades altid. Du kan se hele JSON-pakken før
+                  afsendelse.
                 </p>
                 {benchMsg && (
                   <p class="tnum text-[11px] font-semibold text-ok-ink">
                     {benchMsg}
                   </p>
                 )}
+                <BetaSnapshotPromptModal
+                  open={benchModalOpen}
+                  reasonCode="benchmark_capture"
+                  badgeLabel="Benchmark-pakke · Forhåndsvisning"
+                  heading="Gennemse & send benchmark-pakke"
+                  confirmLabel="Send benchmark-pakke nu"
+                  onClose={() => setBenchModalOpen(false)}
+                  onSendSnapshot={async (anonymize, excludePrivate, note) => {
+                    const res = await onSendBenchmarkBundle(
+                      anonymize,
+                      excludePrivate,
+                      note,
+                    );
+                    if (res.ok) {
+                      setBenchMsg(
+                        `✓ Benchmark-pakke sendt (#${(res.reportId ?? "").slice(0, 8)})`,
+                      );
+                    }
+                    return res;
+                  }}
+                />
               </>
             )}
             {onOpenSyncReport && (

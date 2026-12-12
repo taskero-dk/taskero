@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity(), UiBridgeHost {
     private var pendingSharePayload: JSONObject? = null
     private var webLoaded = false
     private lateinit var systemBarController: EdgeToEdgeHelper.SystemBarController
+    @Volatile private lateinit var assetLoader: WebViewAssetLoader
 
     private val authLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -139,10 +140,9 @@ class MainActivity : AppCompatActivity(), UiBridgeHost {
         super.onCreate(savedInstanceState)
         services = TaskeroNativeServices.get(this)
         store = services.store
-        httpBridge = services.httpBridge
-        ocrBridge = services.ocrBridge
-        calendarBridge = services.calendarBridge
-        notifyBridge = services.notifyBridge
+        store.migrateLegacyPlaintextStorage()
+        httpBridge = services.httpBridge; ocrBridge = services.ocrBridge
+        calendarBridge = services.calendarBridge; notifyBridge = services.notifyBridge
         modelManager = GemmaModelManager(this, store, { detail -> emitNativeEvent(detail) }, ocrBridge)
         ocrBridge.setEventSink { detail -> emitNativeEvent(detail) }
         services.setOtaEventSink { detail -> emitNativeEvent(detail) }
@@ -161,10 +161,7 @@ class MainActivity : AppCompatActivity(), UiBridgeHost {
 
         AulaSyncWorker.schedule(this, store.isBackgroundSyncEnabled())
 
-        val assetLoader = WebViewAssetLoader.Builder()
-            .setDomain("appassets.androidplatform.net")
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
+        assetLoader = WebBundleAssetLoader.build(this, services.webBundleManager)
 
         webView = WebView(this)
         systemBarController = EdgeToEdgeHelper.wrapMainWebView(this, webView, false)
@@ -358,6 +355,7 @@ class MainActivity : AppCompatActivity(), UiBridgeHost {
     override fun updateSystemBarTheme(isDark: Boolean) {
         runOnUiThread { if (::systemBarController.isInitialized) SystemThemeAppearance.apply(this, systemBarController.rootView, webView, isDark) }
     }
+    override fun reloadWebApp() = runOnUiThread { assetLoader = WebBundleAssetLoader.build(this, services.webBundleManager); webView.clearCache(true); webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html") }
 
     fun resolveCall(callId: String, result: Any) {
         val wrapper = JSONObject().put("ok", true).put("result", result).toString()

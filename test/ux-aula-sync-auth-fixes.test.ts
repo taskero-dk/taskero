@@ -243,6 +243,7 @@ describe("P0-5 & P0-10: AccountGateScreen & Household TaskeroAccountCard", () =>
         account: null,
         isEntitled: false,
         isIos: false,
+        initialAuthView: "password",
         busy: false,
         error: "Forkert e-mail eller adgangskode",
         onLogin: async () => {},

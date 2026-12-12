@@ -1,7 +1,14 @@
-import type { TimetableLesson } from "skole-parser";
+import {
+  formatPickedUpShort,
+  type TimetableLesson,
+} from "skole-parser";
+import { toCopenhagenDateIso } from "../aula/aula-text-utils.ts";
 import { isChildDaycare } from "../aula/daycare-mode.ts";
 import { getSfoWeekWindows, type SfoWeekWindow } from "../aula/sfo-timeline.ts";
-import { nowTimeCopenhagen } from "../aula/sfo-timeline-helpers.ts";
+import {
+  nowTimeCopenhagen,
+  sanitizeDayEntries,
+} from "../aula/sfo-timeline-helpers.ts";
 import {
   annotateLurTextWithDuration,
   formatPastOngoingNapLabel,
@@ -108,6 +115,7 @@ function WeekBlock({
   dayMap,
   todayIso,
   isActiveChild,
+  hasLivePresence,
   nowTimeHHMM,
   muted,
 }: {
@@ -116,9 +124,14 @@ function WeekBlock({
   dayMap: Record<string, SfoTimelineEntry[]>;
   todayIso: string;
   isActiveChild: boolean;
+  hasLivePresence: boolean;
   nowTimeHHMM?: string;
   muted?: boolean;
 }) {
+  const realTodayIso = toCopenhagenDateIso(new Date().toISOString());
+  const effectiveTodayNow =
+    nowTimeHHMM ??
+    (todayIso === realTodayIso ? nowTimeCopenhagen() : undefined);
   return (
     <div>
       <div class="border-b border-hairline bg-tinted/60 px-3.5 py-1.5">
@@ -133,7 +146,13 @@ function WeekBlock({
       <div>
         {window.days.map((day, dayIdx) => {
           const isToday = day.iso === todayIso;
-          const entries = dayMap[day.iso] ?? [];
+          const entries = sanitizeDayEntries(dayMap[day.iso] ?? [], {
+            isToday,
+            nowTimeHHMM: isToday ? effectiveTodayNow : undefined,
+            suppressCheckout: Boolean(
+              isToday && hasLivePresence && isActiveChild,
+            ),
+          });
           const emptyMsg =
             day.iso > todayIso
               ? "Ingen registreringer endnu."
@@ -263,13 +282,14 @@ export function SfoWeekCard({
         const isSickOrVacation = Boolean(
           p && (p.statusCode === 1 || p.statusCode === 2),
         );
+        const shortExitWith = formatPickedUpShort(p?.exitWith);
         const planParts =
           isSickOrVacation || pickedUp
             ? []
             : [
                 p?.entryTime ? `Planlagt ind ${p.entryTime}` : null,
                 p?.exitTime ? `Afhentes ${p.exitTime}` : null,
-                p?.exitWith ? `Henter: ${p.exitWith}` : null,
+                shortExitWith ? `Henter: ${shortExitWith}` : null,
                 p?.selfDeciderStartTime
                   ? `Gå-selv ${p.selfDeciderStartTime}`
                   : null,
@@ -334,6 +354,7 @@ export function SfoWeekCard({
               dayMap={dayMap}
               todayIso={todayIso}
               isActiveChild={isActiveChild}
+              hasLivePresence={Boolean(p)}
               nowTimeHHMM={nowTimeHHMM}
             />
 
@@ -345,6 +366,7 @@ export function SfoWeekCard({
                   dayMap={dayMap}
                   todayIso={todayIso}
                   isActiveChild={isActiveChild}
+                  hasLivePresence={Boolean(p)}
                   nowTimeHHMM={nowTimeHHMM}
                   muted
                 />

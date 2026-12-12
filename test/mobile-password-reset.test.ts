@@ -110,6 +110,7 @@ describe("Mobile password reset & mustChangePassword flow", () => {
         h(AccountGateScreen, {
           account,
           isEntitled: false,
+          initialAuthView: "password",
           busy: false,
           error: null,
           onLogin: noop,

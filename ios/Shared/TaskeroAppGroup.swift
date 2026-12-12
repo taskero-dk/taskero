@@ -195,6 +195,29 @@ public enum TaskeroAppGroup {
         return payload
     }
 
+    public static func clearWidgetAndShareState(
+        root: URL? = nil,
+        defaults: UserDefaults? = nil
+    ) {
+        ioLock.lock()
+        defer { ioLock.unlock() }
+        let defs = defaults ?? sharedDefaults
+        writeAtomicTextLocked("", fileName: widgetPayloadFileName, root: root)
+        defs.removeObject(forKey: widgetPayloadKey)
+        defs.removeObject(forKey: nativeCheckedKey)
+        defs.removeObject(forKey: pendingShareKey)
+        let fm = FileManager.default
+        let shareDir = (root ?? containerURL).appendingPathComponent("PendingShare", isDirectory: true)
+        if let files = try? fm.contentsOfDirectory(at: shareDir, includingPropertiesForKeys: nil) {
+            for f in files { try? fm.removeItem(at: f) }
+        }
+        if root == nil, let tmpFiles = try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: nil) {
+            for f in tmpFiles where f.lastPathComponent.hasPrefix("seddel_") && f.lastPathComponent.hasSuffix(".jpg") {
+                try? fm.removeItem(at: f)
+            }
+        }
+    }
+
     private static func readAtomicTextLocked(fileName: String, root: URL?) -> String? {
         let file = (root ?? containerURL).appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: file.path),

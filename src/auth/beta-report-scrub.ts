@@ -5,18 +5,27 @@ import type {
   TaskeroAppState,
 } from "../types.ts";
 import {
+  buildRedactedManualReportTarget,
+  isManualReportRecord,
+  sanitizeManualReportRecord,
+} from "./beta-report-manual-scrub.ts";
+import {
   type AnonContext,
   createAnonContext,
   groupToken,
   institutionCodeToken,
   institutionToken,
   personToken,
+  scrubSensitiveCredentials,
   scrubText,
 } from "./bundle-anonymizer.ts";
+import { anonEntityId, tokenizeUgeplanId } from "./bundle-id-tokens.ts";
 import {
   scrubDebugMeta,
   stripRecipientsFromDebugMeta,
 } from "./bundle-privacy.ts";
+
+export { buildRedactedManualReportTarget };
 
 const GENERIC_INSTITUTION_WORDS = new Set([
   "skole",
@@ -38,9 +47,6 @@ const GENERIC_INSTITUTION_WORDS = new Set([
 ]);
 
 const SKIP_SCRUB_KEYS = new Set([
-  "id",
-  "threadId",
-  "postId",
   "itemKind",
   "source",
   "type",
@@ -70,7 +76,35 @@ const STRIP_RAW_KEYS = new Set([
   "subject",
   "text",
   "timePlace",
+  "comment",
+  "place",
+  "placeAddress",
+  "pickupTime",
 ]);
+
+const SENSITIVE_CREDENTIAL_KEYS = new Set([
+  "password",
+  "pass",
+  "passwd",
+  "holdsportpassword",
+  "holdsportusername",
+  "basicauth",
+  "authorization",
+  "action_path",
+  "actionpath",
+  "paymenturl",
+  "credentials",
+  "secret",
+  "token",
+  "accesstoken",
+  "refreshtoken",
+]);
+
+function isSensitiveCredentialKey(keyName?: string): boolean {
+  return Boolean(
+    keyName && SENSITIVE_CREDENTIAL_KEYS.has(keyName.toLowerCase()),
+  );
+}
 
 function stemNoiseWord(lower: string): string {
   return lower.length > 4
@@ -166,22 +200,73 @@ export function sanitizeDebugMetaForReport(
   return scrubbed;
 }
 
-/** Recursively scrubs PII from report itemData while preserving non-PII enums/IDs/dates. */
+/** Recursively scrubs PII, credentials, and manual reminders from report itemData. */
 export function scrubReportDataValue(
   val: unknown,
   ctx: AnonContext,
   keyName?: string,
 ): unknown {
-  if (!ctx.anonymize || val == null) return val;
+  if (keyName === "manualReminders") return [];
+  if (val == null) return val;
+  if (isSensitiveCredentialKey(keyName)) return "[redacted]";
+  if (typeof val === "object" && !Array.isArray(val)) {
+    const rec = val as Record<string, unknown>;
+    if (isManualReportRecord(rec)) {
+      return sanitizeManualReportRecord(rec);
+    }
+    if (!ctx.anonymize) {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(rec)) {
+        out[k] = scrubReportDataValue(v, ctx, k);
+      }
+      return out;
+    }
+  }
+  if (!ctx.anonymize) {
+    if (typeof val === "string") return scrubSensitiveCredentials(val);
+    return Array.isArray(val)
+      ? val.map((item) => scrubReportDataValue(item, ctx))
+      : val;
+  }
   if (typeof val === "string") {
     if (keyName && SKIP_SCRUB_KEYS.has(keyName)) return val;
-    if (keyName === "institution") return institutionToken(ctx, val);
+    if (keyName === "threadId") return anonEntityId(ctx, "TH", val);
+    if (keyName === "postId") return anonEntityId(ctx, "POST", val);
+    if (keyName === "groupId") return anonEntityId(ctx, "GRP", val);
+    if (keyName === "profileId") return anonEntityId(ctx, "PROF", val);
+    if (keyName === "userId") return anonEntityId(ctx, "USR", val);
+    if (keyName === "id") {
+      return /^[^:]+:[^:]+:(?:denne_uge|naeste_uge)$/.test(val)
+        ? tokenizeUgeplanId(ctx, val)
+        : val;
+    }
+    if (keyName === "institution" || keyName === "clubName") {
+      return institutionToken(ctx, val);
+    }
+    if (keyName === "teamName" || keyName === "rawTeamName") {
+      return groupToken(ctx, val);
+    }
     if (keyName === "institutionCode") return institutionCodeToken(ctx, val);
-    if (keyName === "sender" || keyName === "author") {
+    if (
+      keyName === "sender" ||
+      keyName === "author" ||
+      keyName === "profileName" ||
+      keyName === "assigneeName" ||
+      keyName === "coachName"
+    ) {
       return personToken(ctx, val);
     }
     if (keyName === "rsvpPhone") return "[tlf]";
-    return scrubText(ctx, val);
+    const scrubbed = scrubText(ctx, val);
+    if (keyName === "plainText") return scrubbed.slice(0, 800);
+    if (
+      keyName === "bodyText" ||
+      keyName === "quote" ||
+      keyName === "comment"
+    ) {
+      return scrubbed.slice(0, 600);
+    }
+    return scrubbed;
   }
   if (Array.isArray(val)) {
     return val.map((item) =>
@@ -273,9 +358,19 @@ export function stripRawTextFields(
   const walk = (val: unknown): unknown => {
     if (Array.isArray(val)) return val.map(walk);
     if (!val || typeof val !== "object") return val;
+    const rec = val as Record<string, unknown>;
+    if (isManualReportRecord(rec)) return sanitizeManualReportRecord(rec);
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    for (const [k, v] of Object.entries(rec)) {
       if (k === "debugMeta") continue;
+      if (k === "manualReminders") {
+        out[k] = [];
+        continue;
+      }
+      if (isSensitiveCredentialKey(k)) {
+        out[k] = "[redacted]";
+        continue;
+      }
       out[k] = STRIP_RAW_KEYS.has(k) ? "[redigeret af bruger]" : walk(v);
     }
     return out;

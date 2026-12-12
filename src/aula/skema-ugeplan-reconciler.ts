@@ -5,19 +5,17 @@ import {
   dedupeActions,
   deriveTimetableGearFallbacks,
   type ExtractedAction,
+  extractExplicitDates,
   extractUgeplanTimetableLessons,
   getIsoWeekForDate,
-  hashContent,
   hasSubstantiveDailyContent,
   isCancelledTimetableLesson,
   isDayOffText,
   isExcursionText,
   isThemeWeekText,
-  LEAD_DAYS_BY_TYPE,
   PE_STRICT_SKEMA_RE,
-  PE_UGEPLAN_PRESENCE_RE,
+  parseDanishDate,
   partitionUgeplanSections,
-  shouldSkipSilentPeDate,
   sortActionsByPriority,
   suppressLowerPriorityUgeGear,
   type TimetableLesson,
@@ -34,6 +32,9 @@ import { getMondayOfIsoWeek, toCopenhagenDateIso } from "./aula-text-utils.ts";
 import type { ActionProvenance } from "./telemetry-types.ts";
 
 export { hasSubstantiveDailyContent as hasSubstantiveDailyUgeplan };
+
+const EXPLICIT_PE_REPLACEMENT_RE =
+  /(?:(?:^|[^a-zæøå])(?:idræt|idr|gymnastik\w*)\s+(?:udgår|erstattes|bliver\s+til|er\s+byttet|byttes\s+med)|i\s+stedet\s+for\s+(?:idræt|gymnastik\w*)|(?:udgår|erstattes\s+af|byttet\s+med)[^.!?\n]{0,30}(?:^|[^a-zæøå])(?:idræt|gymnastik\w*))/i;
 
 export interface ReconcileSkemaParams {
   todayIso: string;
@@ -109,96 +110,109 @@ function collectAllSignals(params: ReconcileSkemaParams): {
   return { sink, docsByChildWeek };
 }
 
-function buildSilentPeAlerts(params: {
+/** Records suppressedGearKeys ONLY for explicit PE replacement phrases (not silent omissions). */
+function collectExplicitPeReplacementKeys(params: {
   todayIso: string;
   calendarLessons: TimetableLesson[];
   docsByChildWeek: Map<string, UgeplanDocument[]>;
-  filteredExtracted: ExtractedAction[];
-  sink: UgeplanSignalSink;
+  threads?: AulaThreadItem[];
+  posts?: AulaPostItem[];
   suppressedGearKeys: Set<string>;
-  actionSourceMap: Record<string, string>;
-  actionProducedBy: Record<string, ActionProvenance>;
-}): ExtractedAction[] {
-  const peByChildWeek = new Map<string, TimetableLesson[]>();
-  for (const lesson of params.calendarLessons) {
-    if (
-      lesson.date < params.todayIso ||
-      isCancelledTimetableLesson(lesson) ||
-      !PE_STRICT_SKEMA_RE.test(lesson.subject)
-    ) {
-      continue;
+}): void {
+  const peLessons = params.calendarLessons.filter(
+    (l) =>
+      l.date >= params.todayIso &&
+      !isCancelledTimetableLesson(l) &&
+      PE_STRICT_SKEMA_RE.test(l.subject),
+  );
+  if (peLessons.length === 0) return;
+
+  const explicitRepl: Array<{
+    child?: string;
+    date?: string;
+    isoWeek?: string;
+  }> = [];
+  const scanText = (
+    text: string,
+    child: string | undefined,
+    anchor: string,
+    weekStartIso: string | undefined,
+    baseIsoWeek: string,
+    fallbackDate?: string,
+  ) => {
+    for (const seg of text.split(/\n+|(?<=[.!?])\s+/)) {
+      if (!EXPLICIT_PE_REPLACEMENT_RE.test(seg)) continue;
+      const segDate =
+        extractExplicitDates(seg, anchor)[0] ??
+        parseDanishDate(seg, anchor, weekStartIso) ??
+        fallbackDate;
+      explicitRepl.push({
+        child,
+        ...(segDate ? { date: segDate } : { isoWeek: baseIsoWeek }),
+      });
     }
-    const isoWeek = getIsoWeekForDate(lesson.date);
-    if (!isoWeek) continue;
-    const key = `${(lesson.child ?? "").trim().toLowerCase()}|${isoWeek}`;
-    const arr = peByChildWeek.get(key) ?? [];
-    arr.push(lesson);
-    peByChildWeek.set(key, arr);
-  }
-  const alerts: ExtractedAction[] = [];
-  for (const [cwKey, peLessons] of peByChildWeek.entries()) {
-    const [childKey = "", isoWeek = ""] = cwKey.split("|");
-    const isTheme = params.sink.themeWeeks.some(
-      (tw) =>
-        tw.isoWeek === isoWeek &&
-        actionMatchesChild(tw.child, peLessons[0]?.child),
-    );
-    if (isTheme) continue;
-    const docs = params.docsByChildWeek.get(cwKey);
-    if (!docs || !hasSubstantiveDailyContent(docs)) continue;
-    const combined = docs
-      .map(
-        (d) =>
-          partitionUgeplanSections(d.sections, d.plainText).allMeaningfulText,
-      )
-      .join("\n");
-    if (PE_UGEPLAN_PRESENCE_RE.test(combined)) continue;
-    const primaryDoc =
-      docs.find((d) => d.provider !== "Huskelisten") ?? docs[0];
-    const seenDates = new Set<string>();
-    for (const lesson of peLessons) {
-      if (seenDates.has(lesson.date)) continue;
-      seenDates.add(lesson.date);
-      if (
-        shouldSkipSilentPeDate({
-          child: lesson.child,
-          date: lesson.date,
-          isoWeek,
-          filteredExtracted: params.filteredExtracted,
-          sink: params.sink,
-        })
-      ) {
-        continue;
+  };
+
+  for (const docs of params.docsByChildWeek.values()) {
+    for (const doc of docs) {
+      const monday = getMondayOfIsoWeek(doc.isoWeek) ?? params.todayIso;
+      const { introBodies, dailySections } = partitionUgeplanSections(
+        doc.sections,
+        doc.plainText,
+      );
+      for (const intro of introBodies) {
+        scanText(intro, doc.childName, monday, monday, doc.isoWeek);
       }
-      params.suppressedGearKeys.add(`${childKey}|${lesson.date}|idraet`);
-      const alert: ExtractedAction = {
-        id: hashContent(
-          `silent-pe-cancel|${lesson.child ?? ""}|${lesson.date}`,
-        ),
-        ...(lesson.child ? { child: lesson.child } : {}),
-        source: "prose",
-        date: lesson.date,
-        deadline: null,
-        type: "aendring",
-        title: "Ingen idræt i ugeplanen (står i skemaet)",
-        timePlace: lesson.note ?? null,
-        rsvpPhone: null,
-        mobilePayBox: null,
-        amountDkk: null,
-        url: null,
-        quote:
-          "Skoleskemaet viser idræt, men det mangler i ugeplanen — tjek ugeplanens intro (Generelt om ugen).",
-        prepLeadDays: LEAD_DAYS_BY_TYPE.aendring,
-        smsRsvpHref: null,
-      };
-      alerts.push(alert);
-      params.actionSourceMap[alert.id] = primaryDoc
-        ? `uge:${primaryDoc.id}`
-        : "uge:reconciled";
-      params.actionProducedBy[alert.id] = "heuristic";
+      for (const sec of dailySections) {
+        const headDate = extractExplicitDates(sec.heading, monday)[0];
+        scanText(
+          `${sec.heading}\n${sec.body}`,
+          doc.childName,
+          monday,
+          monday,
+          doc.isoWeek,
+          headDate,
+        );
+      }
     }
   }
-  return alerts;
+  for (const t of params.threads ?? []) {
+    const pub = toCopenhagenDateIso(t.publishedAt) ?? params.todayIso;
+    const wk =
+      getIsoWeekForDate(pub) ?? getIsoWeekForDate(params.todayIso) ?? "";
+    scanText(
+      `${t.subject}\n${t.bodyText}`,
+      t.childName,
+      pub,
+      getMondayOfIsoWeek(wk),
+      wk,
+    );
+  }
+  for (const p of params.posts ?? []) {
+    const pub = toCopenhagenDateIso(p.publishedAt) ?? params.todayIso;
+    const wk =
+      getIsoWeekForDate(pub) ?? getIsoWeekForDate(params.todayIso) ?? "";
+    scanText(
+      `${p.title}\n${p.bodyText}`,
+      p.childName,
+      pub,
+      getMondayOfIsoWeek(wk),
+      wk,
+    );
+  }
+
+  for (const lesson of peLessons) {
+    const isoWeek = getIsoWeekForDate(lesson.date);
+    const matched = explicitRepl.some(
+      (r) =>
+        actionMatchesChild(r.child, lesson.child) &&
+        (r.date ? r.date === lesson.date : r.isoWeek === isoWeek),
+    );
+    if (matched) {
+      const childKey = (lesson.child ?? "").trim().toLowerCase();
+      params.suppressedGearKeys.add(`${childKey}|${lesson.date}|idraet`);
+    }
+  }
 }
 
 /** Reconciles Messages/Docs > Ugeplan + "Generelt om ugen" > Skoleskema and sorts by priority. */
@@ -214,16 +228,15 @@ export function reconcileSkemaAndUgeplan(params: ReconcileSkemaParams): {
     params.actionSourceMap,
     params.todayIso,
   );
-  const silentPeAlerts = buildSilentPeAlerts({
+  collectExplicitPeReplacementKeys({
     todayIso: params.todayIso,
     calendarLessons: params.calendarLessons,
     docsByChildWeek,
-    filteredExtracted,
-    sink,
+    threads: params.threads,
+    posts: params.posts,
     suppressedGearKeys,
-    actionSourceMap: params.actionSourceMap,
-    actionProducedBy: params.actionProducedBy,
   });
+  const silentPeAlerts: ExtractedAction[] = [];
   const activeFixedLessons = params.calendarLessons.filter((lesson) => {
     if (isCancelledTimetableLesson(lesson)) return false;
     const isoWeek = getIsoWeekForDate(lesson.date);
@@ -249,10 +262,10 @@ export function reconcileSkemaAndUgeplan(params: ReconcileSkemaParams): {
     suppressedGearKeys,
     cancelledRules: sink.cancelledRules,
   };
+  const isSupp = (p?: string) =>
+    p === "Huskelisten" || p === "EasyIQ Opgaver" ? 1 : 0;
   const orderedDocs = [...params.weekPlanDocs].sort(
-    (a, b) =>
-      (a.provider === "Huskelisten" ? 1 : 0) -
-      (b.provider === "Huskelisten" ? 1 : 0),
+    (a, b) => isSupp(a.provider) - isSupp(b.provider),
   );
   const ugeplanFallbacks: ExtractedAction[] = [];
   for (const doc of orderedDocs) {

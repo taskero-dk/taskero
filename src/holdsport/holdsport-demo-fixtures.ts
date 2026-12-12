@@ -1,0 +1,290 @@
+import { addDaysIso } from "skole-parser";
+import type { AulaChild } from "../types.ts";
+import {
+  cleanHoldsportTeamName,
+  extractHoldsportGearHint,
+  resolveHoldsportDisplayTitle,
+} from "./holdsport-mapper.ts";
+import type {
+  HoldsportActivity,
+  HoldsportProfileLink,
+  HoldsportState,
+} from "./holdsport-types.ts";
+
+/** Builds realistic 1-tap Holdsport Demo Mode state with zero credentials needed. */
+export function buildHoldsportDemoState(
+  todayIso: string,
+  aulaChildren: AulaChild[] = [],
+): HoldsportState {
+  const firstChild = aulaChildren[0]?.firstName?.trim() || "Emil";
+  const secondChild = aulaChildren[1]?.firstName?.trim() || "Freja";
+  const firstChildId = aulaChildren[0]?.id ?? "demo-c1";
+  const secondChildId = aulaChildren[1]?.id ?? "demo-c2";
+
+  const tomorrowIso = addDaysIso(todayIso, 1);
+  const in2DaysIso = addDaysIso(todayIso, 2);
+  const in3DaysIso = addDaysIso(todayIso, 3);
+  const in5DaysIso = addDaysIso(todayIso, 5);
+
+  const profiles: HoldsportProfileLink[] = [
+    {
+      profileId: "demo-hs-parent",
+      fullName: "Mads Hansen (Forælder)",
+      firstName: "Mads",
+      isAdult: true,
+      enabled: false,
+      linkedAulaChildId: null,
+      linkedChildName: null,
+      clubName: "Birkehøj IF",
+    },
+    {
+      profileId: "demo-hs-c1",
+      fullName: `${firstChild} Hansen`,
+      firstName: firstChild,
+      isAdult: false,
+      enabled: true,
+      linkedAulaChildId: firstChildId,
+      linkedChildName: firstChild,
+      clubName: "Birkehøj IF",
+    },
+    {
+      profileId: "demo-hs-c2",
+      fullName: `${secondChild} Hansen`,
+      firstName: secondChild,
+      isAdult: false,
+      enabled: true,
+      linkedAulaChildId: secondChildId,
+      linkedChildName: secondChild,
+      clubName: "Birkehøj IF",
+    },
+  ];
+
+  const teamU10Raw = "26/27 U10 Piger";
+  const teamU8Raw = "26/27 U8 Drenge";
+  const teamOldboysRaw = "26/27 Oldboys 7-mands";
+  const matchComment =
+    "Husk benskinner, kampdragt og drikkedunk. Vi mødes ved klubhuset inden opvarmning.";
+  const cupComment =
+    "Indendørsstævne med 3 kampe. Husk indendørssko og madpakke. Gebyr betales i Holdsport.";
+
+  const activities: HoldsportActivity[] = [
+    {
+      id: "hs:demo-hs-c2:9001",
+      activityId: 9001,
+      profileId: "demo-hs-c2",
+      childName: secondChild,
+      teamId: 101,
+      teamName: cleanHoldsportTeamName(teamU10Raw),
+      rawTeamName: teamU10Raw,
+      title: resolveHoldsportDisplayTitle("Træning", teamU10Raw),
+      rawName: "Træning",
+      category: "traening",
+      dateIso: in5DaysIso,
+      startTime: "16:30",
+      endTime: "17:45",
+      pickupTime: null,
+      place: "Birkehøj Idrætspark, Kunstgræs 1",
+      gearHint: "Medbring: benskinner, drikkedunk",
+      comment: "Almindelig ugentlig træning på kunstgræs.",
+      cancelled: false,
+      attendanceStatus: "attending",
+      canRespond: true,
+      hasPaymentAction: false,
+      hasPositionalUsers: false,
+      actions: [
+        {
+          kind: "attend",
+          label: "Tilmeld",
+          method: "POST",
+          path: "/v1/activities/9001/activities_users",
+          joinedStatus: 1,
+          picked: 0,
+          isPayment: false,
+        },
+        {
+          kind: "decline",
+          label: "Kan ikke",
+          method: "POST",
+          path: "/v1/activities/9001/activities_users",
+          joinedStatus: 2,
+          picked: 0,
+          isPayment: false,
+        },
+      ],
+      tasks: [],
+    },
+    {
+      id: "hs:demo-hs-c2:9002",
+      activityId: 9002,
+      profileId: "demo-hs-c2",
+      childName: secondChild,
+      teamId: 101,
+      teamName: cleanHoldsportTeamName(teamU10Raw),
+      rawTeamName: teamU10Raw,
+      title: "Kamp mod Virum-Sorgenfri",
+      rawName: "Kamp mod Virum-Sorgenfri",
+      category: "kamp",
+      dateIso: in2DaysIso,
+      startTime: "11:00",
+      endTime: "12:15",
+      pickupTime: "10:15 / kamp 11:00",
+      place: "Birkehøj Idrætspark, Bane 3",
+      gearHint: extractHoldsportGearHint(matchComment),
+      comment: matchComment,
+      cancelled: false,
+      attendanceStatus: "picked_unanswered",
+      canRespond: true,
+      hasPaymentAction: false,
+      hasPositionalUsers: false,
+      actions: [
+        {
+          kind: "attend",
+          label: "Tilmeld",
+          method: "POST",
+          path: "/v1/activities/9002/activities_users",
+          joinedStatus: 1,
+          picked: 1,
+          isPayment: false,
+        },
+        {
+          kind: "decline",
+          label: "Kan ikke",
+          method: "POST",
+          path: "/v1/activities/9002/activities_users",
+          joinedStatus: 2,
+          picked: 0,
+          isPayment: false,
+        },
+        {
+          kind: "available",
+          label: "Til rådighed",
+          method: "POST",
+          path: "/v1/activities/9002/activities_users",
+          joinedStatus: 3,
+          picked: 0,
+          isPayment: false,
+        },
+      ],
+      tasks: [
+        {
+          id: "hstask:9002:1",
+          activityId: 9002,
+          title: "Kage til holdet",
+          assignedToProfile: true,
+          assigneeName: `${secondChild} Hansen`,
+        },
+      ],
+    },
+    {
+      id: "hs:demo-hs-c1:9003",
+      activityId: 9003,
+      profileId: "demo-hs-c1",
+      childName: firstChild,
+      teamId: 102,
+      teamName: cleanHoldsportTeamName(teamU8Raw),
+      rawTeamName: teamU8Raw,
+      title: resolveHoldsportDisplayTitle("Træning", teamU8Raw),
+      rawName: "Træning",
+      category: "aflyst",
+      dateIso: tomorrowIso,
+      startTime: "16:00",
+      endTime: "17:00",
+      pickupTime: null,
+      place: "Birkehøj Idrætspark, Bane 2",
+      gearHint: null,
+      comment: "Aflyst pga. skybrud på banen.",
+      cancelled: true,
+      attendanceStatus: "unknown",
+      canRespond: false,
+      hasPaymentAction: false,
+      hasPositionalUsers: false,
+      actions: [],
+      tasks: [],
+    },
+    {
+      id: "hs:demo-hs-c1:9004",
+      activityId: 9004,
+      profileId: "demo-hs-c1",
+      childName: firstChild,
+      teamId: 102,
+      teamName: cleanHoldsportTeamName(teamU8Raw),
+      rawTeamName: teamU8Raw,
+      title: "Lyngby Indendørsstævne",
+      rawName: "Lyngby Indendørsstævne",
+      category: "staevne",
+      dateIso: in3DaysIso,
+      startTime: "09:15",
+      endTime: "13:00",
+      pickupTime: "08:45",
+      place: "Lyngby Hallen, Hal 2",
+      gearHint: extractHoldsportGearHint(cupComment),
+      comment: cupComment,
+      cancelled: false,
+      attendanceStatus: "unknown",
+      canRespond: true,
+      hasPaymentAction: true,
+      hasPositionalUsers: false,
+      actions: [
+        {
+          kind: "pay",
+          label: "Betal i Holdsport",
+          method: "GET",
+          path: "",
+          joinedStatus: null,
+          picked: null,
+          isPayment: true,
+        },
+        {
+          kind: "decline",
+          label: "Kan ikke",
+          method: "POST",
+          path: "/v1/activities/9004/activities_users",
+          joinedStatus: 2,
+          picked: 0,
+          isPayment: false,
+        },
+      ],
+      tasks: [],
+    },
+    {
+      id: "hs:demo-hs-parent:9005",
+      activityId: 9005,
+      profileId: "demo-hs-parent",
+      childName: "Mads",
+      teamId: 103,
+      teamName: cleanHoldsportTeamName(teamOldboysRaw),
+      rawTeamName: teamOldboysRaw,
+      title: resolveHoldsportDisplayTitle("Træning", teamOldboysRaw),
+      rawName: "Træning",
+      category: "traening",
+      dateIso: in3DaysIso,
+      startTime: "19:30",
+      endTime: "21:00",
+      pickupTime: null,
+      place: "Birkehøj Kunstgræs 2",
+      gearHint: null,
+      comment: "Voksenhold (skjult som standard).",
+      cancelled: false,
+      attendanceStatus: "unknown",
+      canRespond: true,
+      hasPaymentAction: false,
+      hasPositionalUsers: false,
+      actions: [],
+      tasks: [],
+    },
+  ];
+
+  return {
+    mode: "demo",
+    connected: false,
+    includeAdultProfile: false,
+    syncToPhoneCalendar: false,
+    lastSyncAt: `${todayIso}T07:15:00.000Z`,
+    lastError: null,
+    retryAfterUntilMs: null,
+    profiles,
+    activities,
+    notes: [],
+    etags: {},
+  };
+}

@@ -10,6 +10,7 @@ import {
   normalizeLlmOutput,
 } from "skole-parser";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
+import { withProjectedManualReminders } from "../manual/manual-reminders-projector.ts";
 import type { CalendarUpsertItem, TaskeroAppState } from "../types.ts";
 import {
   expandDualDateMilestones,
@@ -27,7 +28,10 @@ import {
   resolveHeroFocusSummary,
 } from "./hero-card-helpers.ts";
 import { filterActionsWithNoiseProfile } from "./noise-learning.ts";
-import { savePersistedState } from "./sync-state-persistence.ts";
+import {
+  savePersistedState,
+  todayInCopenhagen,
+} from "./sync-state-persistence.ts";
 
 export {
   CURRENT_ATTRIBUTION_SCHEMA_VERSION,
@@ -120,7 +124,7 @@ export function buildCalendarEventsFromState(
 ): CalendarUpsertItem[] {
   const items: CalendarUpsertItem[] = [];
   const { visible } = filterActionsWithNoiseProfile(
-    state.actions,
+    withProjectedManualReminders(state, todayInCopenhagen()),
     state.noiseProfile,
   );
   for (const action of visible) {
@@ -210,7 +214,7 @@ export async function syncWidgetAndNotifications(
 ): Promise<string[]> {
   const checked = new Set(state.checkedActionIds);
   const { visible } = filterActionsWithNoiseProfile(
-    state.actions,
+    withProjectedManualReminders(state, todayIso),
     state.noiseProfile,
   );
   const expanded = expandDualDateMilestones(visible, todayIso);

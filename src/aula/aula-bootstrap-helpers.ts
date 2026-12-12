@@ -4,6 +4,7 @@ import type {
 } from "../bridge/native-bridge.ts";
 import type { AulaChild } from "../types.ts";
 import { parseJsonObject } from "./aula-text-utils.ts";
+import { isMetadataDaycareChild } from "./daycare-mode.ts";
 import {
   type createProviderDiagnosticsCollector,
   isExpectedEasyIqProbeWarning,
@@ -150,22 +151,29 @@ export function filterChildrenForWidgets(
   widgetIds: Array<string | undefined>,
   children: AulaChild[],
   widgetInstitutions?: Record<string, string[]>,
+  opts?: { schoolOnly?: boolean },
 ): AulaChild[] {
-  if (!widgetInstitutions) return children;
   const scoped = new Set<string>();
   let hasAnyRule = false;
-  for (const wid of widgetIds) {
-    if (!wid) continue;
-    const codes = widgetInstitutions[wid];
-    if (codes && codes.length > 0) {
-      hasAnyRule = true;
-      for (const c of codes) scoped.add(c);
+  if (widgetInstitutions) {
+    for (const wid of widgetIds) {
+      if (!wid) continue;
+      const codes = widgetInstitutions[wid];
+      if (codes && codes.length > 0) {
+        hasAnyRule = true;
+        for (const c of codes) scoped.add(c);
+      }
     }
   }
-  if (!hasAnyRule) return children;
-  return children.filter(
-    (c) => !c.institutionCode || scoped.has(c.institutionCode),
-  );
+  if (hasAnyRule) {
+    return children.filter(
+      (c) => !c.institutionCode || scoped.has(c.institutionCode),
+    );
+  }
+  if (opts?.schoolOnly) {
+    return children.filter((c) => !isMetadataDaycareChild(c));
+  }
+  return children;
 }
 
 export function scopeInstCodes(
@@ -200,8 +208,10 @@ export function shouldSkipEasyWidgetForChild(params: {
   ) {
     return true;
   }
+  if (inst && params.skippedWidgetInstPairs.has(`${widgetId}|${inst}`)) {
+    return true;
+  }
   if (inst && !params.ignoreWorkingInstPin) {
-    if (params.skippedWidgetInstPairs.has(`${widgetId}|${inst}`)) return true;
     const knownWid = params.workingWidgetByInst.get(inst);
     if (knownWid && knownWid !== widgetId) return true;
   }
