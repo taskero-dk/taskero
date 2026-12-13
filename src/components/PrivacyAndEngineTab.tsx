@@ -41,13 +41,15 @@ import { LocalBackupCard } from "./LocalBackupCard.tsx";
 import { NoiseLearningCard } from "./NoiseLearningCard.tsx";
 import { PrivacyAdvancedFoldout } from "./PrivacyAdvancedFoldout.tsx";
 import { PrivacyAgplFooter } from "./PrivacyAgplFooter.tsx";
-import { SchoolPioneerCard } from "./SchoolPioneerCard.tsx";
-import { TaskeroAccountCard } from "./TaskeroAccountCard.tsx";
+import {
+  TaskeroAccountCard,
+  type TaskeroAccountCardProps,
+} from "./TaskeroAccountCard.tsx";
 
 interface PrivacyAndEngineTabProps {
   bridge: TaskeroBridge;
   account: TaskeroAccountState | null;
-  isEntitled: boolean;
+  isEntitled?: boolean;
   mode: "demo" | "live";
   session: AulaSessionStatus;
   needsReauth: boolean;
@@ -56,11 +58,20 @@ interface PrivacyAndEngineTabProps {
   diagnostics: SyncDiagnostics;
   noiseProfile?: UserNoiseProfile;
   appUpdate?: AppUpdateController;
+  accountBusy?: boolean;
   accountError?: string | null;
+  onLoginAccount?: TaskeroAccountCardProps["onLoginAccount"];
   onRefreshAccount: () => Promise<void>;
   onLogoutAccount: () => Promise<void>;
   onDeleteAccount?: () => Promise<boolean>;
-  onOpenAccountGate: () => void;
+  onRequestMobileSignup?: TaskeroAccountCardProps["onRequestMobileSignup"];
+  onConfirmMobileSignup?: TaskeroAccountCardProps["onConfirmMobileSignup"];
+  onRequestPasswordReset?: TaskeroAccountCardProps["onRequestPasswordReset"];
+  onConfirmPasswordReset?: TaskeroAccountCardProps["onConfirmPasswordReset"];
+  onRequestLoginCode?: TaskeroAccountCardProps["onRequestLoginCode"];
+  onConfirmLoginCode?: TaskeroAccountCardProps["onConfirmLoginCode"];
+  onChangePassword?: TaskeroAccountCardProps["onChangePassword"];
+  onClearAccountError?: TaskeroAccountCardProps["onClearAccountError"];
   onLoginMitId: (authMode: StartLoginMode) => Promise<void>;
   onSyncNow: () => void;
   onLogout: () => Promise<void>;
@@ -81,10 +92,6 @@ interface PrivacyAndEngineTabProps {
     excludePrivate?: boolean,
     note?: string,
   ) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
-  onSendWeeklyPioneerFeedback?: (
-    anonymize: boolean,
-    note?: string,
-  ) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
   calendarPush?: CalendarAndPushTabProps;
   familyDisplay?: FamilyDisplaySettingsCardProps;
   holdsport?: HoldsportController;
@@ -94,7 +101,6 @@ interface PrivacyAndEngineTabProps {
 export function PrivacyAndEngineTab({
   bridge,
   account,
-  isEntitled,
   mode,
   session,
   needsReauth,
@@ -103,11 +109,20 @@ export function PrivacyAndEngineTab({
   diagnostics,
   noiseProfile,
   appUpdate,
+  accountBusy,
   accountError,
+  onLoginAccount,
   onRefreshAccount,
   onLogoutAccount,
   onDeleteAccount,
-  onOpenAccountGate,
+  onRequestMobileSignup,
+  onConfirmMobileSignup,
+  onRequestPasswordReset,
+  onConfirmPasswordReset,
+  onRequestLoginCode,
+  onConfirmLoginCode,
+  onChangePassword,
+  onClearAccountError,
   onLoginMitId,
   onSyncNow,
   onLogout,
@@ -124,7 +139,6 @@ export function PrivacyAndEngineTab({
   onOpenSyncReport,
   onOpenBetaSnapshotPrompt,
   onSendBenchmarkBundle,
-  onSendWeeklyPioneerFeedback,
   calendarPush,
   familyDisplay,
   holdsport,
@@ -133,12 +147,7 @@ export function PrivacyAndEngineTab({
   const [devInfo, setDevInfo] = useState<DeviceInfo | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [wiping, setWiping] = useState(false);
-  const isBothConnected =
-    mode === "live" &&
-    session.connected &&
-    !needsReauth &&
-    isEntitled &&
-    Boolean(account);
+  const isAulaConnected = mode === "live" && session.connected && !needsReauth;
   const [showConnectionDetails, setShowConnectionDetails] = useState(false);
 
   useEffect(() => {
@@ -146,8 +155,8 @@ export function PrivacyAndEngineTab({
   }, [session.connected]);
 
   useEffect(() => {
-    if (!isBothConnected) setShowConnectionDetails(false);
-  }, [isBothConnected]);
+    if (!isAulaConnected) setShowConnectionDetails(false);
+  }, [isAulaConnected]);
 
   useEffect(() => {
     const cleared = devInfo && !devInfo.modelPath;
@@ -156,21 +165,21 @@ export function PrivacyAndEngineTab({
     }
   }, [devInfo, diagnostics.aiEngine, onLocalModelCleared]);
 
-  const showConnectionCards = !isBothConnected || showConnectionDetails;
+  const showAulaCard = !isAulaConnected || showConnectionDetails;
 
   return (
     <div class="space-y-4">
-      {isBothConnected && (
+      {isAulaConnected && (
         <div class="flex items-center justify-between gap-2 rounded-[20px] border border-pine-border bg-pine-soft px-4 py-3 text-pine-soft-ink">
           <div class="flex min-w-0 items-center gap-2">
             <CheckCircleIcon class="h-4 w-4 shrink-0 text-pine dark:text-ok" />
             <div class="min-w-0">
               <p class="truncate text-xs font-semibold text-ink">
-                Aula &amp; konto forbundet ✓
+                Aula forbundet ✓
               </p>
               <p class="tnum truncate text-[11px] text-pine-soft-ink">
-                {childrenCount} {childrenCount === 1 ? "barn" : "børn"} ·{" "}
-                {account?.email}
+                {childrenCount} {childrenCount === 1 ? "barn" : "børn"}
+                {account?.email ? ` · ${account.email}` : " · 100 % lokalt"}
               </p>
             </div>
           </div>
@@ -185,39 +194,18 @@ export function PrivacyAndEngineTab({
         </div>
       )}
 
-      {showConnectionCards && (
-        <>
-          <AulaConnectionCard
-            mode={mode}
-            session={session}
-            needsReauth={needsReauth}
-            childrenCount={childrenCount}
-            lastSyncAt={diagnostics.lastSyncAt}
-            syncing={syncing}
-            onLoginMitId={onLoginMitId}
-            onSyncNow={onSyncNow}
-            onLogout={onLogout}
-            onSwitchToDemo={onSwitchToDemo}
-          />
-
-          <TaskeroAccountCard
-            account={account}
-            isEntitled={isEntitled}
-            accountError={accountError}
-            onRefreshAccount={onRefreshAccount}
-            onLogoutAccount={onLogoutAccount}
-            onDeleteAccount={onDeleteAccount}
-            onOpenAccountGate={onOpenAccountGate}
-          />
-        </>
-      )}
-
-      {account?.schoolPioneer && onSendWeeklyPioneerFeedback && (
-        <SchoolPioneerCard
-          pioneer={account.schoolPioneer}
+      {showAulaCard && (
+        <AulaConnectionCard
           mode={mode}
-          variant="full"
-          onSendWeeklyFeedback={onSendWeeklyPioneerFeedback}
+          session={session}
+          needsReauth={needsReauth}
+          childrenCount={childrenCount}
+          lastSyncAt={diagnostics.lastSyncAt}
+          syncing={syncing}
+          onLoginMitId={onLoginMitId}
+          onSyncNow={onSyncNow}
+          onLogout={onLogout}
+          onSwitchToDemo={onSwitchToDemo}
         />
       )}
 
@@ -280,6 +268,25 @@ export function PrivacyAndEngineTab({
       />
 
       <AppUpdateCard appUpdate={appUpdate} />
+
+      <TaskeroAccountCard
+        account={account}
+        accountBusy={accountBusy}
+        accountError={accountError}
+        onLoginAccount={onLoginAccount}
+        onRefreshAccount={onRefreshAccount}
+        onLogoutAccount={onLogoutAccount}
+        onDeleteAccount={onDeleteAccount}
+        onRequestMobileSignup={onRequestMobileSignup}
+        onConfirmMobileSignup={onConfirmMobileSignup}
+        onRequestPasswordReset={onRequestPasswordReset}
+        onConfirmPasswordReset={onConfirmPasswordReset}
+        onRequestLoginCode={onRequestLoginCode}
+        onConfirmLoginCode={onConfirmLoginCode}
+        onChangePassword={onChangePassword}
+        onClearAccountError={onClearAccountError}
+        onOpenExternalUrl={(url) => void bridge.openExternalUrl(url)}
+      />
 
       <section class="paper-card space-y-3 rounded-[20px] border border-hairline bg-card p-4 text-ink">
         <p class="tnum text-[11px] font-semibold tracking-[0.03em] text-ink-subtle">

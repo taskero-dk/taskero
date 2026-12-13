@@ -10,10 +10,6 @@ import {
   syncLiveAula,
   todayInCopenhagen,
 } from "./aula/sync-engine.ts";
-import {
-  type AulaBindOverlapStatus,
-  readStoredAulaOverlapStatus,
-} from "./auth/aula-bind-client.ts";
 import { nativeBridge } from "./bridge/native-bridge.ts";
 import { shouldOpenBetaWelcomeAfterSync } from "./components/BetaWelcomeModal.tsx";
 import { setAulaClearCacheContext } from "./components/clear-cache-context.ts";
@@ -62,8 +58,6 @@ export function useTaskeroController() {
   const [syncing, setSyncing] = useState(false);
   const [syncStep, setSyncStep] = useState<1 | 2 | 3 | null>(null);
   const [syncStatusText, setSyncStatusText] = useState<string | null>(null);
-  const [aulaOverlapStatus, setAulaOverlapStatus] =
-    useState<AulaBindOverlapStatus | null>(() => readStoredAulaOverlapStatus());
   const [directSourceView, setDirectSourceView] =
     useState<SourceMessageView | null>(null);
   const [copiedBox, setCopiedBox] = useState<string | null>(null);
@@ -72,9 +66,9 @@ export function useTaskeroController() {
     bridge: nativeBridge,
     getState: () => stateRef.current,
     todayIso,
-    isEntitled: () => acct.isEntitled,
-    isDemoPreview: () => acct.demoPreview,
-    requireEntitlement: () => requireEntitlement(),
+    isEntitled: () => true,
+    isDemoPreview: () => false,
+    requireEntitlement: () => true,
     applyState: (next) => applyState(next),
     setBannerError,
     onConfirmed: () => setTab("overblik"),
@@ -87,7 +81,7 @@ export function useTaskeroController() {
   );
   const [isDark, setIsDark] = useState(() =>
     typeof document !== "undefined"
-      ? document.documentElement.classList.contains("dark")
+      ? Boolean(document.documentElement?.classList?.contains("dark"))
       : false,
   );
   const [manualTomorrow, setManualTomorrow] = useState<boolean | null>(null);
@@ -145,15 +139,6 @@ export function useTaskeroController() {
   const mergeNativeCheckedIds = () =>
     consumeAndMergeNativeCheckedIds(nativeBridge, updateState);
 
-  function requireEntitlement(): boolean {
-    if (acct.isEntitled) return true;
-    acct.setDemoPreview(false);
-    setBannerError(
-      "Log ind med en aktiv Taskero-konto for at bruge live Aula, seddel-skanning og kalendersynk.",
-    );
-    return false;
-  }
-
   async function withForegroundSync<T>(fn: () => Promise<T>): Promise<T> {
     await nativeBridge.setForegroundSyncActive?.(true);
     setSyncing(true);
@@ -186,7 +171,6 @@ export function useTaskeroController() {
           setSyncStatusText(label);
         },
         onStatusNote: (msg) => setSyncStatusText(msg),
-        onOverlapStatus: (st) => setAulaOverlapStatus(st),
       },
     );
     const immediateMerged = mergeSyncedStatePreservingUserMutations(
@@ -224,7 +208,6 @@ export function useTaskeroController() {
       acct,
       bridge: nativeBridge,
       isLiveMode: stateRef.current.mode === "live",
-      requireEntitlement,
       setBannerError,
       setNeedsReauth,
       setTab,
@@ -259,7 +242,7 @@ export function useTaskeroController() {
     state,
     setState: applyState,
     updateState,
-    isEntitled: acct.isEntitled,
+    isEntitled: true,
     syncing,
     needsReauth,
     setNeedsReauth,
@@ -269,18 +252,14 @@ export function useTaskeroController() {
   });
 
   useEffect(() => {
-    if (
-      schemaResyncDoneRef.current ||
-      !acct.isEntitled ||
-      !state.session.connected
-    ) {
+    if (schemaResyncDoneRef.current || !state.session.connected) {
       return;
     }
     if (consumePendingSchemaResync()) {
       schemaResyncDoneRef.current = true;
       void syncNowRef.current({ automatic: true });
     }
-  }, [acct.isEntitled, state.session.connected]);
+  }, [state.session.connected]);
 
   useEffect(() => {
     void nativeBridge.setSystemBarTheme(isDark);
@@ -300,7 +279,6 @@ export function useTaskeroController() {
       bridge: nativeBridge,
       todayIso,
       isLiveMode: () => stateRef.current.mode === "live",
-      requireEntitlement,
       withForegroundSync,
       runSyncWithState,
       setNeedsReauth,
@@ -314,7 +292,6 @@ export function useTaskeroController() {
     bridge: nativeBridge,
     todayIso,
     logoutAccount: acct.logout,
-    clearOverlap: () => setAulaOverlapStatus(null),
     setNeedsReauth,
     setLoginSuccessNotice,
     setBannerError,
@@ -335,7 +312,6 @@ export function useTaskeroController() {
     syncing,
     syncStep,
     syncStatusText,
-    aulaOverlapStatus,
     copiedBox,
     manual,
     ...slipIntake,
@@ -379,7 +355,6 @@ export function useTaskeroController() {
         onReloadSync: () => syncNowRef.current().then(() => undefined),
       }),
     handleSyncCalendarNow: async () => {
-      if (!requireEntitlement()) return;
       await performSyncCalendarNow({
         bridge: nativeBridge,
         state: stateRef.current,

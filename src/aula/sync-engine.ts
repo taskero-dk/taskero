@@ -1,8 +1,3 @@
-import {
-  type AulaBindOverlapStatus,
-  enforceAulaHouseholdBinding,
-  readStoredAulaOverlapStatus,
-} from "../auth/aula-bind-client.ts";
 import type { TaskeroBridge } from "../bridge/native-bridge.ts";
 import type { TaskeroAccountState, TaskeroAppState } from "../types.ts";
 import { discoverAndBootstrapAula } from "./aula-api.ts";
@@ -62,7 +57,6 @@ export async function syncLiveAula(
     account?: TaskeroAccountState | null;
     onProgress?: (step: 1 | 2 | 3, label: string) => void;
     onStatusNote?: (msg: string) => void;
-    onOverlapStatus?: (status: AulaBindOverlapStatus) => void;
   },
 ): Promise<SyncedTaskeroAppState> {
   const logs: string[] = [];
@@ -92,14 +86,6 @@ export async function syncLiveAula(
     prevState.session.lastApiVersion,
     { onStatusNote: reportStatusNote },
   );
-  const bindRes = await enforceAulaHouseholdBinding({
-    bridge,
-    guardianUserId: ctx.guardianUserId,
-    children: ctx.children,
-    account: options?.account,
-  });
-  const overlap = bindRes.overlapStatus ?? readStoredAulaOverlapStatus();
-  if (overlap) options?.onOverlapStatus?.(overlap);
   log(`Aula API v${ctx.apiVersion} · ${ctx.children.length} børn fundet`);
 
   const now = new Date(`${todayIso}T12:00:00Z`);

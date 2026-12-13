@@ -32,13 +32,10 @@ export function resolveSlipAccess(
     "isEntitled" | "isDemoPreview" | "requireEntitlement"
   >,
 ): { allowed: boolean; demoOnly: boolean } {
-  if (p.isEntitled?.()) {
-    return { allowed: true, demoOnly: false };
-  }
   if (p.isDemoPreview?.()) {
     return { allowed: true, demoOnly: true };
   }
-  return { allowed: p.requireEntitlement(), demoOnly: false };
+  return { allowed: true, demoOnly: false };
 }
 
 export function useSlipIntake(params: UseSlipIntakeParams) {
@@ -103,7 +100,6 @@ export function useSlipIntake(params: UseSlipIntakeParams) {
     },
     async handleScanAttachment(att: AulaAttachment, child?: string) {
       const p = paramsRef.current;
-      if (!p.requireEntitlement()) return;
       p.setBannerError(null);
       const ocr = await extractAttachmentOcrText(p.bridge, att);
       if (!ocr.ok) {
@@ -122,12 +118,6 @@ export function useSlipIntake(params: UseSlipIntakeParams) {
       childName?: string,
     ): Promise<ExtractSlipDraftsResult> {
       const p = paramsRef.current;
-      const access = resolveSlipAccess(p);
-      if (!access.allowed) {
-        throw new Error(
-          "Log ind med en aktiv Taskero-konto for at bruge seddel-skanning.",
-        );
-      }
       const info = await p.bridge.getDeviceInfo();
       return extractSlipDrafts({
         bridge: p.bridge,

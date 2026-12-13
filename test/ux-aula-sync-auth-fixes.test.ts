@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   AulaAuthExpiredError,
   discoverAndBootstrapAula,
@@ -12,7 +12,6 @@ import { retryAulaRequest } from "../src/aula/aula-retry.ts";
 import { buildDemoState } from "../src/aula/demo-fixtures.ts";
 import { syncLiveAula } from "../src/aula/sync-engine.ts";
 import {
-  AulaGuardianMismatchError,
   bindAulaAccount,
   clearAulaBindState,
   readStoredAulaOverlapStatus,
@@ -22,7 +21,7 @@ import {
   createBrowserFallbackBridge,
   type TaskeroBridge,
 } from "../src/bridge/native-bridge.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
+import { OptionalAccountAuthPanel } from "../src/components/OptionalAccountAuthPanel.tsx";
 import { SyncProgressBanner } from "../src/components/SyncProgressBanner.tsx";
 import {
   TaskeroAccountCard,
@@ -32,10 +31,7 @@ import {
   consumeAndMergeNativeCheckedIds,
   sendTestPackNotification,
 } from "../src/controller-action-helpers.ts";
-import {
-  GUARDIAN_MISMATCH_GUIDANCE,
-  handleAulaSyncFailure,
-} from "../src/sync-controller-helpers.ts";
+import { handleAulaSyncFailure } from "../src/sync-controller-helpers.ts";
 import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
 
 const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -128,23 +124,19 @@ describe("P0: first sync banner, guardian mismatch, test-pack & auto-sync", () =
     expect(html).toContain("Aula har travlt - prøver igen om få sek.");
 
     const appSrc = readFileSync(resolve(MOBILE_ROOT, "src/App.tsx"), "utf8");
-    expect(appSrc).toContain("isEntitled={acct.isEntitled && !c.syncing}");
+    expect(appSrc).toContain("isEntitled={!c.syncing}");
     expect(appSrc).toContain("c.bannerError && !c.needsReauth");
   });
 
-  it("clears rejected native session on guardian mismatch when not live & stores overlapStatus", async () => {
-    const wipe = vi.fn(async () => {});
-    const bridge = {
-      ...createBrowserFallbackBridge(),
-      logoutAulaAndWipeSession: wipe,
-    };
+  it("handles Aula auth expiry cleanly and retires Gate C household bind", async () => {
+    const bridge = createBrowserFallbackBridge();
     let banner: string | null = null;
-    let reauth = true;
+    let reauth = false;
     const states: Array<{ connected: boolean }> = [];
-    await handleAulaSyncFailure({
-      err: new AulaGuardianMismatchError("mismatch"),
+    const res = await handleAulaSyncFailure({
+      err: new AulaAuthExpiredError(),
       bridge,
-      isLiveMode: false,
+      isLiveMode: true,
       todayIso: TODAY,
       setNeedsReauth: (v) => {
         reauth = v;
@@ -157,24 +149,10 @@ describe("P0: first sync banner, guardian mismatch, test-pack & auto-sync", () =
         states.push({ connected: n.session.connected });
       },
     });
-    expect(wipe).toHaveBeenCalledTimes(1);
-    expect(reauth).toBe(false);
-    expect(banner).toContain(
-      "Log ud af Taskero-konto og brug din egen gratis partner-invitation på taskero.dk",
-    );
+    expect(res.isAuthExpired).toBe(true);
+    expect(reauth).toBe(true);
+    expect(banner).toBeNull();
     expect(states[0]?.connected).toBe(false);
-
-    wipe.mockClear();
-    await handleAulaSyncFailure({
-      err: new AulaGuardianMismatchError("mismatch"),
-      bridge,
-      isLiveMode: true,
-      todayIso: TODAY,
-      setNeedsReauth: () => {},
-      setBannerError: () => {},
-      updateState: () => {},
-    });
-    expect(wipe).not.toHaveBeenCalled();
 
     const store = new Map<string, string>();
     const storage = {
@@ -187,23 +165,15 @@ describe("P0: first sync banner, guardian mismatch, test-pack & auto-sync", () =
       },
     };
     const bindRes = await bindAulaAccount({
-      bridge: {
-        ...createBrowserFallbackBridge(),
-        isAndroid: () => true,
-        aulaHttpRequest: async () => ({
-          status: 200,
-          body: JSON.stringify({ ok: true, overlapStatus: "pending_owner" }),
-        }),
-      },
+      bridge,
       account: mkAccount(),
       guardianUserId: "u-1",
       children: buildDemoState(TODAY).children,
       storage,
     });
-    expect(bindRes.overlapStatus).toBe("pending_owner");
-    expect(readStoredAulaOverlapStatus(storage)).toBe("pending_owner");
+    expect(bindRes).toEqual({ ok: true, skipped: true });
+    expect(readStoredAulaOverlapStatus()).toBeNull();
     clearAulaBindState(storage);
-    expect(GUARDIAN_MISMATCH_GUIDANCE.length).toBeGreaterThan(20);
   });
 
   it("uses synthetic test-pack id and resets auto-sync cooldown on failure", async () => {
@@ -236,53 +206,31 @@ describe("P0: first sync banner, guardian mismatch, test-pack & auto-sync", () =
   });
 });
 
-describe("P0-5 & P0-10: AccountGateScreen & Household TaskeroAccountCard", () => {
-  it("routes Android CTA to /beta-velkommen, hides iOS links, maps household & renders partner notice", async () => {
+describe("P0-5 & P0-10: OptionalAccountAuthPanel & Free TaskeroAccountCard", () => {
+  it("hides iOS/Play links, keeps optional free account without subscription/household copy, and preserves GDPR delete", async () => {
     const androidHtml = renderToString(
-      h(AccountGateScreen, {
-        account: null,
-        isEntitled: false,
+      h(OptionalAccountAuthPanel, {
         isIos: false,
+        isPlayChannel: false,
         initialAuthView: "password",
         busy: false,
         error: "Forkert e-mail eller adgangskode",
         onLogin: async () => {},
-        onRefresh: async () => null,
-        onLogout: async () => {},
         onOpenExternalUrl: () => {},
-        onOpenDemoPreview: () => {},
       }),
     );
-    expect(androidHtml).toContain("Aktivér adgangskode på taskero.dk");
-    const gateSrc = readFileSync(
-      resolve(MOBILE_ROOT, "src/components/AccountGateScreen.tsx"),
-      "utf8",
-    );
-    expect(gateSrc).toMatch(
-      /onOpenExternalUrl\("https:\/\/taskero\.dk\/beta-velkommen"\)[\s\S]*Opret på taskero\.dk/,
-    );
-    expect(gateSrc).toContain("https://taskero.dk/beta-velkommen");
+    expect(androidHtml).toContain("Åbn konto på taskero.dk");
 
-    const iosExpired = renderToString(
-      h(AccountGateScreen, {
-        account: mkAccount({
-          active: false,
-          expiresAt: "2026-10-01T00:00:00.000Z",
-          expiresAtMs: 1,
-        }),
-        isEntitled: false,
+    const iosHtml = renderToString(
+      h(OptionalAccountAuthPanel, {
         isIos: true,
         busy: false,
         error: null,
         onLogin: async () => {},
-        onRefresh: async () => null,
-        onLogout: async () => {},
         onOpenExternalUrl: () => {},
-        onOpenDemoPreview: () => {},
       }),
     );
-    expect(iosExpired.toLowerCase()).not.toContain("taskero.dk");
-    expect(iosExpired).toContain("Slet min konto");
+    expect(iosHtml.toLowerCase()).not.toContain("taskero.dk");
 
     const entBridge: TaskeroBridge = {
       ...createBrowserFallbackBridge(),
@@ -296,65 +244,32 @@ describe("P0-5 & P0-10: AccountGateScreen & Household TaskeroAccountCard", () =>
           entitlement: {
             email: "foraelder@eksempel.dk",
             active: true,
-            plan: "family",
-            planLabel: "Familie",
-            expiresAt: "2027-06-30T00:00:00.000Z",
-            quotedProRataDkk: 0,
-            householdRole: "partner",
-            householdOwnerEmail: "ejer@eksempel.dk",
-            canInvitePartner: false,
+            plan: "free",
+            planLabel: "Gratis",
+            expiresAt: "2099-12-31T23:59:59.000Z",
           },
         }),
       }),
     };
     const ent = await refreshTaskeroEntitlement(entBridge, mkAccount());
-    expect(ent?.householdRole).toBe("partner");
-    expect(ent?.householdOwnerEmail).toBe("ejer@eksempel.dk");
+    expect(ent?.active).toBe(true);
+    expect(ent?.plan).toBe("free");
 
-    const partnerCard = renderToString(
+    const signedInCard = renderToString(
       h(TaskeroAccountCard, {
-        account: mkAccount({
-          householdRole: "partner",
-          householdOwnerEmail: "ejer@eksempel.dk",
-          canInvitePartner: false,
-        }),
-        isEntitled: true,
-        overlapStatus: "pending_owner",
-        onRefreshAccount: async () => {},
-        onLogoutAccount: async () => {},
-        onOpenAccountGate: () => {},
-      }),
-    );
-    expect(partnerCard).toContain("Husstand: Partner");
-    expect(partnerCard).toContain("Delt med ejer@eksempel.dk");
-    expect(partnerCard).toContain(
-      "Delt abonnement - Pakket ✓ og sedler er lokale pr. telefon (brug fælles kalender til delte aftaler).",
-    );
-    expect(partnerCard).toContain("Aula-kobling afventer bekræftelse");
-
-    const androidInvite = renderToString(
-      h(TaskeroAccountCard, {
-        account: mkAccount({ householdRole: "owner", canInvitePartner: true }),
-        isEntitled: true,
-        isIos: false,
-        onRefreshAccount: async () => {},
-        onLogoutAccount: async () => {},
-        onOpenAccountGate: () => {},
-      }),
-    );
-    expect(androidInvite).toContain("Invitér partner");
-
-    const iosInvite = renderToString(
-      h(TaskeroAccountCard, {
-        account: mkAccount({ householdRole: "owner", canInvitePartner: true }),
-        isEntitled: true,
+        account: mkAccount(),
         isIos: true,
+        defaultOpen: true,
         onRefreshAccount: async () => {},
         onLogoutAccount: async () => {},
-        onOpenAccountGate: () => {},
+        onDeleteAccount: async () => true,
       }),
     );
-    expect(iosInvite.toLowerCase()).not.toContain("taskero.dk");
-    expect(iosInvite).toContain("webbrowseren");
+    expect(signedInCard).toContain("Valgfri Taskero-konto (ikke påkrævet)");
+    expect(signedInCard).toContain("Gratis konto");
+    expect(signedInCard).toContain("Slet min konto");
+    expect(signedInCard.toLowerCase()).not.toContain("taskero.dk");
+    expect(signedInCard.toLowerCase()).not.toContain("abonnement");
+    expect(signedInCard).not.toContain("Invitér partner");
   });
 });

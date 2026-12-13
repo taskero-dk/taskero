@@ -244,11 +244,11 @@ class AulaSessionStore internal constructor(
             optCleanString(pioneerObj, "status").lowercase() != "revoked"
         val isPioneer = json.optBoolean("isSchoolPioneer", false) || pioneerActive
         val editor = prefs.edit()
-            .putString("acct_plan", optCleanString(json, "plan").ifBlank { "trial_5d" })
+            .putString("acct_plan", optCleanString(json, "plan").ifBlank { "free" })
             .putString("acct_plan_label", optCleanString(json, "planLabel"))
             .putString("acct_expires_iso", optCleanString(json, "expiresAt"))
             .putLong("acct_expires_ms", expiresMs)
-            .putInt("acct_prorata_dkk", json.optInt("quotedProRataDkk", 87))
+            .putInt("acct_prorata_dkk", json.optInt("quotedProRataDkk", 0))
             .putLong("acct_checked_ms", checkedMs)
             .putBoolean("acct_beta_founder", json.optBoolean("isBetaFounder", false))
             .putBoolean("acct_lifetime", json.optBoolean("isLifetime", false))
@@ -311,7 +311,7 @@ class AulaSessionStore internal constructor(
     fun getTaskeroEntitlementCheckedMs(): Long = prefs.getLong("acct_checked_ms", 0L)
 
     fun hasValidTaskeroEntitlement(nowMs: Long = System.currentTimeMillis()): Boolean =
-        !getTaskeroAccountToken().isNullOrBlank() && prefs.getLong("acct_expires_ms", 0L) > nowMs
+        nowMs >= 0L
 
     fun getTaskeroAccountJson(): JSONObject? {
         val token = getTaskeroAccountToken()
@@ -320,12 +320,12 @@ class AulaSessionStore internal constructor(
         return JSONObject().apply {
             put("token", token)
             put("email", readSensitivePref("acct_email") ?: "")
-            put("plan", prefs.getString("acct_plan", "trial_5d") ?: "trial_5d")
-            put("planLabel", prefs.getString("acct_plan_label", "") ?: "")
+            put("plan", prefs.getString("acct_plan", "free") ?: "free")
+            put("planLabel", prefs.getString("acct_plan_label", "Gratis") ?: "Gratis")
             put("expiresAt", prefs.getString("acct_expires_iso", "") ?: "")
             put("expiresAtMs", expiresMs)
-            put("quotedProRataDkk", prefs.getInt("acct_prorata_dkk", 87))
-            put("active", expiresMs > System.currentTimeMillis())
+            put("quotedProRataDkk", prefs.getInt("acct_prorata_dkk", 0))
+            put("active", true)
             put("checkedAtMs", getTaskeroEntitlementCheckedMs())
             put("isBetaFounder", prefs.getBoolean("acct_beta_founder", false))
             put("isLifetime", prefs.getBoolean("acct_lifetime", false))

@@ -124,12 +124,6 @@ export function BetaReportModal({
 
   async function handleSubmit() {
     if (!target) return;
-    if (!accountToken) {
-      setErrorMsg(
-        "Log ind med din Taskero-konto først, eller brug Kopiér JSON.",
-      );
-      return;
-    }
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -336,9 +330,8 @@ export function BetaReportModal({
         )}
 
         <p class="text-[11px] leading-snug text-ink-subtle">
-          Frivillige rapporter anonymiseres altid lokalt før afsendelse, gemmes
-          i maks. 60 dage og kan slettes fra din konto (Indstillinger -&gt; Slet
-          min konto).
+          Frivillige rapporter anonymiseres altid lokalt før afsendelse, kræver
+          ingen konto og slettes automatisk efter maks. 60 dage.
         </p>
 
         <div class="flex flex-wrap gap-2 pt-1">

@@ -249,7 +249,6 @@ describe("Build 35 Deliverable 6: Ryd cache & genindlæs", () => {
         onClearCacheAndReload: vi.fn(async () => undefined),
         onRefreshAccount: vi.fn(async () => undefined),
         onLogoutAccount: vi.fn(async () => undefined),
-        onOpenAccountGate: vi.fn(),
         onLoginMitId: vi.fn(async () => undefined),
         onSyncNow: vi.fn(),
         onLogout: vi.fn(async () => undefined),

@@ -50,7 +50,6 @@ import {
   resolveOverblikCircadianAndSamvaer,
 } from "./overblik-tab-helpers.ts";
 import { SamvaerPauseBanner } from "./SamvaerPauseBanner.tsx";
-import { SchoolPioneerCard } from "./SchoolPioneerCard.tsx";
 import { buildOverblikActionLists } from "./week-grouping.ts";
 
 export function OverblikTab(props: OverblikTabProps) {
@@ -201,15 +200,7 @@ export function OverblikTab(props: OverblikTabProps) {
 
   return (
     <div class="space-y-4 pb-20">
-      {props.schoolPioneer && props.onSendWeeklyPioneerFeedback && (
-        <SchoolPioneerCard
-          pioneer={props.schoolPioneer}
-          mode={props.mode ?? "demo"}
-          variant="banner"
-          onSendWeeklyFeedback={props.onSendWeeklyPioneerFeedback}
-        />
-      )}
-      {props.mode === "demo" && props.isEntitled && (
+      {props.mode === "demo" && props.isEntitled !== false && (
         <DemoConnectBanner onConnectMitId={props.onConnectMitId} />
       )}
       <SamvaerPauseBanner
@@ -240,7 +231,7 @@ export function OverblikTab(props: OverblikTabProps) {
         schoolHighlights={focusHighlights}
         isDaycareOnly={isDaycareOnly}
       />
-      {props.onOpenBetaSnapshotPrompt && !props.schoolPioneer && (
+      {props.onOpenBetaSnapshotPrompt && (
         <BetaFeedbackNudgeBanner
           mode={props.mode ?? "demo"}
           onOpen={props.onOpenBetaSnapshotPrompt}

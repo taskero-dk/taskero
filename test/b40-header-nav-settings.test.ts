@@ -98,14 +98,14 @@ async function runDom(
 afterEach(() => vi.restoreAllMocks());
 
 describe("Build 40 header, BottomDockNav & compact Settings", () => {
-  it("bumps Build 60 versionCode and 0.3.20-beta & formats TopHeader", () => {
+  it("bumps Build 61 versionCode and 0.3.21-beta & formats TopHeader", () => {
     const gr = readFileSync(
       resolve(ROOT, "android/app/build.gradle.kts"),
       "utf8",
     );
     expect(
-      `${APP_VERSION}|${APP_VERSION_CODE}|${fbApi.APP_VERSION_CODE}|${gr.includes("versionCode = 60")}|${gr.includes('versionName = "0.3.20-beta"')}`,
-    ).toBe("0.3.20-beta|60|60|true|true");
+      `${APP_VERSION}|${APP_VERSION_CODE}|${fbApi.APP_VERSION_CODE}|${gr.includes("versionCode = 61")}|${gr.includes('versionName = "0.3.21-beta"')}`,
+    ).toBe("0.3.21-beta|61|61|true|true");
 
     vi.stubGlobal("navigator", { onLine: false });
     expect(formatSyncClockLabel("2026-11-30T14:25:00+01:00", TODAY)).toBe(
@@ -172,7 +172,7 @@ describe("Build 40 header, BottomDockNav & compact Settings", () => {
     };
     const html = renderToString(h(PrivacyAndEngineTab, props as never));
     const tok =
-      "Aula &amp; konto forbundet ✓|Vis detaljer ▾|taskero-calendar-settings|Diagnose, Beta &amp; Data";
+      "Aula forbundet ✓|Vis detaljer ▾|taskero-calendar-settings|Diagnose, Beta &amp; Data";
     for (const s of tok.split("|")) expect(html).toContain(s);
     expect(html).not.toContain("Log ud af Aula");
     expect(html).not.toContain("06 ·");
@@ -198,7 +198,7 @@ describe("Build 40 header, BottomDockNav & compact Settings", () => {
       await click("Vis detaljer");
       expect(root.txt()).toMatch(/Skjul detaljer ▴[\s\S]*Log ud af Aula/);
       await setTab(true);
-      expect(root.txt()).not.toContain("Aula & konto forbundet ✓");
+      expect(root.txt()).not.toContain("Aula forbundet ✓");
       expect(root.txt()).toContain("Aula-sessionen er udløbet");
     });
 

@@ -10,9 +10,9 @@ import {
   nativeBridge,
   normalizeDeviceInfo,
 } from "../src/bridge/native-bridge.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
 import { BetaJsonPreviewPanel } from "../src/components/BetaJsonPreviewPanel.tsx";
 import { BetaReportModal } from "../src/components/BetaReportModal.tsx";
+import { OptionalAccountAuthPanel } from "../src/components/OptionalAccountAuthPanel.tsx";
 import { OverblikFloatingActions } from "../src/components/OverblikFloatingActions.tsx";
 import { TaskeroAccountCard } from "../src/components/TaskeroAccountCard.tsx";
 import { copyMobilePayBox } from "../src/controller-action-helpers.ts";
@@ -63,33 +63,23 @@ const mkAccount = (
   ...over,
 });
 
-const gateProps = (over: Record<string, unknown> = {}) => ({
-  account: null,
-  isEntitled: false,
+const authPanelProps = (over: Record<string, unknown> = {}) => ({
   isIos: false,
   isPlayChannel: true,
   busy: false,
   error: null,
   onLogin: noopAsync,
-  onRefresh: async () => null,
-  onLogout: noopAsync,
   onOpenExternalUrl: noop,
-  onOpenDemoPreview: noop,
   ...over,
 });
 
 const cardProps = (over: Record<string, unknown> = {}) => ({
-  account: mkAccount({
-    active: true,
-    householdRole: "owner",
-    canInvitePartner: true,
-  }),
-  isEntitled: true,
+  account: mkAccount({ active: true }),
   isIos: false,
   isPlayChannel: true,
+  defaultOpen: true,
   onRefreshAccount: noopAsync,
   onLogoutAccount: noopAsync,
-  onOpenAccountGate: noop,
   ...over,
 });
 
@@ -138,25 +128,21 @@ describe("Build 53 pre-store iOS PrivacyInfo, Play link guard, contrast, hydrati
       isPlayChannelDeviceInfo(normalizeDeviceInfo(base, "web")),
     ]).toEqual([false, false]);
 
-    const signupGateHtml = renderToString(
-      h(AccountGateScreen, gateProps({ error: "Fejl" })),
+    const signupPanelHtml = renderToString(
+      h(OptionalAccountAuthPanel, authPanelProps({ error: "Fejl" })),
     );
-    expect(signupGateHtml).not.toContain("taskero.dk");
+    expect(signupPanelHtml).not.toContain("taskero.dk");
 
-    const gateHtml = renderToString(
+    const passwordPanelHtml = renderToString(
       h(
-        AccountGateScreen,
-        gateProps({ error: "Fejl", initialAuthView: "password" }),
+        OptionalAccountAuthPanel,
+        authPanelProps({ error: "Fejl", initialAuthView: "password" }),
       ),
     );
-    expect(gateHtml).not.toContain("taskero.dk");
-    expect(gateHtml).toContain("i din browser");
-    expect(gateHtml).not.toContain("i Safari");
-    expect(
-      renderToString(h(AccountGateScreen, gateProps({ account: mkAccount() }))),
-    ).not.toContain("taskero.dk");
+    expect(passwordPanelHtml).not.toContain("taskero.dk");
     const cardHtml = renderToString(h(TaskeroAccountCard, cardProps()));
     expect(cardHtml).not.toContain("taskero.dk");
+    expect(cardHtml).not.toContain("Android beta-opdateringer");
     expect(cardHtml).not.toContain("Invitér partner");
 
     await withFakeDom(async (root, _fire, flush) => {
@@ -192,19 +178,15 @@ describe("Build 53 pre-store iOS PrivacyInfo, Play link guard, contrast, hydrati
       ]);
 
       render(
-        h(AccountGateScreen, gateProps({ isPlayChannel: undefined })),
+        h(
+          TaskeroAccountCard,
+          cardProps({ account: null, isPlayChannel: undefined }),
+        ),
         root as unknown as Element,
       );
       await flush();
       expect(root.txt()).not.toContain("taskero.dk");
-
-      render(
-        h(TaskeroAccountCard, cardProps({ isPlayChannel: undefined })),
-        root as unknown as Element,
-      );
-      await flush();
-      expect(root.txt()).toContain("webbrowseren");
-      expect(root.txt()).not.toContain("Invitér partner");
+      expect(root.txt()).not.toContain("Android beta-opdateringer");
     });
   });
 

@@ -6,6 +6,10 @@
   <false/>
   <key>NSPrivacyTrackingDomains</key>
   <array/>
+  <!-- Taskero is 100 % free and works without an account (0 server data by default).
+       Optional Taskero account (Email/UserID) is only collected if the user voluntarily signs in under Settings.
+       Opt-in diagnostic feedback works anonymously (unlinked random SHA-256 device_hash) when signed out,
+       and is linked to the optional account only if the user chooses to sign in (declared Linked=true conservatively). -->
   <key>NSPrivacyCollectedDataTypes</key>
   <array>
     <dict>

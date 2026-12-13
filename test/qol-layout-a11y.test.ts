@@ -5,7 +5,6 @@ import { renderToString } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { buildDemoState } from "../src/aula/demo-fixtures.ts";
 import type { SourceMessageView } from "../src/aula/source-message-lookup.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
 import { AulaChannelsTab } from "../src/components/AulaChannelsTab.tsx";
 import { BetaReportModal } from "../src/components/BetaReportModal.tsx";
 import { BetaSnapshotPromptModal } from "../src/components/BetaSnapshotPromptModal.tsx";
@@ -16,6 +15,7 @@ import { OverblikFloatingActions } from "../src/components/OverblikFloatingActio
 import { OverblikTab } from "../src/components/OverblikTab.tsx";
 import { PrivacyAndEngineTab } from "../src/components/PrivacyAndEngineTab.tsx";
 import { SourceMessageModal } from "../src/components/SourceMessageModal.tsx";
+import { TaskeroAccountCard } from "../src/components/TaskeroAccountCard.tsx";
 import { TopHeader } from "../src/components/TopHeader.tsx";
 import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
 
@@ -244,7 +244,6 @@ describe("QoL Visual, Layout, Dark-Mode, Accessibility & Danish Copy Audit", () 
         diagnostics: state.diagnostics,
         onRefreshAccount: async () => undefined,
         onLogoutAccount: async () => undefined,
-        onOpenAccountGate: noop,
         onLoginMitId: async () => undefined,
         onSyncNow: noop,
         onLogout: async () => undefined,
@@ -339,21 +338,17 @@ describe("QoL Visual, Layout, Dark-Mode, Accessibility & Danish Copy Audit", () 
     expect(reportModalHtml).toContain("Se JSON-data");
     expect(reportModalHtml).toContain('aria-label="Luk"');
 
-    const gateHtml = renderToString(
-      h(AccountGateScreen, {
+    const accountCardHtml = renderToString(
+      h(TaskeroAccountCard, {
         account: null,
-        isEntitled: false,
-        busy: false,
-        error: null,
-        onLogin: async () => undefined,
-        onRefresh: async () => null,
-        onLogout: async () => undefined,
+        defaultOpen: true,
+        onRefreshAccount: async () => undefined,
+        onLogoutAccount: async () => undefined,
         onOpenExternalUrl: noop,
-        onOpenDemoPreview: noop,
       }),
     );
-    expect(gateHtml).toContain("Se interaktiv demo uden konto");
-    expect(gateHtml).toContain("min-h-[52px]");
-    expect(gateHtml).not.toMatch(BANNED_COPY);
+    expect(accountCardHtml).toContain("Valgfri Taskero-konto (ikke påkrævet)");
+    expect(accountCardHtml).toContain("min-h-[44px]");
+    expect(accountCardHtml).not.toMatch(BANNED_COPY);
   });
 });

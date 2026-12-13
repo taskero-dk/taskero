@@ -283,7 +283,7 @@ export async function dispatchMissedActionSubmission(params: {
   } = params;
   let addedLocal = false;
   if (submission.draft) {
-    const demoOnly = Boolean(demoPreview && !accountToken);
+    const demoOnly = Boolean(demoPreview);
     const { nextState, added } = await commitConfirmedSlipActions({
       state,
       bridge,
@@ -299,15 +299,6 @@ export async function dispatchMissedActionSubmission(params: {
   }
   if (submission.sendToBeta === false) {
     return { ok: addedLocal, addedLocal };
-  }
-  if (!accountToken) {
-    return {
-      ok: addedLocal,
-      addedLocal,
-      error: addedLocal
-        ? undefined
-        : "Log ind med din Taskero-konto for at sende feedback.",
-    };
   }
   const enrichedReport = {
     ...submission.report,

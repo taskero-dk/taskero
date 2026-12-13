@@ -351,7 +351,6 @@ describe("QoL >=44px tap targets on Aula, Settings, and Backup controls", () => 
         diagnostics: DEMO.diagnostics,
         onRefreshAccount: async () => undefined,
         onLogoutAccount: async () => undefined,
-        onOpenAccountGate: noop,
         onLoginMitId: async () => undefined,
         onSyncNow: noop,
         onLogout: async () => undefined,

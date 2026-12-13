@@ -18,7 +18,7 @@ export interface MissedActionModalProps {
   open: boolean;
   state: TaskeroAppState;
   defaultDateIso: string;
-  accountToken: string | null;
+  accountToken?: string | null;
   onClose: () => void;
   onSubmit: (params: {
     draft: ReturnType<typeof buildMissedActionSubmission>["draft"];
@@ -36,7 +36,6 @@ export function MissedActionModal({
   open,
   state,
   defaultDateIso,
-  accountToken,
   onClose,
   onSubmit,
 }: MissedActionModalProps) {
@@ -296,16 +295,12 @@ export function MissedActionModal({
             <input
               type="checkbox"
               checked={sendToBeta}
-              disabled={!accountToken}
               onChange={(e) =>
                 setSendToBeta((e.currentTarget as HTMLInputElement).checked)
               }
-              class="mt-0.5 h-4 w-4 rounded accent-pine disabled:opacity-50 dark:accent-ok"
+              class="mt-0.5 h-4 w-4 rounded accent-pine dark:accent-ok"
             />
-            <span>
-              Send også anonymiseret hint til Beta-log
-              {!accountToken ? " (kræver Taskero-login)" : ""}
-            </span>
+            <span>Send også anonymiseret hint til Beta-log</span>
           </label>
           {sendToBeta && (
             <div class="space-y-2 rounded-xl border border-pine-border bg-pine-soft px-3 py-2 text-[11px] text-pine-soft-ink">

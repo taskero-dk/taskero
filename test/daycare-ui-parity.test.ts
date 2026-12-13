@@ -14,7 +14,6 @@ import { OverblikHeroCard } from "../src/components/OverblikHeroCard.tsx";
 import { OverblikTab } from "../src/components/OverblikTab.tsx";
 import { OverblikWeekGroups } from "../src/components/OverblikWeekGroups.tsx";
 import { SchoolHighlightsStrip } from "../src/components/SchoolHighlightsStrip.tsx";
-import { SchoolPioneerCard } from "../src/components/SchoolPioneerCard.tsx";
 import { SfoWeekCard } from "../src/components/SfoWeekCard.tsx";
 import type { AulaChild, ChildPresence } from "../src/types.ts";
 
@@ -183,11 +182,6 @@ describe("Build 43 daycare Komme & Gå UI parity", () => {
       BetaSnapshotPromptModal,
       mP,
       "synk og komme/gå-status|f.eks. manglende komme/gå-sted",
-    );
-    c(
-      SchoolPioneerCard,
-      { ...F.pio, onSendWeeklyFeedback: okAsync },
-      "Noget der drillede i ugens overblik denne uge? (valgfri)",
     );
     expect(resolveLunchMenuSource(F.lunchIn, F.lunchMenu).senderOrAuthor).toBe(
       "Aula",

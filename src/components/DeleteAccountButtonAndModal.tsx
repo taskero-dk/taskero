@@ -1,55 +1,20 @@
 import { useEffect, useState } from "preact/hooks";
-import { nativeBridge } from "../bridge/native-bridge.ts";
-import { ExternalLinkIcon, TrashIcon, XIcon } from "./Icons.tsx";
+import { TrashIcon, XIcon } from "./Icons.tsx";
 
 export interface DeleteAccountButtonAndModalProps {
   email: string;
   busy?: boolean;
   error?: string | null;
-  customerPortalUrl?: string | null;
   defaultOpen?: boolean;
-  onOpenExternalUrl?: (url: string) => void;
   onDeleteAccount: () => Promise<boolean>;
 }
 
-const DEFAULT_PORTAL_URL = "https://app.lemonsqueezy.com/my-orders";
-
-function resolveCustomerPortalUrl(
-  explicitUrl: string | null | undefined,
-  errorText: string | null | undefined,
-): string | null {
-  const candidates = [
-    explicitUrl?.trim() ?? "",
-    errorText?.match(/https:\/\/[^\s)]+/i)?.[0] ?? "",
-  ];
-  for (const raw of candidates) {
-    if (!raw) continue;
-    try {
-      const parsed = new URL(raw);
-      if (parsed.protocol === "https:") return parsed.toString();
-    } catch {
-      // Ignore invalid URL
-    }
-  }
-  if (
-    errorText &&
-    /(?:kundeportal|aktivt.*abonnement|opsig.*abonnement|lemon\s*squeezy)/i.test(
-      errorText,
-    )
-  ) {
-    return DEFAULT_PORTAL_URL;
-  }
-  return null;
-}
-
-/** Button + two-step confirmation modal to permanently delete the user's Taskero account and local device data. */
+/** Button + two-step confirmation modal to permanently delete the user's optional Taskero account and local device data. */
 export function DeleteAccountButtonAndModal({
   email,
   busy = false,
   error = null,
-  customerPortalUrl = null,
   defaultOpen = false,
-  onOpenExternalUrl,
   onDeleteAccount,
 }: DeleteAccountButtonAndModalProps) {
   const [open, setOpen] = useState(defaultOpen);
@@ -59,7 +24,6 @@ export function DeleteAccountButtonAndModal({
 
   const isDisabled = busy || submitting;
   const displayError = error ?? localError;
-  const portalHref = resolveCustomerPortalUrl(customerPortalUrl, displayError);
 
   useEffect(() => {
     if (!open) return;
@@ -69,10 +33,6 @@ export function DeleteAccountButtonAndModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, submitting]);
-  const openPortal = (url: string) => {
-    if (onOpenExternalUrl) onOpenExternalUrl(url);
-    else void nativeBridge.openExternalUrl(url);
-  };
 
   const openModal = () => {
     setConfirmed(false);
@@ -150,13 +110,9 @@ export function DeleteAccountButtonAndModal({
 
             <ul class="space-y-1.5 rounded-2xl border border-clay-border bg-clay-tint p-3 text-xs leading-relaxed text-ink">
               <li>
-                • Kontoen, aktive sessioner, indsendte beta-rapporter og
-                eventuelle ventelistespor på taskero.dk slettes permanent
-              </li>
-              <li>
-                • Eventuel aktiv betaling opsiges ved sletning; hvis du ejer en
-                husstand, mister inviteret partner adgang (partnerens lokale
-                enhedsdata berøres ikke)
+                • Din valgfrie konto, aktive sessioner, konto-tilknyttede
+                fejlrapporter og eventuelle e-mailtilmeldinger på taskero.dk
+                slettes permanent
               </li>
               <li>
                 • Alle lokale Aula-data, MitID-session og huskelister på denne
@@ -182,21 +138,6 @@ export function DeleteAccountButtonAndModal({
             {displayError && (
               <div class="space-y-2 rounded-xl border border-clay-border bg-clay-tint px-3 py-2 text-xs font-medium text-clay-ink">
                 <p>{displayError}</p>
-                {portalHref && (
-                  <a
-                    href={portalHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      openPortal(portalHref);
-                    }}
-                    class="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-clay-border bg-card px-3 py-2 text-xs font-semibold text-ink underline-offset-2 hover:underline"
-                  >
-                    <ExternalLinkIcon class="h-3.5 w-3.5 shrink-0" />
-                    <span>Åbn kundeportal for at opsige abonnement</span>
-                  </a>
-                )}
               </div>
             )}
 

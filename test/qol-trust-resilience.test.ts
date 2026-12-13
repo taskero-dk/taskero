@@ -226,7 +226,6 @@ describe("QoL Offline/403 Resilience & Multi-Source Privacy Trust UX", () => {
           diagnostics: DEMO.diagnostics,
           onRefreshAccount: async () => undefined,
           onLogoutAccount: async () => undefined,
-          onOpenAccountGate: noop,
           onLoginMitId: async () => undefined,
           onSyncNow: noop,
           onLogout: async () => undefined,

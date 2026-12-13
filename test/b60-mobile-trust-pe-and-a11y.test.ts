@@ -4,7 +4,6 @@ import { renderToString } from "preact-render-to-string";
 import { describe, expect, it, vi } from "vitest";
 import { reconcileSkemaAndUgeplan } from "../src/aula/skema-ugeplan-reconciler.ts";
 import type { SourceMessageView } from "../src/aula/source-message-lookup.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
 import {
   ActionCardMenu,
   ActionCardMenuTrigger,
@@ -13,6 +12,7 @@ import { BetaReportModal } from "../src/components/BetaReportModal.tsx";
 import { DeleteAccountButtonAndModal } from "../src/components/DeleteAccountButtonAndModal.tsx";
 import { AULA_MESSAGES_WEB_URL } from "../src/components/SourceMessageExtras.tsx";
 import { SourceMessageModal } from "../src/components/SourceMessageModal.tsx";
+import { TaskeroAccountCard } from "../src/components/TaskeroAccountCard.tsx";
 import { TopHeader } from "../src/components/TopHeader.tsx";
 import type { UgeplanDocument } from "../src/types.ts";
 import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
@@ -175,27 +175,19 @@ describe("Build 60 Mobile Trust: PE reconciler, BetaReport privacy, Onboarding C
     });
   });
 
-  it("3. AccountGateScreen elevates 'Se interaktiv demo uden konto' above auth tabs", () => {
+  it("3. TaskeroAccountCard renders collapsed optional account foldout without blocking startup", () => {
     const html = renderToString(
-      h(AccountGateScreen, {
+      h(TaskeroAccountCard, {
         account: null,
-        isEntitled: false,
         isIos: true,
-        busy: false,
-        error: null,
-        onLogin: async () => undefined,
-        onRefresh: async () => null,
-        onLogout: async () => undefined,
+        onRefreshAccount: async () => undefined,
+        onLogoutAccount: async () => undefined,
         onOpenExternalUrl: noop,
-        onOpenDemoPreview: noop,
       }),
     );
-    const demoIdx = html.indexOf("Se interaktiv demo uden konto");
-    const signupIdx = html.indexOf("Kom i gang (gratis)");
-    const passIdx = html.indexOf("Log ind med kodeord");
-    expect(demoIdx).toBeGreaterThan(-1);
-    expect(demoIdx).toBeLessThan(signupIdx);
-    expect(demoIdx).toBeLessThan(passIdx);
+    expect(html).toContain('id="taskero-optional-account"');
+    expect(html).toContain("Valgfri Taskero-konto (ikke påkrævet)");
+    expect(html).not.toMatch(/<details[^>]*open/);
   });
 
   it("5. SourceMessageModal shows direct 'Åbn i Aula' CTA on 403 restricted threads", async () => {

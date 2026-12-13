@@ -216,7 +216,7 @@ class OtaSelfUpdater(
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
 
             val targetUrl = when {
-                code == 404 -> "$cleanBase/#pris"
+                code == 404 -> "$cleanBase/#gratis"
                 code in 200..299 -> {
                     val rawUrl = JSONObject(body).optString("downloadUrl", "").trim()
                     if (rawUrl.isBlank()) throw RuntimeException("Serveren returnerede intet download-link.")

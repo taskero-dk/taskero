@@ -49,15 +49,12 @@ export interface TaskeroAccountController {
   clearError: () => void;
 }
 
+/** Taskero is 100 % free (1B + 2C): app access is never blocked by missing or expired accounts. */
 export function isAccountEntitled(
-  account: TaskeroAccountState | null,
-  nowMs = Date.now(),
+  _account?: TaskeroAccountState | null,
+  _nowMs = Date.now(),
 ): boolean {
-  return Boolean(
-    account?.active &&
-      account.expiresAtMs > nowMs &&
-      !account.mustChangePassword,
-  );
+  return true;
 }
 
 export function useTaskeroAccount(

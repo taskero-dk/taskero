@@ -11,7 +11,7 @@ export function buildSnapshotPreviewJson(params: {
   state?: TaskeroAppState | null;
   todayIso?: string;
   note?: string;
-  reasonCode?: "benchmark_capture" | "weekly_pioneer_feedback";
+  reasonCode?: "benchmark_capture";
 }): string {
   let resolvedState: TaskeroAppState | null =
     params.state ?? getRegisteredLiveState();

@@ -50,8 +50,8 @@ final class BridgeAndMitIdReturnTests: XCTestCase {
 
         let devInfo = dispatcher.executeSyncMethod(method: "getDeviceInfo", args: [:]) as? [String: Any]
         XCTAssertEqual(devInfo?["platform"] as? String, "ios")
-        XCTAssertEqual(devInfo?["appVersion"] as? String, "0.3.20")
-        XCTAssertEqual(devInfo?["versionCode"] as? Int, 60)
+        XCTAssertEqual(devInfo?["appVersion"] as? String, "0.3.21")
+        XCTAssertEqual(devInfo?["versionCode"] as? Int, 61)
     }
 
     func testBetaFeedbackReminderNotifierAndDispatcherParity() {

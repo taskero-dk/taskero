@@ -1,7 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { buildDemoState } from "./aula/demo-fixtures.ts";
-import { isIosBridge, nativeBridge } from "./bridge/native-bridge.ts";
-import { AccountGateScreen } from "./components/AccountGateScreen.tsx";
+import { nativeBridge } from "./bridge/native-bridge.ts";
 import { AppModalsHost } from "./components/AppModalsHost.tsx";
 import { AppUpdateBanner } from "./components/AppUpdateCard.tsx";
 import { AppUpdateModal } from "./components/AppUpdateModal.tsx";
@@ -35,19 +34,23 @@ export function App() {
   const { state, acct } = c;
   const appUpdate = useAppUpdate(
     nativeBridge,
-    acct.isEntitled,
+    true,
     Boolean(acct.account?.token),
   );
   const betaPrompt = useBetaFeedbackPrompt({
     bridge: nativeBridge,
-    enabled: !acct.loading && (acct.isEntitled || acct.demoPreview),
+    enabled: !acct.loading,
   });
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     const bg = c.isDark ? "#141210" : "#F8F5EE";
-    document.documentElement.style.backgroundColor = bg;
-    document.getElementById("taskero-theme-color")?.setAttribute("content", bg);
+    if (document.documentElement?.style) {
+      document.documentElement.style.backgroundColor = bg;
+    }
+    document
+      .getElementById?.("taskero-theme-color")
+      ?.setAttribute("content", bg);
   }, [c.isDark]);
 
   if (acct.loading) {
@@ -55,36 +58,6 @@ export function App() {
       <div class="flex min-h-dvh items-center justify-center bg-canvas text-xs font-semibold text-ink-muted">
         Indlæser Taskero…
       </div>
-    );
-  }
-
-  if (!acct.isEntitled && !acct.demoPreview) {
-    return (
-      <AccountGateScreen
-        account={acct.account}
-        isEntitled={acct.isEntitled}
-        isIos={isIosBridge(nativeBridge)}
-        busy={acct.busy}
-        error={acct.error}
-        onLogin={acct.login}
-        onRefresh={acct.refresh}
-        onLogout={acct.logout}
-        onOpenExternalUrl={(url) => void nativeBridge.openExternalUrl(url)}
-        onOpenDemoPreview={() => acct.setDemoPreview(true)}
-        onRequestPasswordReset={acct.requestPasswordReset}
-        onConfirmPasswordReset={acct.confirmPasswordReset}
-        onRequestLoginCode={acct.requestLoginCode}
-        onConfirmLoginCode={acct.confirmLoginCode}
-        onRequestMobileSignup={acct.requestMobileSignup}
-        onConfirmMobileSignup={acct.confirmMobileSignup}
-        onChangePassword={acct.changePassword}
-        onDeleteAccount={async () => {
-          const deleted = await acct.deleteAccount();
-          if (deleted) await c.handleWipeAll();
-          return deleted;
-        }}
-        onClearError={acct.clearError}
-      />
     );
   }
 
@@ -117,24 +90,6 @@ export function App() {
         onReauthClick={() => void c.handleLoginMitId("oauth")}
         onToggleTheme={c.handleToggleTheme}
       />
-
-      {acct.demoPreview && !acct.isEntitled && (
-        <div class="border-b border-ochre-border bg-ochre-tint px-3 py-2 min-[380px]:px-4">
-          <div class="mx-auto flex w-full max-w-xl items-center justify-between gap-2 text-xs text-ochre-ink sm:max-w-2xl sm:px-2">
-            <span class="min-w-0 leading-snug">
-              Demo-tilstand — Log ind med Taskero-konto for rigtig Aula &amp;
-              kalender
-            </span>
-            <button
-              type="button"
-              onClick={() => acct.setDemoPreview(false)}
-              class="min-h-[44px] shrink-0 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink"
-            >
-              Log ind
-            </button>
-          </div>
-        </div>
-      )}
 
       <main class="mx-auto w-full max-w-xl px-3 pt-3.5 min-[380px]:px-4 sm:max-w-2xl sm:px-6">
         <PullToRefreshBanner
@@ -237,14 +192,12 @@ export function App() {
             onQuickFlagAction={c.handleQuickFlagAction}
             onUndoNoiseToast={c.handleUndoLastNoise}
             onShareNoiseToast={() => void c.handleShareLastNoise()}
-            canShareNoiseToast={Boolean(acct.account?.token)}
+            canShareNoiseToast={true}
             onDismissNoiseToast={c.dismissNoiseToast}
             onRestoreSuppressed={c.handleRestoreSuppressed}
             mode={state.mode}
-            isEntitled={acct.isEntitled && !c.syncing}
+            isEntitled={!c.syncing}
             onConnectMitId={() => c.setTab("privatliv")}
-            schoolPioneer={acct.account?.schoolPioneer ?? null}
-            onSendWeeklyPioneerFeedback={c.handleSendWeeklyPioneerFeedback}
             onOpenBetaSnapshotPrompt={
               shouldShowBetaFounderCard(acct.account)
                 ? betaPrompt.openPrompt
@@ -328,7 +281,9 @@ export function App() {
             diagnostics={state.diagnostics}
             noiseProfile={state.noiseProfile}
             appUpdate={appUpdate}
+            accountBusy={acct.busy}
             accountError={acct.error}
+            onLoginAccount={acct.login}
             onRefreshAccount={async () => {
               await acct.refresh();
             }}
@@ -338,7 +293,14 @@ export function App() {
               if (deleted) await c.handleWipeAll();
               return deleted;
             }}
-            onOpenAccountGate={() => acct.setDemoPreview(false)}
+            onRequestMobileSignup={acct.requestMobileSignup}
+            onConfirmMobileSignup={acct.confirmMobileSignup}
+            onRequestPasswordReset={acct.requestPasswordReset}
+            onConfirmPasswordReset={acct.confirmPasswordReset}
+            onRequestLoginCode={acct.requestLoginCode}
+            onConfirmLoginCode={acct.confirmLoginCode}
+            onChangePassword={acct.changePassword}
+            onClearAccountError={acct.clearError}
             onLoginMitId={c.handleLoginMitId}
             onSyncNow={() => void c.handleSyncNow()}
             onLogout={c.handleLogout}
@@ -369,7 +331,6 @@ export function App() {
             onOpenSyncReport={c.openSyncReport}
             onOpenBetaSnapshotPrompt={betaPrompt.openPrompt}
             onSendBenchmarkBundle={c.handleSendBenchmarkBundle}
-            onSendWeeklyPioneerFeedback={c.handleSendWeeklyPioneerFeedback}
             familyDisplay={buildFamilyDisplayProps(c)}
             holdsport={c.holdsport}
             aulaChildren={state.children}

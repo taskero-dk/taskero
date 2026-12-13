@@ -3,39 +3,26 @@ import {
   isNativeBridge,
   type TaskeroBridge,
 } from "../bridge/native-bridge.ts";
-import type {
-  SchoolPioneerAccountStatus,
-  TaskeroAccountState,
-} from "../types.ts";
+import type { TaskeroAccountState } from "../types.ts";
 
 export const TASKERO_API_BASE = "https://taskero.dk";
 export const TASKERO_PRIVACY_URL = `${TASKERO_API_BASE}/privatliv`;
 export const TASKERO_TERMS_URL = `${TASKERO_API_BASE}/vilkaar`;
 
-export type HouseholdRole = "owner" | "partner";
-
-export interface HouseholdTaskeroAccountState extends TaskeroAccountState {
-  householdRole?: HouseholdRole | null;
-  householdOwnerEmail?: string | null;
-  canInvitePartner?: boolean;
-}
+export type HouseholdTaskeroAccountState = TaskeroAccountState;
 
 export interface ServerEntitlementPayload {
-  active: boolean;
-  userId: string;
+  active?: boolean;
+  userId?: string;
   email: string;
-  plan: string;
-  planLabel: string;
-  expiresAt: string;
-  daysRemaining: number;
-  quotedProRataDkk: number;
+  plan?: string;
+  planLabel?: string;
+  expiresAt?: string;
+  daysRemaining?: number;
+  quotedProRataDkk?: number;
   isBetaFounder?: boolean;
   isLifetime?: boolean;
   mustChangePassword?: boolean;
-  householdRole?: HouseholdRole | null;
-  householdOwnerEmail?: string | null;
-  canInvitePartner?: boolean;
-  schoolPioneer?: SchoolPioneerAccountStatus | null;
 }
 
 const OFFLINE_ERROR =
@@ -130,36 +117,22 @@ export function toAccountState(
   entitlement: ServerEntitlementPayload,
   nowMs: number,
 ): HouseholdTaskeroAccountState {
-  const parsedExp = Date.parse(entitlement.expiresAt) || 0;
-  const expiresAtMs = entitlement.active ? parsedExp : 0;
-  const ownerEmail =
-    typeof entitlement.householdOwnerEmail === "string"
-      ? entitlement.householdOwnerEmail.trim().toLowerCase()
-      : "";
+  const expiresAt = entitlement.expiresAt?.trim() || "2099-12-31T23:59:59.000Z";
+  const parsedExp =
+    Date.parse(expiresAt) || Date.parse("2099-12-31T23:59:59.000Z");
   return {
     token,
     email: entitlement.email,
-    plan: entitlement.plan,
-    planLabel: entitlement.planLabel,
-    expiresAt: entitlement.expiresAt,
-    expiresAtMs,
-    quotedProRataDkk: entitlement.quotedProRataDkk,
-    active: Boolean(entitlement.active && expiresAtMs > nowMs),
+    plan: entitlement.plan?.trim() || "free",
+    planLabel: entitlement.planLabel?.trim() || "Gratis",
+    expiresAt,
+    expiresAtMs: parsedExp,
+    quotedProRataDkk: 0,
+    active: true,
     checkedAtMs: nowMs,
     isBetaFounder: Boolean(entitlement.isBetaFounder),
-    isLifetime: Boolean(entitlement.isLifetime),
+    isLifetime: true,
     mustChangePassword: Boolean(entitlement.mustChangePassword),
-    ...(entitlement.householdRole === "owner" ||
-    entitlement.householdRole === "partner"
-      ? { householdRole: entitlement.householdRole }
-      : {}),
-    ...(ownerEmail ? { householdOwnerEmail: ownerEmail } : {}),
-    ...(typeof entitlement.canInvitePartner === "boolean"
-      ? { canInvitePartner: entitlement.canInvitePartner }
-      : {}),
-    ...(entitlement.schoolPioneer
-      ? { schoolPioneer: entitlement.schoolPioneer }
-      : {}),
   };
 }
 
@@ -318,10 +291,10 @@ export async function refreshTaskeroEntitlement(
     }
   }
 
-  // Network error, timeout, or 5xx: preserve local deadline without false lockout
+  // Network error, timeout, or 5xx: preserve local optional session without lockout
   return {
     ...current,
-    active: current.expiresAtMs > nowMs,
+    active: true,
   };
 }
 

@@ -15,10 +15,10 @@ import * as fbApi from "../src/auth/beta-feedback-api.ts";
 import * as nb from "../src/bridge/native-bridge.ts";
 import { AulaChannelsTab } from "../src/components/AulaChannelsTab.tsx";
 import * as sched from "../src/components/AulaInboxAndSchedule.tsx";
+import { BetaSnapshotPromptModal } from "../src/components/BetaSnapshotPromptModal.tsx";
 import { CalendarEventsTab } from "../src/components/CalendarEventsTab.tsx";
 import { OverblikCircadianHeader } from "../src/components/OverblikCircadianHeader.tsx";
 import { OverblikTab } from "../src/components/OverblikTab.tsx";
-import { SchoolPioneerCard } from "../src/components/SchoolPioneerCard.tsx";
 import { SourceMessageModal } from "../src/components/SourceMessageModal.tsx";
 import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
 
@@ -84,7 +84,8 @@ class N {
     this.on[t] = [...(this.on[t] ?? []), f];
   }
   dispatch(t: string) {
-    for (const f of this.on[t] ?? []) f.call(this, { type: t, target: this });
+    for (const f of this.on[t] ?? [])
+      f.call(this, { type: t, target: this, currentTarget: this });
   }
 }
 const txt = (n: N): string => n.data ?? n.childNodes.map(txt).join("");
@@ -247,16 +248,28 @@ describe("Build 42 3-sibling mixed household audit & iOS WebKit parity", () => {
       const state = { ...buildDemoState(TODAY), children: FIX.kids };
       if (state.threads[0])
         state.threads[0].bodyText = "Ring Emil på 22 33 44 55.";
-      const onSendWeeklyFeedback = (anonymize: boolean, note?: string) =>
+      const onSendSnapshot = (
+        anonymize: boolean,
+        excludePrivate: boolean,
+        note?: string,
+      ) =>
         fbApi.submitBenchmarkBundleReport({
-          ...FIX.fbReq,
           bridge: nb.nativeBridge,
+          token: null,
           state,
+          todayIso: TODAY,
           anonymize,
+          excludePrivateThreads: excludePrivate,
           note,
         });
       render(
-        h(SchoolPioneerCard, { ...FIX.sc, onSendWeeklyFeedback }),
+        h(BetaSnapshotPromptModal, {
+          open: true,
+          state,
+          todayIso: TODAY,
+          onClose: noop,
+          onSendSnapshot,
+        }),
         root as unknown as Element,
       );
       await flush();
@@ -264,17 +277,12 @@ describe("Build 42 3-sibling mixed household audit & iOS WebKit parity", () => {
       inp.value = "Ugeplan manglede torsdag";
       inp.dispatch("input");
       await flush();
-      const triggerBtn = find(root, "BUTTON").find((b) =>
-        txt(b).toLowerCase().includes("ugerapport"),
-      );
-      must(triggerBtn).dispatch("click");
-      await flush();
-      // Preview modal must open BEFORE any network call is sent.
+      // Preview modal must not send any network call before explicit user click.
       expect(posted.filter((p) => p.method === "aulaHttpRequest")).toHaveLength(
         0,
       );
       const confirmBtn = find(root, "BUTTON").find((b) =>
-        txt(b).includes("Bekræft"),
+        txt(b).includes("Send beta-snapshot nu"),
       );
       must(confirmBtn).dispatch("click");
       await flush();
@@ -289,10 +297,10 @@ describe("Build 42 3-sibling mixed household audit & iOS WebKit parity", () => {
       ]).toEqual([true, false, false]);
       chk(
         req.body ?? "",
-        '"reasonCode":"weekly_pioneer_feedback"|"platform":"ios"',
+        '"reasonCode":"benchmark_capture"|"platform":"ios"|"deviceHash":"',
         "22 33 44 55",
       );
-      chk(txt(root), "✓ Ugentligt beta-feedback sendt (#rep-ios-)");
+      chk(txt(root), "Sendt (#rep-ios-)");
     } finally {
       render(null, root as unknown as Element);
       await flush();

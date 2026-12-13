@@ -82,7 +82,7 @@ class SfoPresenceWorker(
 
             val services = TaskeroNativeServices.get(appCtx)
             val store = services.store
-            if (!store.isBackgroundSyncEnabled() || !store.isConnected() || !store.hasValidTaskeroEntitlement()) {
+            if (!store.isBackgroundSyncEnabled() || !store.isConnected()) {
                 return false
             }
 

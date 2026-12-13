@@ -15,10 +15,10 @@ import type {
   AulaPostItem,
   AulaThreadItem,
   BetaReportTarget,
-  SchoolPioneerAccountStatus,
   TaskeroAppState,
   UgeplanDocument,
 } from "../types.ts";
+import { getOrCreateAnonDeviceHash } from "./anon-device-id.ts";
 import {
   buildBenchmarkBundlePayload,
   isPrivateSnapshotThread,
@@ -32,8 +32,8 @@ import {
 } from "./beta-report-telemetry.ts";
 import { TASKERO_API_BASE } from "./taskero-account-api.ts";
 
-export const APP_VERSION = "0.3.20-beta";
-export const APP_VERSION_CODE = 60;
+export const APP_VERSION = "0.3.21-beta";
+export const APP_VERSION_CODE = 61;
 
 export interface BetaFeedbackPayload {
   appVersion: string;
@@ -43,20 +43,30 @@ export interface BetaFeedbackPayload {
   assignedChild: string | null;
   note: string | null;
   payload: Record<string, unknown>;
+  deviceHash?: string;
 }
 
 async function postFeedbackOnce(
   bridge: TaskeroBridge,
   baseUrl: string,
-  token: string,
+  token: string | null,
   body: BetaFeedbackPayload,
 ): Promise<{ status: number; bodyText: string }> {
   const url = `${baseUrl}/api/beta-feedback`;
-  const headers = {
-    Authorization: `Bearer ${token}`,
+  const cleanToken = token?.trim() || null;
+  const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  const jsonBody = JSON.stringify(body);
+  let requestBody: BetaFeedbackPayload = body;
+  if (cleanToken) {
+    headers.Authorization = `Bearer ${cleanToken}`;
+  } else {
+    const deviceHash =
+      body.deviceHash?.trim() || (await getOrCreateAnonDeviceHash());
+    headers["X-Taskero-Device-Hash"] = deviceHash;
+    requestBody = { ...body, deviceHash };
+  }
+  const jsonBody = JSON.stringify(requestBody);
 
   if (isNativeBridge(bridge)) {
     const res = await bridge.aulaHttpRequest({
@@ -83,14 +93,13 @@ async function postFeedbackOnce(
 
 export async function submitBetaFeedback(
   bridge: TaskeroBridge,
-  token: string,
+  token: string | null,
   report: BetaFeedbackPayload,
   baseUrl = TASKERO_API_BASE,
 ): Promise<{
   ok: boolean;
   reportId?: string;
   error?: string;
-  schoolPioneer?: SchoolPioneerAccountStatus | null;
 }> {
   const targetBase = baseUrl.trim().replace(/\/+$/, "") || TASKERO_API_BASE;
   const res = await postFeedbackOnce(bridge, targetBase, token, report);
@@ -99,7 +108,6 @@ export async function submitBetaFeedback(
     ok?: boolean;
     reportId?: string;
     error?: string;
-    schoolPioneer?: SchoolPioneerAccountStatus | null;
   } = {};
   try {
     parsed = JSON.parse(res.bodyText) as typeof parsed;
@@ -111,7 +119,6 @@ export async function submitBetaFeedback(
     return {
       ok: true,
       reportId: parsed.reportId,
-      ...(parsed.schoolPioneer ? { schoolPioneer: parsed.schoolPioneer } : {}),
     };
   }
   return {
@@ -312,7 +319,7 @@ export function buildUgeplanReportTarget(
 
 export async function submitQuickActionFlag(params: {
   bridge: TaskeroBridge;
-  token: string;
+  token: string | null;
   state: TaskeroAppState;
   action: ExtractedAction;
   reasonCode: "noise" | "wrong_child" | "wrong_date";
@@ -347,12 +354,12 @@ export async function submitQuickActionFlag(params: {
 
 export async function submitBenchmarkBundleReport(params: {
   bridge: TaskeroBridge;
-  token: string;
+  token: string | null;
   state: TaskeroAppState;
   todayIso: string;
   anonymize?: boolean;
   excludePrivateThreads?: boolean;
-  reasonCode?: "benchmark_capture" | "weekly_pioneer_feedback";
+  reasonCode?: "benchmark_capture";
   note?: string | null;
 }) {
   const anonymize = params.anonymize !== false;

@@ -19,6 +19,7 @@ import {
   syncWidgetAndNotifications,
 } from "./aula/sync-engine.ts";
 import { clearInMemoryNativeState } from "./aula/sync-state-persistence.ts";
+import { clearAnonDeviceId } from "./auth/anon-device-id.ts";
 import { clearAulaBindState } from "./auth/aula-bind-client.ts";
 import type { TaskeroBridge } from "./bridge/native-bridge.ts";
 import { mapHoldsportToPhoneCalendarUpserts } from "./holdsport/holdsport-mapper.ts";
@@ -55,7 +56,7 @@ const EMPTY_WIDGET_PAYLOAD = {
 export async function performAulaLogoutReset(params: {
   bridge: TaskeroBridge;
   todayIso: string;
-  clearOverlap: () => void;
+  clearOverlap?: () => void;
   setNeedsReauth: (v: boolean) => void;
   setLoginSuccessNotice: (v: string | null) => void;
   setBannerError: (v: string | null) => void;
@@ -69,7 +70,7 @@ export async function performAulaLogoutReset(params: {
     .updateHomeWidget(EMPTY_WIDGET_PAYLOAD)
     .catch(() => undefined);
   clearAulaBindState();
-  params.clearOverlap();
+  params.clearOverlap?.();
   params.setNeedsReauth(false);
   params.setLoginSuccessNotice(null);
   params.setBannerError(null);
@@ -87,7 +88,7 @@ export async function performWipeAllReset(params: {
   bridge: TaskeroBridge;
   todayIso: string;
   logoutAccount: () => Promise<void>;
-  clearOverlap: () => void;
+  clearOverlap?: () => void;
   setNeedsReauth: (v: boolean) => void;
   setLoginSuccessNotice: (v: string | null) => void;
   applyState: (next: TaskeroAppState) => void;
@@ -101,8 +102,9 @@ export async function performWipeAllReset(params: {
     .catch(() => undefined);
   clearInMemoryNativeState();
   clearAulaBindState();
+  clearAnonDeviceId();
   clearManualRemindersStorage();
-  params.clearOverlap();
+  params.clearOverlap?.();
   await params.logoutAccount();
   if (typeof localStorage !== "undefined") localStorage.clear();
   params.setNeedsReauth(false);
@@ -114,7 +116,7 @@ export function createSessionResetHandlers(deps: {
   bridge: TaskeroBridge;
   todayIso: string;
   logoutAccount: () => Promise<void>;
-  clearOverlap: () => void;
+  clearOverlap?: () => void;
   setNeedsReauth: (v: boolean) => void;
   setLoginSuccessNotice: (msg: string | null) => void;
   setBannerError: (msg: string | null) => void;

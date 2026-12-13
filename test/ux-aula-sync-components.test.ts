@@ -13,7 +13,6 @@ import { AulaConnectionCard } from "../src/components/AulaConnectionCard.tsx";
 import { ClearCacheButtonAndModal } from "../src/components/ClearCacheButtonAndModal.tsx";
 import { setAulaClearCacheContext } from "../src/components/clear-cache-context.ts";
 import { MobilePasswordResetCard } from "../src/components/MobilePasswordResetCard.tsx";
-import { SchoolPioneerCard } from "../src/components/SchoolPioneerCard.tsx";
 
 const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -148,54 +147,7 @@ describe("P1: AulaConnectionCard, Pioneer, ClearCache, PasswordReset, Widgets, S
     }
   });
 
-  it("gates SchoolPioneerCard banner in demo, renames Ophørt, disables disconnected ClearCache, keeps reset in-app", () => {
-    const demoBanner = renderToString(
-      h(SchoolPioneerCard, {
-        pioneer: {
-          schoolCode: "s1",
-          schoolName: "Birkehøj",
-          status: "active",
-          compliance: "due",
-          claimedAt: "2026-10-01T00:00:00Z",
-          expiresAt: "2027-06-30T00:00:00Z",
-          lastFullFeedbackAt: null,
-          fullFeedbackCount: 3,
-          nextFeedbackDueAt: "2026-12-05T00:00:00Z",
-          daysUntilDue: 2,
-          daysOverdue: 0,
-        },
-        mode: "demo",
-        variant: "banner",
-        onSendWeeklyFeedback: async () => ({ ok: true }),
-      }),
-    );
-    expect(demoBanner).toBe("");
-
-    const revoked = renderToString(
-      h(SchoolPioneerCard, {
-        pioneer: {
-          schoolCode: "s1",
-          schoolName: "Birkehøj",
-          status: "revoked",
-          compliance: "revoked",
-          claimedAt: "2026-10-01T00:00:00Z",
-          expiresAt: "2027-06-30T00:00:00Z",
-          lastFullFeedbackAt: null,
-          fullFeedbackCount: 4,
-          nextFeedbackDueAt: "2026-12-05T00:00:00Z",
-          daysUntilDue: 0,
-          daysOverdue: 0,
-        },
-        mode: "live",
-        variant: "full",
-        onSendWeeklyFeedback: async () => ({ ok: true }),
-      }),
-    );
-    expect(revoked).toContain("Ophørt");
-    expect(revoked).not.toContain("Frigivet");
-    expect(revoked).toContain("anonymiseret ugerapport");
-    expect(revoked).toContain("hele husstanden");
-
+  it("disables disconnected ClearCache and keeps password reset in-app", () => {
     setAulaClearCacheContext({
       sessionConnected: false,
       reconnectMitId: () => {},

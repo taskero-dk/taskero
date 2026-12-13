@@ -23,61 +23,56 @@ class AulaSyncWorker(
         val store = services.store
         if (!store.isBackgroundSyncEnabled()) return Result.success()
 
-        val acctToken = store.getTaskeroAccountToken() ?: return Result.success()
-        if (acctToken.isBlank()) return Result.success()
-
+        val acctToken = store.getTaskeroAccountToken()?.takeIf { it.isNotBlank() }
         val http = services.httpBridge
         val nowMs = System.currentTimeMillis()
-        if (nowMs - store.getTaskeroEntitlementCheckedMs() > 6L * 3600_000L ||
-            !store.hasValidTaskeroEntitlement(nowMs)
-        ) {
-            val entRes = http.performTextRequest(
-                rawUrl = "https://taskero.dk/api/auth/entitlement",
-                method = "GET",
-                customHeaders = mapOf("Authorization" to "Bearer $acctToken"),
-                body = null,
-                attachAulaToken = false,
-                allowRetry = false
-            )
-            if (entRes.status == 200) {
-                try {
-                    val ent = JSONObject(entRes.bodyText).optJSONObject("entitlement")
-                    if (ent != null) {
-                        val active = ent.optBoolean("active", false)
-                        val expIso = ent.optString("expiresAt", "")
-                        val parsedExpMs = try {
-                            if (expIso.isNotBlank()) Instant.parse(expIso).toEpochMilli() else 0L
-                        } catch (_: Exception) {
-                            0L
-                        }
-                        store.saveTaskeroAccount(
-                            JSONObject().apply {
-                                put("token", acctToken)
-                                put("email", ent.optString("email", ""))
-                                put("plan", ent.optString("plan", "trial_5d"))
-                                put("planLabel", ent.optString("planLabel", ""))
-                                put("expiresAt", expIso)
-                                put("expiresAtMs", if (active) parsedExpMs else 0L)
-                                put("quotedProRataDkk", ent.optInt("quotedProRataDkk", 87))
-                                put("active", active)
-                                put("checkedAtMs", nowMs)
-                                put("isBetaFounder", ent.optBoolean("isBetaFounder", false))
-                                put("isLifetime", ent.optBoolean("isLifetime", false))
-                                put("isSchoolPioneer", ent.optBoolean("isSchoolPioneer", false))
-                                ent.optJSONObject("schoolPioneer")?.let { put("schoolPioneer", it) }
+        if (acctToken != null) {
+            if (nowMs - store.getTaskeroEntitlementCheckedMs() > 6L * 3600_000L) {
+                val entRes = http.performTextRequest(
+                    rawUrl = "https://taskero.dk/api/auth/entitlement",
+                    method = "GET",
+                    customHeaders = mapOf("Authorization" to "Bearer $acctToken"),
+                    body = null,
+                    attachAulaToken = false,
+                    allowRetry = false
+                )
+                if (entRes.status == 200) {
+                    try {
+                        val ent = JSONObject(entRes.bodyText).optJSONObject("entitlement")
+                        if (ent != null) {
+                            val expIso = ent.optString("expiresAt", "")
+                            val parsedExpMs = try {
+                                if (expIso.isNotBlank()) Instant.parse(expIso).toEpochMilli() else 0L
+                            } catch (_: Exception) {
+                                0L
                             }
-                        )
+                            store.saveTaskeroAccount(
+                                JSONObject().apply {
+                                    put("token", acctToken)
+                                    put("email", ent.optString("email", ""))
+                                    put("plan", ent.optString("plan", "free"))
+                                    put("planLabel", ent.optString("planLabel", "Gratis"))
+                                    put("expiresAt", expIso)
+                                    put("expiresAtMs", parsedExpMs)
+                                    put("quotedProRataDkk", 0)
+                                    put("active", true)
+                                    put("checkedAtMs", nowMs)
+                                    put("isBetaFounder", ent.optBoolean("isBetaFounder", false))
+                                    put("isLifetime", true)
+                                }
+                            )
+                        }
+                    } catch (_: Exception) {
                     }
-                } catch (_: Exception) {
+                } else if (entRes.status == 401) {
+                    store.clearTaskeroAccount()
                 }
-            } else if (entRes.status == 401) {
-                store.clearTaskeroAccount()
-                return Result.success()
+            }
+            if (!store.getTaskeroAccountToken().isNullOrBlank()) {
+                runCatching { OtaBackgroundNotifier.maybeCheckInBackground(services) }
             }
         }
 
-        if (!store.hasValidTaskeroEntitlement()) return Result.success()
-        runCatching { OtaBackgroundNotifier.maybeCheckInBackground(services) }
         if (!store.isConnected()) return Result.success()
         runCatching { BetaFeedbackReminderNotifier.maybeNotifyInBackground(applicationContext, services) }
         if (services.foregroundSyncActive.get()) return Result.success()

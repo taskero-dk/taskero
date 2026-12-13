@@ -61,25 +61,25 @@ export function MobileOpenSignupCard(props: MobileOpenSignupCardProps) {
   const visibleError = localError ?? props.error;
   const heading =
     step === "request"
-      ? "Kom i gang med din e-mail"
+      ? "Opret eller log ind med e-mail"
       : "Indtast din 6-cifrede kode";
   const intro =
     step === "request"
-      ? "Indtast din e-mail, så sender vi en 6-cifret kode. Har du ikke en konto endnu, oprettes en gratis beta-konto automatisk - ingen adgangskode nødvendig."
-      : "Indtast koden fra din e-mail for at oprette eller åbne din gratis beta-konto med det samme.";
+      ? "Indtast din e-mail, så sender vi en 6-cifret kode. Har du ikke en konto endnu, oprettes en gratis Taskero-konto automatisk - helt uden adgangskode."
+      : "Indtast koden fra din e-mail for at bekræfte din valgfrie gratis Taskero-konto.";
   const submitLabel = props.busy
     ? step === "request"
       ? "Sender kode…"
       : "Bekræfter…"
     : step === "request"
       ? "Send 6-cifret kode på mail"
-      : "Bekræft kode og åbn Taskero";
+      : "Bekræft kode og log ind";
 
   return (
     <div class="space-y-4">
       <div class="space-y-1.5">
         <span class="inline-flex rounded-full bg-ok-tint px-2.5 py-0.5 text-[11px] font-semibold text-ok-ink">
-          Åben beta · Gratis (0 kr.)
+          Valgfri gratis konto (0 kr.)
         </span>
         <h2 class="font-display text-[17px] font-semibold tracking-[-0.012em] text-ink">
           {heading}

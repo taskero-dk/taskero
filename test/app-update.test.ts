@@ -60,7 +60,7 @@ function makeController(
       currentVersionCode: APP_VERSION_CODE,
       currentVersionName: APP_VERSION,
       availableVersionCode: APP_VERSION_CODE + 1,
-      availableVersionName: "0.3.20-beta",
+      availableVersionName: "0.3.21-beta",
       sizeBytes: 49_650_000,
       bytesDownloaded: 0,
       percent: 0,
@@ -128,13 +128,13 @@ describe("taskero-mobile browser-ticket OTA helpers, UI & bridge fallback", () =
     ]);
   });
 
-  it("returns safe browser-fallback OTA status matching v0.3.20-beta (build 60)", async () => {
-    expect([APP_VERSION, APP_VERSION_CODE]).toEqual(["0.3.20-beta", 60]);
+  it("returns safe browser-fallback OTA status matching v0.3.21-beta (build 61)", async () => {
+    expect([APP_VERSION, APP_VERSION_CODE]).toEqual(["0.3.21-beta", 61]);
     const bridge = createBrowserFallbackBridge();
     expect(await bridge.getAppUpdateStatus()).toMatchObject({
       state: "idle",
-      currentVersionCode: 60,
-      currentVersionName: "0.3.20-beta",
+      currentVersionCode: 61,
+      currentVersionName: "0.3.21-beta",
       canInstallPackages: true,
       hasDownloadedApk: false,
     });
@@ -158,8 +158,8 @@ describe("taskero-mobile browser-ticket OTA helpers, UI & bridge fallback", () =
     const banner = AppUpdateBanner({ appUpdate: ctrl });
     const bannerText = collectText(banner);
     checkTokens(bannerText, [
-      `Ny opdatering klar: v0.3.20-beta · build ${nextCode}`,
-      `Du har build ${APP_VERSION_CODE} · Henter taskero-v0.3.20-beta-build${nextCode}.apk (47,3 MB) i Chrome`,
+      `Ny opdatering klar: v0.3.21-beta · build ${nextCode}`,
+      `Du har build ${APP_VERSION_CODE} · Henter taskero-v0.3.21-beta-build${nextCode}.apk (47,3 MB) i Chrome`,
       "Opdatér i browser",
     ]);
     expect(bannerText).not.toContain("Ukendte apps");
@@ -172,8 +172,8 @@ describe("taskero-mobile browser-ticket OTA helpers, UI & bridge fallback", () =
     checkTokens(collectText(modal), [
       "📲 Ny Taskero-opdatering klar",
       `build ${APP_VERSION_CODE} → build ${nextCode}`,
-      "v0.3.20-beta (47,3 MB)",
-      `taskero-v0.3.20-beta-build${nextCode}.apk`,
+      "v0.3.21-beta (47,3 MB)",
+      `taskero-v0.3.21-beta-build${nextCode}.apk`,
     ]);
     const modalBtns = findButtons(modal);
     expect(modalBtns.map((b) => collectText(b).trim())).toEqual([
@@ -185,9 +185,9 @@ describe("taskero-mobile browser-ticket OTA helpers, UI & bridge fallback", () =
 
     const cardText = collectText(AppUpdateCard({ appUpdate: ctrl }));
     checkTokens(cardText, [
-      `v0.3.20-beta · build ${APP_VERSION_CODE}`,
+      `v0.3.21-beta · build ${APP_VERSION_CODE}`,
       `build ${nextCode} klar`,
-      `taskero-v0.3.20-beta-build${nextCode}.apk`,
+      `taskero-v0.3.21-beta-build${nextCode}.apk`,
       "0 Google push",
     ]);
     expect(cardText).not.toContain("Ukendte apps");
@@ -197,7 +197,7 @@ describe("taskero-mobile browser-ticket OTA helpers, UI & bridge fallback", () =
     });
     checkTokens(collectText(AppUpdateBanner({ appUpdate: opened })), [
       `Opdatering åbnet i browser: build ${nextCode}`,
-      `Åbn filen taskero-v0.3.20-beta-build${nextCode}.apk i Overførsler`,
+      `Åbn filen taskero-v0.3.21-beta-build${nextCode}.apk i Overførsler`,
       "Åbn igen",
     ]);
     checkTokens(collectText(AppUpdateCard({ appUpdate: opened })), [

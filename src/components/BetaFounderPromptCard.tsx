@@ -75,22 +75,15 @@ export function recordBetaNudgeSubmitted(nowMs: number = Date.now()): void {
   });
 }
 
-/** Returns true for Beta Founder accounts that are not already Skole-pioner accounts. */
+/** Returns true for optional Beta Founder accounts. */
 export function shouldShowBetaFounderCard(
   account: TaskeroAccountState | null | undefined,
 ): boolean {
   if (!account) return false;
   const legacy = account as TaskeroAccountState & {
     betaFounder?: boolean;
-    schoolPioneer?: { id?: string; schoolCode?: string } | null;
   };
-  const isBeta = Boolean(account.isBetaFounder ?? legacy.betaFounder);
-  const hasPioneer = Boolean(
-    account.schoolPioneer?.schoolCode ||
-      legacy.schoolPioneer?.id ||
-      account.schoolPioneer,
-  );
-  return isBeta && !hasPioneer;
+  return Boolean(account.isBetaFounder ?? legacy.betaFounder);
 }
 
 /** Gentle, dismissible 1-tap beta-snapshot nudge displayed on Overblik for live beta accounts. */

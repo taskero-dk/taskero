@@ -287,8 +287,8 @@ describe("resolveSlipAccess", () => {
           return false;
         },
       }),
-    ).toEqual({ allowed: false, demoOnly: false });
-    expect(requireCalls).toBe(1);
+    ).toEqual({ allowed: true, demoOnly: false });
+    expect(requireCalls).toBe(0);
 
     expect(
       resolveSlipAccess({
@@ -300,7 +300,7 @@ describe("resolveSlipAccess", () => {
         },
       }),
     ).toEqual({ allowed: true, demoOnly: false });
-    expect(requireCalls).toBe(1);
+    expect(requireCalls).toBe(0);
   });
 });
 

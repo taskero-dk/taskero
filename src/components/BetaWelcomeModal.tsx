@@ -11,9 +11,7 @@ export const BETA_WELCOME_STORAGE_PREFIX = "taskero_beta_welcome_v1:";
 export function isBetaOrPioneerAccount(
   account: TaskeroAccountState | null,
 ): boolean {
-  return Boolean(
-    account?.active && (account.isBetaFounder || account.schoolPioneer),
-  );
+  return Boolean(account?.active && account.isBetaFounder);
 }
 
 export function shouldOpenBetaWelcomeAfterSync(params: {
@@ -90,9 +88,7 @@ export function BetaWelcomeModal({
 }: BetaWelcomeModalProps) {
   if (!open || !account) return null;
 
-  const badgeLabel = account.schoolPioneer
-    ? `Skole-pioner · ${account.schoolPioneer.schoolName}`
-    : "Beta Founder · Tak for din hjælp";
+  const badgeLabel = "Taskero · Tak for din hjælp";
 
   return (
     <div

@@ -10,9 +10,9 @@ import {
   TASKERO_TERMS_URL,
 } from "../src/auth/taskero-account-api.ts";
 import type { TaskeroBridge } from "../src/bridge/native-bridge.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
 import { buildSnapshotPreviewJson } from "../src/components/BetaJsonPreviewPanel.tsx";
 import { MobileOpenSignupCard } from "../src/components/MobileOpenSignupCard.tsx";
+import { OptionalAccountAuthPanel } from "../src/components/OptionalAccountAuthPanel.tsx";
 import { PrivacyAdvancedFoldout } from "../src/components/PrivacyAdvancedFoldout.tsx";
 import { PrivacyAgplFooter } from "../src/components/PrivacyAgplFooter.tsx";
 import { PrivacyAndEngineTab } from "../src/components/PrivacyAndEngineTab.tsx";
@@ -80,10 +80,10 @@ describe("GDPR remediation — mobile preview gate, links & native compliance", 
         state,
         todayIso: TODAY,
         note: rawNote,
-        reasonCode: "weekly_pioneer_feedback",
+        reasonCode: "benchmark_capture",
       }),
     );
-    expect(preview.reasonCode).toBe("weekly_pioneer_feedback");
+    expect(preview.reasonCode).toBe("benchmark_capture");
     for (const leaked of ["Sofie", "22334455", "mor@skole.dk"]) {
       expect(preview.note).not.toContain(leaked);
     }
@@ -103,7 +103,7 @@ describe("GDPR remediation — mobile preview gate, links & native compliance", 
       token: "tok-1",
       state,
       todayIso: TODAY,
-      reasonCode: "weekly_pioneer_feedback",
+      reasonCode: "benchmark_capture",
       note: rawNote,
     });
     expect(posted[0]?.note).toBe(preview.note);
@@ -183,14 +183,12 @@ describe("GDPR remediation — mobile preview gate, links & native compliance", 
         }),
       ),
       renderToString(
-        h(AccountGateScreen, {
-          account: null,
-          isEntitled: false,
+        h(OptionalAccountAuthPanel, {
           isIos: true,
           busy: false,
           error: null,
           onOpenExternalUrl: openExternalUrl,
-          ...fnMap("onLogin|onRefresh|onLogout|onOpenDemoPreview"),
+          onLogin: noop,
         } as never),
       ),
       renderToString(

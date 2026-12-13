@@ -7,8 +7,8 @@ import {
   requestMobileSignupCode,
 } from "../src/auth/taskero-mobile-signup-api.ts";
 import * as nb from "../src/bridge/native-bridge.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
 import { MobileOpenSignupCard } from "../src/components/MobileOpenSignupCard.tsx";
+import { OptionalAccountAuthPanel } from "../src/components/OptionalAccountAuthPanel.tsx";
 import type { TaskeroAccountState } from "../src/types.ts";
 
 const NOW = Date.parse("2026-12-08T19:30:00.000Z");
@@ -94,7 +94,7 @@ describe("Mobile open-beta 6-digit signup API, UI & AccountGateScreen default", 
     expect(getStored()?.token).toBe("tok-open-signup");
   });
 
-  it("renders MobileOpenSignupCard steps & AccountGateScreen default open-signup without taskero.dk on iOS/Play", () => {
+  it("renders MobileOpenSignupCard steps & OptionalAccountAuthPanel without taskero.dk on iOS/Play", () => {
     const reqHtml = renderToString(
       h(MobileOpenSignupCard, {
         initialStep: "request",
@@ -104,8 +104,8 @@ describe("Mobile open-beta 6-digit signup API, UI & AccountGateScreen default", 
         onSwitchToPassword: () => undefined,
       }),
     );
-    expect(reqHtml).toContain("Åben beta · Gratis (0 kr.)");
-    expect(reqHtml).toContain("Kom i gang med din e-mail");
+    expect(reqHtml).toContain("Valgfri gratis konto (0 kr.)");
+    expect(reqHtml).toContain("Opret eller log ind med e-mail");
     expect(reqHtml).toContain("Send 6-cifret kode på mail");
     expect(reqHtml).toContain("Jeg har allerede en kode");
     expect(reqHtml).toContain("Log ind med adgangskode i stedet");
@@ -121,7 +121,7 @@ describe("Mobile open-beta 6-digit signup API, UI & AccountGateScreen default", 
       }),
     );
     expect(confirmHtml).toContain('autocomplete="one-time-code"');
-    expect(confirmHtml).toContain("Bekræft kode og åbn Taskero");
+    expect(confirmHtml).toContain("Bekræft kode og log ind");
     expect(confirmHtml).toContain("Send ny kode");
     expect(confirmHtml).not.toContain("taskero.dk");
 
@@ -136,60 +136,44 @@ describe("Mobile open-beta 6-digit signup API, UI & AccountGateScreen default", 
       /rolig|assistent|støtter Aula|hjælp os forbedre/i,
     );
 
-    const iosGate = renderToString(
-      h(AccountGateScreen, {
-        account: null,
-        isEntitled: false,
+    const iosPanel = renderToString(
+      h(OptionalAccountAuthPanel, {
         isIos: true,
         busy: false,
         error: null,
         onLogin: noop,
-        onRefresh: async () => null,
-        onLogout: noop,
         onOpenExternalUrl: noop,
-        onOpenDemoPreview: noop,
       }),
     );
-    expect(iosGate).toContain("Kom i gang (gratis)");
-    expect(iosGate).toContain("Log ind med kodeord");
-    expect(iosGate).toContain("Send 6-cifret kode på mail");
-    expect(iosGate).toContain("Se interaktiv demo uden konto");
-    expect(iosGate).not.toContain("taskero.dk");
+    expect(iosPanel).toContain("Opret gratis konto");
+    expect(iosPanel).toContain("Log ind med kodeord");
+    expect(iosPanel).toContain("Send 6-cifret kode på mail");
+    expect(iosPanel).not.toContain("taskero.dk");
 
-    const playGate = renderToString(
-      h(AccountGateScreen, {
-        account: null,
-        isEntitled: false,
+    const playPanel = renderToString(
+      h(OptionalAccountAuthPanel, {
         isIos: false,
         isPlayChannel: true,
         busy: false,
         error: null,
         onLogin: noop,
-        onRefresh: async () => null,
-        onLogout: noop,
         onOpenExternalUrl: noop,
-        onOpenDemoPreview: noop,
       }),
     );
-    expect(playGate).toContain("Send 6-cifret kode på mail");
-    expect(playGate).not.toContain("taskero.dk");
+    expect(playPanel).toContain("Send 6-cifret kode på mail");
+    expect(playPanel).not.toContain("taskero.dk");
 
-    const sideloadAndroidGate = renderToString(
-      h(AccountGateScreen, {
-        account: null,
-        isEntitled: false,
+    const sideloadAndroidPanel = renderToString(
+      h(OptionalAccountAuthPanel, {
         isIos: false,
         isPlayChannel: false,
         busy: false,
         error: null,
         onLogin: noop,
-        onRefresh: async () => null,
-        onLogout: noop,
         onOpenExternalUrl: noop,
-        onOpenDemoPreview: noop,
       }),
     );
-    expect(sideloadAndroidGate).toContain("Opret på taskero.dk");
-    expect(sideloadAndroidGate).toContain("Send 6-cifret kode på mail");
+    expect(sideloadAndroidPanel).toContain("Åbn konto på taskero.dk");
+    expect(sideloadAndroidPanel).toContain("Send 6-cifret kode på mail");
   });
 });

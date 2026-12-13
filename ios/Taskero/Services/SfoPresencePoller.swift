@@ -23,9 +23,9 @@ public enum SfoPresencePoller {
     }
 
     public static func refreshEntitlementIfNeeded(store: AulaSessionStore, http: AulaHttpBridge, now: Date = Date()) -> Bool {
-        guard let acctToken = store.getTaskeroAccountToken(), !acctToken.isEmpty else { return false }
+        guard let acctToken = store.getTaskeroAccountToken(), !acctToken.isEmpty else { return true }
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
-        if nowMs - store.getTaskeroEntitlementCheckedMs() <= 6 * 3_600_000 && store.hasValidTaskeroEntitlement(nowMs: nowMs) {
+        if nowMs - store.getTaskeroEntitlementCheckedMs() <= 6 * 3_600_000 {
             return true
         }
         let entRes = http.performTextRequest(
@@ -38,27 +38,26 @@ public enum SfoPresencePoller {
         )
         if entRes.status == 401 {
             store.clearTaskeroAccount()
-            return false
+            return true
         }
         if entRes.status == 200,
            let json = try? JSONSerialization.jsonObject(with: Data(entRes.bodyText.utf8)) as? [String: Any],
            let ent = json["entitlement"] as? [String: Any] {
-            let active = ent["active"] as? Bool ?? false
             let expIso = ent["expiresAt"] as? String ?? ""
             let expMs = CalendarEventMapper.parseIsoDate(expIso).map { Int64($0.timeIntervalSince1970 * 1000) } ?? 0
             store.saveTaskeroAccount([
                 "token": acctToken,
                 "email": ent["email"] as? String ?? "",
-                "plan": ent["plan"] as? String ?? "trial_5d",
-                "planLabel": ent["planLabel"] as? String ?? "",
+                "plan": ent["plan"] as? String ?? "free",
+                "planLabel": ent["planLabel"] as? String ?? "Gratis",
                 "expiresAt": expIso,
-                "expiresAtMs": active ? expMs : 0,
-                "quotedProRataDkk": (ent["quotedProRataDkk"] as? NSNumber)?.intValue ?? 87,
-                "active": active,
+                "expiresAtMs": expMs,
+                "quotedProRataDkk": 0,
+                "active": true,
                 "checkedAtMs": nowMs
             ])
         }
-        return store.hasValidTaskeroEntitlement(nowMs: nowMs)
+        return true
     }
 
     public static func runOnce(services: TaskeroNativeServices, now: Date = Date()) -> Bool {

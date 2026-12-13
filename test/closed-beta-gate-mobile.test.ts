@@ -10,7 +10,7 @@ import {
   type HttpBridgeResponse,
   type TaskeroBridge,
 } from "../src/bridge/native-bridge.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
+import { TaskeroAccountCard } from "../src/components/TaskeroAccountCard.tsx";
 import type { TaskeroAccountState } from "../src/types.ts";
 
 const noopAsync = async () => {};
@@ -34,9 +34,9 @@ function mockBridge(
   return { bridge, requests };
 }
 
-function renderGate(opts: {
+function renderOptionalFoldout(opts: {
   isIos: boolean;
-  isBetaFounder?: boolean;
+  isPlayChannel?: boolean;
   hasAccount?: boolean;
   initialAuthView?: "signup" | "password";
 }) {
@@ -44,78 +44,68 @@ function renderGate(opts: {
     ? {
         token: "tok",
         email: "tester@eksempel.invalid",
-        plan: "beta_founder",
-        planLabel: "Beta Founder",
-        expiresAt: "2026-01-01T00:00:00.000Z",
-        expiresAtMs: 0,
+        plan: "free",
+        planLabel: "Gratis",
+        expiresAt: "2099-12-31T23:59:59.000Z",
+        expiresAtMs: Date.parse("2099-12-31T23:59:59.000Z"),
         quotedProRataDkk: 0,
-        active: false,
+        active: true,
         checkedAtMs: Date.now(),
-        isBetaFounder: opts.isBetaFounder ?? false,
+        isBetaFounder: false,
       }
     : null;
 
   return renderToString(
-    h(AccountGateScreen, {
+    h(TaskeroAccountCard, {
       account,
-      isEntitled: false,
       isIos: opts.isIos,
+      isPlayChannel: opts.isPlayChannel,
+      defaultOpen: true,
       initialAuthView: opts.initialAuthView,
-      busy: false,
-      error: null,
-      onLogin: noopAsync,
-      onRefresh: async () => null,
-      onLogout: noopAsync,
+      onRefreshAccount: noopAsync,
+      onLogoutAccount: noopAsync,
       onOpenExternalUrl: () => {},
-      onOpenDemoPreview: () => {},
     }),
   );
 }
 
-describe("Open-beta mobile gate & Apple 3.1.1 compliance", () => {
-  it("shows open-beta 6-digit signup + Demo guidance and hides external links on iOS", () => {
-    const androidHtml = renderGate({ isIos: false });
-    expect(androidHtml).toContain("Åben beta · Gratis (0 kr.)");
-    expect(androidHtml).toContain("Kom i gang (gratis)");
-    expect(androidHtml).toContain("Se interaktiv demo uden konto");
-    expect(androidHtml).toContain("Opret på taskero.dk");
-    expect(androidHtml).not.toContain("5 dage gratis");
-
-    const iosHtml = renderGate({ isIos: true });
-    expect(iosHtml).toContain("Åben beta · Gratis (0 kr.)");
-    expect(iosHtml).toContain("Log ind med kodeord");
-    expect(iosHtml).toContain("Se interaktiv demo uden konto");
-    expect(iosHtml).not.toContain("Opret på taskero.dk");
-    expect(iosHtml).not.toContain("taskero.dk");
-    expect(iosHtml).not.toContain("5 dage gratis");
-
-    const iosPwHtml = renderGate({ isIos: true, initialAuthView: "password" });
-    expect(iosPwHtml).toContain("Åben beta · Gratis adgang");
-    expect(iosPwHtml).not.toContain("taskero.dk");
-  });
-
-  it("shows Beta-adgang udløbet and hides taskero.dk renewal link on iOS", () => {
-    const androidExpired = renderGate({
+describe("2C optional free account foldout & store compliance", () => {
+  it("shows optional free 6-digit signup and hides external/APK copy on iOS & Play", () => {
+    const androidHtml = renderOptionalFoldout({
       isIos: false,
-      hasAccount: true,
-      isBetaFounder: true,
+      isPlayChannel: false,
     });
-    expect(androidExpired).toContain("Beta-adgang udløbet");
-    expect(androidExpired).toContain("Forny / vælg abonnement på taskero.dk");
-    expect(androidExpired).toContain("Se interaktiv demo uden konto");
+    expect(androidHtml).toContain("Valgfri Taskero-konto (ikke påkrævet)");
+    expect(androidHtml).toContain("Valgfri gratis konto (0 kr.)");
+    expect(androidHtml).toContain("Åbn konto på taskero.dk");
+    expect(androidHtml).toContain("Android beta-opdateringer");
+    expect(androidHtml).not.toContain("5 dage gratis");
+    expect(androidHtml).not.toMatch(/abonnement|prøveperiode/i);
 
-    const iosExpired = renderGate({
+    const iosHtml = renderOptionalFoldout({ isIos: true });
+    expect(iosHtml).toContain("Valgfri Taskero-konto (ikke påkrævet)");
+    expect(iosHtml).toContain("Valgfri gratis konto (0 kr.)");
+    expect(iosHtml).not.toContain("Åbn konto på taskero.dk");
+    expect(iosHtml).not.toContain("taskero.dk");
+    expect(iosHtml).not.toContain("Android beta-opdateringer");
+
+    const playHtml = renderOptionalFoldout({
+      isIos: false,
+      isPlayChannel: true,
+    });
+    expect(playHtml).not.toContain("taskero.dk");
+    expect(playHtml).not.toContain("Android beta-opdateringer");
+
+    const signedInHtml = renderOptionalFoldout({
       isIos: true,
       hasAccount: true,
-      isBetaFounder: true,
     });
-    expect(iosExpired).toContain("Beta-adgang udløbet");
-    expect(iosExpired).toContain("Se interaktiv demo uden konto");
-    expect(iosExpired).not.toContain("Forny / vælg abonnement på taskero.dk");
-    expect(iosExpired).not.toContain("taskero.dk");
+    expect(signedInHtml).toContain("Gratis konto");
+    expect(signedInHtml).not.toContain("Udløbet");
+    expect(signedInHtml).not.toContain("taskero.dk");
   });
 
-  it("handles empty credentials, network offline, 5xx errors, and beta activation prompts via bridge", async () => {
+  it("handles empty credentials, network offline, 5xx errors, and 401 errors via bridge", async () => {
     const { bridge: iosEmpty } = mockBridge("ios", () => ({
       status: 500,
       headers: {},
@@ -139,7 +129,7 @@ describe("Open-beta mobile gate & Apple 3.1.1 compliance", () => {
     ).rejects.toThrow("netværksforbindelse");
 
     const unactMsg =
-      "Din beta-invitation er klar — vælg adgangskode under Opret konto.";
+      "Din invitation er klar - vælg adgangskode under Opret konto.";
     const { bridge: unactBridge, requests } = mockBridge("ios", () => ({
       status: 401,
       headers: { "content-type": "application/json" },
@@ -163,10 +153,11 @@ describe("Open-beta mobile gate & Apple 3.1.1 compliance", () => {
     ).rejects.toThrow("svarer ikke lige nu");
   });
 
-  it("keeps mobile files free of banned copy and OSS leaks", () => {
+  it("keeps mobile account files free of banned copy and OSS leaks", () => {
     const root = resolve(import.meta.dirname, "..");
     for (const rel of [
-      "src/components/AccountGateScreen.tsx",
+      "src/components/OptionalAccountAuthPanel.tsx",
+      "src/components/TaskeroAccountCard.tsx",
       "src/auth/taskero-account-api.ts",
     ]) {
       const text = readFileSync(resolve(root, rel), "utf8");

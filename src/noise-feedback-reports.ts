@@ -38,14 +38,6 @@ export async function dispatchQuickActionFlag(params: {
   setBannerError: (msg: string | null) => void;
   markQuickFlagged: (actionId: string) => void;
 }): Promise<boolean> {
-  if (!params.accountToken) {
-    if (!params.silentError) {
-      params.setBannerError(
-        "Log ind med din Taskero-konto for at sende feedback.",
-      );
-    }
-    return false;
-  }
   if (params.quickFlaggedIds.includes(params.action.id)) return true;
   const res = await submitQuickActionFlag({
     bridge: params.bridge,
@@ -72,20 +64,13 @@ export async function sendBetaBundleReport(params: {
   todayIso: string;
   accountToken: string | null;
   anonymize: boolean;
-  reasonCode: "benchmark_capture" | "weekly_pioneer_feedback";
+  reasonCode: "benchmark_capture";
   excludePrivate: boolean;
   note?: string;
   onRefreshAccount?: () => Promise<unknown>;
 }) {
   const { bridge, state, todayIso, accountToken, anonymize, reasonCode } =
     params;
-  if (!accountToken) {
-    const msg =
-      reasonCode === "weekly_pioneer_feedback"
-        ? "Log ind med din Taskero-konto for at sende beta-feedback."
-        : "Log ind med din Taskero-konto for at sende benchmark-pakke.";
-    return { ok: false, error: msg };
-  }
   const trimmedNote = params.note?.trim().slice(0, 240) || undefined;
   const payload = await buildBenchmarkBundlePayloadAsync({
     state,
@@ -113,7 +98,7 @@ export async function sendBetaBundleReport(params: {
   });
   if (res.ok) {
     await recordBetaFeedbackSubmittedSafe(bridge);
-    void params.onRefreshAccount?.();
+    if (accountToken) void params.onRefreshAccount?.();
   }
   return res;
 }

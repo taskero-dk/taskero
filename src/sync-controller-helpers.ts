@@ -4,16 +4,9 @@ import {
   savePersistedState,
   syncWidgetAndNotifications,
 } from "./aula/sync-engine.ts";
-import { AulaGuardianMismatchError } from "./auth/aula-bind-client.ts";
 import type { TaskeroBridge } from "./bridge/native-bridge.ts";
 import type { StartLoginMode, TaskeroAppState } from "./types.ts";
-import {
-  isAccountEntitled,
-  type TaskeroAccountController,
-} from "./useTaskeroAccount.ts";
-
-export const GUARDIAN_MISMATCH_GUIDANCE =
-  "Denne Taskero-konto er låst til en anden MitID-værge. Log ud af Taskero-konto og brug din egen gratis partner-invitation på taskero.dk (eller log ind i Aula med det oprindelige MitID).";
+import type { TaskeroAccountController } from "./useTaskeroAccount.ts";
 
 export async function handleAulaSyncFailure(params: {
   err: unknown;
@@ -23,31 +16,8 @@ export async function handleAulaSyncFailure(params: {
   setNeedsReauth: (v: boolean) => void;
   setBannerError: (msg: string | null) => void;
   updateState: (updater: (prev: TaskeroAppState) => TaskeroAppState) => void;
-}): Promise<{ isGuardianMismatch: boolean; isAuthExpired: boolean }> {
-  const { err, bridge, isLiveMode, todayIso } = params;
-  if (err instanceof AulaGuardianMismatchError) {
-    if (!isLiveMode) {
-      await bridge.logoutAulaAndWipeSession().catch(() => undefined);
-    }
-    params.setNeedsReauth(false);
-    params.setBannerError(GUARDIAN_MISMATCH_GUIDANCE);
-    params.updateState((prev) => ({
-      ...prev,
-      session: !isLiveMode
-        ? { ...prev.session, connected: false }
-        : prev.session,
-      diagnostics: {
-        ...prev.diagnostics,
-        lastError: GUARDIAN_MISMATCH_GUIDANCE,
-        logLines: [
-          `[${todayIso}] Fejl: MitID-værge matcher ikke Taskero-konto`,
-          ...prev.diagnostics.logLines,
-        ].slice(0, 20),
-      },
-    }));
-    return { isGuardianMismatch: true, isAuthExpired: false };
-  }
-
+}): Promise<{ isAuthExpired: boolean }> {
+  const { err, todayIso } = params;
   const msg = err instanceof Error ? err.message : String(err);
   const expired = isAulaAuthExpiredError(err);
   if (expired) {
@@ -68,14 +38,14 @@ export async function handleAulaSyncFailure(params: {
       ].slice(0, 20),
     },
   }));
-  return { isGuardianMismatch: false, isAuthExpired: expired };
+  return { isAuthExpired: expired };
 }
 
 export async function runSyncPreChecks(params: {
-  acct: TaskeroAccountController;
+  acct?: TaskeroAccountController;
   bridge: TaskeroBridge;
   isLiveMode: boolean;
-  requireEntitlement: () => boolean;
+  requireEntitlement?: () => boolean;
   setBannerError: (msg: string | null) => void;
   setNeedsReauth: (v: boolean) => void;
   setTab: (tab: "overblik" | "aula" | "kalender" | "privatliv") => void;
@@ -83,20 +53,6 @@ export async function runSyncPreChecks(params: {
   missingSessionMsg: string;
 }): Promise<boolean> {
   params.setBannerError(null);
-  if (!params.requireEntitlement()) return false;
-  if (
-    params.acct.account &&
-    Date.now() - params.acct.account.checkedAtMs > 300_000
-  ) {
-    const refreshed = await params.acct.refresh();
-    if (!isAccountEntitled(refreshed)) {
-      params.acct.setDemoPreview(false);
-      params.setBannerError(
-        "Din prøveadgang er udløbet. Forny på taskero.dk for at synkronisere.",
-      );
-      return false;
-    }
-  }
   const session = await params.bridge.getAulaSessionStatus();
   if (!session.connected) {
     if (params.isLiveMode) {
@@ -117,7 +73,7 @@ export async function runLoginMitIdFlow(params: {
   bridge: TaskeroBridge;
   todayIso: string;
   isLiveMode: () => boolean;
-  requireEntitlement: () => boolean;
+  requireEntitlement?: () => boolean;
   withForegroundSync: <T>(fn: () => Promise<T>) => Promise<T>;
   runSyncWithState: () => Promise<TaskeroAppState>;
   setNeedsReauth: (v: boolean) => void;
@@ -126,7 +82,6 @@ export async function runLoginMitIdFlow(params: {
   setLoginSuccessNotice: (msg: string | null) => void;
   updateState: (updater: (prev: TaskeroAppState) => TaskeroAppState) => void;
 }): Promise<void> {
-  if (!params.requireEntitlement()) return;
   const res = await params.bridge.startAulaMitIdLogin(params.authMode);
   if (!res.ok) throw new Error(res.error ?? "MitID-login blev annulleret");
   params.setNeedsReauth(false);
@@ -140,7 +95,7 @@ export async function runLoginMitIdFlow(params: {
     );
     setTimeout(() => params.setLoginSuccessNotice(null), 7000);
   } catch (err) {
-    const failure = await handleAulaSyncFailure({
+    await handleAulaSyncFailure({
       err,
       bridge: params.bridge,
       isLiveMode: params.isLiveMode(),
@@ -149,7 +104,6 @@ export async function runLoginMitIdFlow(params: {
       setBannerError: params.setBannerError,
       updateState: params.updateState,
     });
-    if (failure.isGuardianMismatch) return;
     throw err;
   }
 }

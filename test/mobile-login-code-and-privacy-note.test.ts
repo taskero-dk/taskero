@@ -8,9 +8,9 @@ import {
   requestMobileLoginCode,
 } from "../src/auth/taskero-login-code-api.ts";
 import * as nb from "../src/bridge/native-bridge.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
 import { BetaSnapshotPromptModal } from "../src/components/BetaSnapshotPromptModal.tsx";
 import { MobileLoginCodeCard } from "../src/components/MobileLoginCodeCard.tsx";
+import { OptionalAccountAuthPanel } from "../src/components/OptionalAccountAuthPanel.tsx";
 import { PrivacyAndEngineTab } from "../src/components/PrivacyAndEngineTab.tsx";
 import type { TaskeroAccountState } from "../src/types.ts";
 import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
@@ -93,23 +93,18 @@ describe("Mobile 6-digit login code API/UI & always-on privacy notes", () => {
   });
 
   it("renders iOS login-code button + MobileLoginCodeCard steps without forbidden tokens", () => {
-    const gateHtml = renderToString(
-      h(AccountGateScreen, {
-        account: null,
-        isEntitled: false,
+    const panelHtml = renderToString(
+      h(OptionalAccountAuthPanel, {
         isIos: true,
         initialAuthView: "password",
         busy: false,
         error: null,
         onLogin: noop,
-        onRefresh: async () => null,
-        onLogout: noop,
         onOpenExternalUrl: noop,
-        onOpenDemoPreview: noop,
       }),
     );
-    expect(gateHtml).toContain("Log ind med 6-cifret kode på mail");
-    expect(gateHtml).not.toContain("taskero.dk");
+    expect(panelHtml).toContain("Log ind med 6-cifret kode på mail");
+    expect(panelHtml).not.toContain("taskero.dk");
 
     const reqHtml = renderToString(
       h(MobileLoginCodeCard, {
@@ -173,7 +168,6 @@ describe("Mobile 6-digit login code API/UI & always-on privacy notes", () => {
         diagnostics: demo.diagnostics,
         onRefreshAccount: noop,
         onLogoutAccount: noop,
-        onOpenAccountGate: () => undefined,
         onLoginMitId: noop,
         onSyncNow: noop,
         onLogout: noop,

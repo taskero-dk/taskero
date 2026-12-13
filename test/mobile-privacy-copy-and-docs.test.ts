@@ -3,15 +3,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildDemoState } from "../src/aula/demo-fixtures.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
 import { BetaWelcomeModal } from "../src/components/BetaWelcomeModal.tsx";
 import { IosEngineStatusCard } from "../src/components/IosEngineStatusCard.tsx";
 import { LocalGemmaCard } from "../src/components/LocalGemmaCard.tsx";
 import { NoiseLearningCard } from "../src/components/NoiseLearningCard.tsx";
+import { OptionalAccountAuthPanel } from "../src/components/OptionalAccountAuthPanel.tsx";
 import { PrivacyAndEngineTab } from "../src/components/PrivacyAndEngineTab.tsx";
-import { SchoolPioneerCard } from "../src/components/SchoolPioneerCard.tsx";
 import type { TaskeroAccountState } from "../src/types.ts";
 import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
 
@@ -33,51 +32,23 @@ function mkAccount(): TaskeroAccountState {
 }
 
 describe("Locked anonymization, qualified privacy/OSS copy & governance docs", () => {
-  it("locks SchoolPioneerCard anonymization ON and qualifies copy across mobile components", () => {
-    const pioneerHtml = renderToString(
-      h(SchoolPioneerCard, {
-        pioneer: {
-          schoolCode: "101003",
-          schoolName: "Nyboder Skole",
-          status: "active",
-          compliance: "on_track",
-          claimedAt: "2026-11-19T12:00:00.000Z",
-          expiresAt: "2027-07-31T23:59:59.000Z",
-          lastFullFeedbackAt: null,
-          nextFeedbackDueAt: "2026-12-04T12:00:00.000Z",
-          fullFeedbackCount: 1,
-          daysUntilDue: 4,
-          daysOverdue: 0,
-        },
-        mode: "live",
-        variant: "full",
-        onSendWeeklyFeedback: vi.fn(async () => ({ ok: true })),
-      }),
-    );
-    expect(pioneerHtml).toContain("Fast tryghedsgaranti");
-    expect(pioneerHtml).not.toContain('type="checkbox"');
-
+  it("qualifies zero-bytes privacy copy across mobile components and hides external links on iOS", () => {
     const { bridge } = createFakeAulaBridge();
     const state = buildDemoState("2026-11-26");
 
-    const gateIosHtml = renderToString(
-      h(AccountGateScreen, {
-        account: null,
-        isEntitled: false,
+    const authIosHtml = renderToString(
+      h(OptionalAccountAuthPanel, {
         isIos: true,
         busy: false,
         error: null,
         onLogin: async () => {},
-        onRefresh: async () => null,
-        onLogout: async () => {},
         onOpenExternalUrl: () => {},
-        onOpenDemoPreview: () => {},
       }),
     );
-    expect(gateIosHtml).toContain(
-      "0 bytes Aula-data i skyen ved almindelig brug — kun valgfri anonymiseret fejlrapportering",
+    expect(authIosHtml).toContain(
+      "0 bytes Aula-data i skyen ved almindelig brug - kun valgfri anonymiseret fejlrapportering",
     );
-    expect(gateIosHtml).not.toContain("taskero.dk");
+    expect(authIosHtml).not.toContain("taskero.dk");
 
     const welcomeHtml = renderToString(
       h(BetaWelcomeModal, {
@@ -136,7 +107,6 @@ describe("Locked anonymization, qualified privacy/OSS copy & governance docs", (
         diagnostics: state.diagnostics,
         onRefreshAccount: async () => {},
         onLogoutAccount: async () => {},
-        onOpenAccountGate: () => {},
         onLoginMitId: async () => {},
         onSyncNow: () => {},
         onLogout: async () => {},

@@ -120,42 +120,34 @@ describe("Build 39 BetaSnapshotPromptModal interaction & PrivacyAndEngineTab car
     }
   });
 
-  it("renders non-collapsed Beta-feedback card for Beta Founders and hides it for Skole-pioner", () => {
+  it("renders non-collapsed Beta-feedback card for Beta Founders and hides it for regular/no account", () => {
     const { bridge } = createFakeAulaBridge();
     const baseAcct = {
       email: "b@taskero.dk",
       active: true,
-      expiresAt: "2027-07-31",
+      expiresAt: "2099-12-31",
       isBetaFounder: true,
-      schoolPioneer: null,
     } as unknown as TaskeroAccountState;
-    const pioneerAcct = {
-      ...baseAcct,
-      schoolPioneer: {
-        schoolCode: "101003",
-        schoolName: "Nyboder Skole",
-        compliance: "on_track",
-        expiresAt: "2027-07-31",
-        nextFeedbackDueAt: "2026-12-04",
-        fullFeedbackCount: 0,
-      },
+    const regularAcct = {
+      email: "r@taskero.dk",
+      active: true,
+      expiresAt: "2099-12-31",
+      isBetaFounder: false,
     } as unknown as TaskeroAccountState;
     const renderTab = (account: TaskeroAccountState | null) =>
       renderToString(
         h(PrivacyAndEngineTab, {
           bridge,
           account,
-          isEntitled: Boolean(account),
           mode: "live",
           session: DEMO.session,
           childrenCount: 2,
           diagnostics: DEMO.diagnostics,
           onOpenBetaSnapshotPrompt: noop,
-          onSendWeeklyPioneerFeedback: async () => ({ ok: true }),
         } as unknown as Parameters<typeof PrivacyAndEngineTab>[0]),
       );
     expect(renderTab(baseAcct)).toContain("Beta-feedback · 1 tryk");
-    expect(renderTab(pioneerAcct)).not.toContain("Beta-feedback · 1 tryk");
-    expect(renderTab(pioneerAcct)).toContain("Skole-pioner · Nyboder Skole");
+    expect(renderTab(regularAcct)).not.toContain("Beta-feedback · 1 tryk");
+    expect(renderTab(null)).not.toContain("Beta-feedback · 1 tryk");
   });
 });

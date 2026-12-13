@@ -10,7 +10,7 @@ export interface BetaSnapshotPromptModalProps {
   open: boolean;
   state?: TaskeroAppState | null;
   todayIso?: string;
-  reasonCode?: "benchmark_capture" | "weekly_pioneer_feedback";
+  reasonCode?: "benchmark_capture";
   initialNote?: string;
   badgeLabel?: string;
   heading?: string;
@@ -91,8 +91,8 @@ export function BetaSnapshotPromptModal({
             </h2>
             <p class="mt-0.5 text-xs text-ink-muted">
               Del et anonymiseret udtræk af synk og komme/gå-status (skrubbede
-              ugeplaner, opslag, tråde, bilagsudsnit og støjfilter). Gemmes i
-              maks. 60 dage og kan slettes fra din konto.
+              ugeplaner, opslag, tråde, bilagsudsnit og støjfilter). Kræver
+              ingen konto og slettes automatisk efter maks. 60 dage.
             </p>
           </div>
           <button

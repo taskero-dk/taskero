@@ -212,9 +212,7 @@ export function useNoiseAndFeedback({
     }
     const { learnedRuleLabel, nextProfile } = applyLocalNoiseMark(action);
     const canAutoShare =
-      autoShareNoiseRef.current &&
-      Boolean(accountToken) &&
-      !quickFlaggedIds.includes(action.id);
+      autoShareNoiseRef.current && !quickFlaggedIds.includes(action.id);
     lastNoiseRef.current = {
       action,
       learnedRuleLabel,
@@ -363,22 +361,6 @@ export function useNoiseAndFeedback({
         anonymize,
         reasonCode: "benchmark_capture",
         excludePrivate,
-        note,
-        onRefreshAccount,
-      }),
-    handleSendWeeklyPioneerFeedback: (
-      _anonymize: boolean,
-      note?: string,
-      _excludePrivate = true,
-    ) =>
-      sendBetaBundleReport({
-        bridge,
-        state,
-        todayIso,
-        accountToken,
-        anonymize: true,
-        reasonCode: "weekly_pioneer_feedback",
-        excludePrivate: true,
         note,
         onRefreshAccount,
       }),

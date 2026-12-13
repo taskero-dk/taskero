@@ -191,7 +191,6 @@ describe("Holdsport UI integration (Papir & Ler, zero em-dashes)", () => {
         diagnostics: base.diagnostics,
         onRefreshAccount: vi.fn(async () => undefined),
         onLogoutAccount: vi.fn(async () => undefined),
-        onOpenAccountGate: vi.fn(),
         onLoginMitId: vi.fn(async () => undefined),
         onSyncNow: vi.fn(),
         onLogout: vi.fn(async () => undefined),

@@ -65,7 +65,6 @@ describe("Beta / Skole-Pioner welcome pop-up & missed-action reporting", () => {
     const regularAcct = makeAccount({
       email: "normal@example.dk",
       isBetaFounder: false,
-      schoolPioneer: null,
     });
 
     expect(isBetaOrPioneerAccount(betaAcct)).toBe(true);
@@ -80,32 +79,15 @@ describe("Beta / Skole-Pioner welcome pop-up & missed-action reporting", () => {
     );
     expect(shouldAutoShowBetaWelcome(betaAcct, false, storage)).toBe(false);
 
-    const pioneerAcct = makeAccount({
-      isBetaFounder: false,
-      schoolPioneer: {
-        schoolCode: "123456",
-        schoolName: "Søndervangskolen",
-        status: "active",
-        compliance: "on_track",
-        claimedAt: "2026-11-27T00:00:00.000Z",
-        expiresAt: "2027-07-31T23:59:59.000Z",
-        lastFullFeedbackAt: null,
-        nextFeedbackDueAt: "2026-12-04T00:00:00.000Z",
-        fullFeedbackCount: 0,
-        daysUntilDue: 5,
-        daysOverdue: 0,
-      },
-    });
-    expect(shouldAutoShowBetaWelcome(pioneerAcct, false, storage)).toBe(false);
     const modalText = collectText(
       h(BetaWelcomeModal, {
         open: true,
-        account: pioneerAcct,
+        account: betaAcct,
         onClose: () => undefined,
         onOpenMissedReport: () => undefined,
       }),
     );
-    expect(modalText).toContain("Skole-pioner · Søndervangskolen");
+    expect(modalText).toContain("Taskero · Tak for din hjælp");
     expect(modalText).toContain("Tusind tak");
     expect(modalText).toContain(
       "Husk: Taskero er ikke en erstatning for lærernes ugeplaner og beskeder i Aula, men en daglig hjælper til at huske det meste i hverdagen.",
@@ -128,39 +110,14 @@ describe("Beta / Skole-Pioner welcome pop-up & missed-action reporting", () => {
       setItem: (k: string, v: string) => void store.set(k, v),
     };
     const betaAcct = makeAccount();
-    const pioneerAcct = makeAccount({
-      isBetaFounder: false,
-      schoolPioneer: {
-        schoolCode: "123456",
-        schoolName: "Søndervangskolen",
-        status: "active",
-        compliance: "on_track",
-        claimedAt: "2026-11-27T00:00:00.000Z",
-        expiresAt: "2027-07-31T23:59:59.000Z",
-        lastFullFeedbackAt: null,
-        nextFeedbackDueAt: "2026-12-04T00:00:00.000Z",
-        fullFeedbackCount: 0,
-        daysUntilDue: 5,
-        daysOverdue: 0,
-      },
-    });
     const regularAcct = makeAccount({
       isBetaFounder: false,
-      schoolPioneer: null,
     });
 
     expect(
       shouldOpenBetaWelcomeAfterSync({
         account: betaAcct,
         demoPreview: false,
-        storage,
-      }),
-    ).toBe(true);
-    expect(
-      shouldOpenBetaWelcomeAfterSync({
-        account: pioneerAcct,
-        demoPreview: false,
-        automatic: false,
         storage,
       }),
     ).toBe(true);

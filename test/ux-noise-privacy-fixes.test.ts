@@ -232,16 +232,12 @@ describe("UX Noise, Privacy & Local AI P0/P1/P2 fixes", () => {
       h(DeleteAccountButtonAndModal, {
         email: "nanna@eksempel.dk",
         defaultOpen: true,
-        error: "Opsig først via kundeportalen.",
-        customerPortalUrl: "https://taskero.lemonsqueezy.com/billing/123",
-        onOpenExternalUrl: vi.fn(),
+        error: "Kunne ikke slette kontoen lige nu.",
         onDeleteAccount: async () => false,
       }),
     );
-    expect(deleteHtml).toContain(
-      "https://taskero.lemonsqueezy.com/billing/123",
-    );
-    expect(deleteHtml).toContain("Åbn kundeportal for at opsige abonnement");
+    expect(deleteHtml).toContain("Kunne ikke slette kontoen lige nu.");
+    expect(deleteHtml).not.toMatch(/lemon\s*squeezy|abonnement|kundeportal/i);
     expect(deleteHtml).toContain("Annuller");
   });
 

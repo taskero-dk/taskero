@@ -4,8 +4,8 @@ import { renderToString } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import * as api from "../src/auth/taskero-account-api.ts";
 import * as nb from "../src/bridge/native-bridge.ts";
-import { AccountGateScreen } from "../src/components/AccountGateScreen.tsx";
 import { MobilePasswordResetCard } from "../src/components/MobilePasswordResetCard.tsx";
+import { TaskeroAccountCard } from "../src/components/TaskeroAccountCard.tsx";
 import type { TaskeroAccountState } from "../src/types.ts";
 import { isAccountEntitled } from "../src/useTaskeroAccount.ts";
 
@@ -60,7 +60,7 @@ describe("Mobile password reset & mustChangePassword flow", () => {
     const logged = await api.loginTaskeroAccount(bridge, "P@E.dk", "Tmp1", NOW);
     expect(bodyOf(reqs[0]).supportsPasswordChange).toBe(true);
     expect(logged.mustChangePassword).toBe(true);
-    expect(isAccountEntitled(logged, NOW)).toBe(false);
+    expect(isAccountEntitled(logged, NOW)).toBe(true);
 
     const next = await chg(bridge, logged, "Tmp1", "Nyt99999");
     expect(reqs[1]?.url).toBe("https://taskero.dk/api/auth/password");
@@ -105,25 +105,23 @@ describe("Mobile password reset & mustChangePassword flow", () => {
   });
 
   it("renders Glemt adgangskode?, must_change takeover, and MobilePasswordResetCard flows", () => {
-    const gate = (account: TaskeroAccountState | null) =>
+    const card = (account: TaskeroAccountState | null) =>
       renderToString(
-        h(AccountGateScreen, {
+        h(TaskeroAccountCard, {
           account,
-          isEntitled: false,
+          defaultOpen: true,
           initialAuthView: "password",
-          busy: false,
-          error: null,
-          onLogin: noop,
-          onRefresh: async () => null,
-          onLogout: noop,
+          onLoginAccount: noop,
+          onRefreshAccount: async () => undefined,
+          onLogoutAccount: noop,
+          onChangePassword: async () => true,
           onOpenExternalUrl: noop,
-          onOpenDemoPreview: noop,
         }),
       );
-    expect(gate(null)).toContain("Glemt adgangskode?");
-    const gateMust = gate(acct(true));
-    expect(gateMust).toContain("Vælg din egen adgangskode");
-    expect(gateMust).not.toContain("Adgang udløbet");
+    expect(card(null)).toContain("Glemt adgangskode?");
+    const cardMust = card(acct(true));
+    expect(cardMust).toContain("Vælg din egen adgangskode");
+    expect(cardMust).not.toContain("Adgang udløbet");
 
     for (const [extra, toks] of [
       [

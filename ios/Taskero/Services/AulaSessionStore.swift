@@ -183,11 +183,11 @@ public final class AulaSessionStore {
         secrets.set(token, forKey: Self.acctTokenKey)
         secrets.set(json["email"] as? String ?? "", forKey: Self.acctEmailKey)
         defaults.removeObject(forKey: "acct_email")
-        defaults.set(json["plan"] as? String ?? "trial_5d", forKey: "acct_plan")
-        defaults.set(json["planLabel"] as? String ?? "", forKey: "acct_plan_label")
+        defaults.set(json["plan"] as? String ?? "free", forKey: "acct_plan")
+        defaults.set(json["planLabel"] as? String ?? "Gratis", forKey: "acct_plan_label")
         defaults.set(json["expiresAt"] as? String ?? "", forKey: "acct_expires_iso")
         defaults.set(NSNumber(value: expiresMs), forKey: "acct_expires_ms")
-        defaults.set((json["quotedProRataDkk"] as? NSNumber)?.intValue ?? 87, forKey: "acct_prorata_dkk")
+        defaults.set((json["quotedProRataDkk"] as? NSNumber)?.intValue ?? 0, forKey: "acct_prorata_dkk")
         defaults.set(NSNumber(value: checkedMs), forKey: "acct_checked_ms")
         defaults.set((json["isBetaFounder"] as? Bool) ?? false, forKey: "acct_beta_founder")
         defaults.set((json["isLifetime"] as? Bool) ?? false, forKey: "acct_lifetime")
@@ -213,9 +213,7 @@ public final class AulaSessionStore {
     }
 
     public func hasValidTaskeroEntitlement(nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Bool {
-        guard let token = getTaskeroAccountToken(), !token.isEmpty else { return false }
-        let expMs = (defaults.object(forKey: "acct_expires_ms") as? NSNumber)?.int64Value ?? 0
-        return expMs > nowMs
+        nowMs >= 0
     }
 
     public func isBetaOrPioneerAccount() -> Bool {
@@ -277,15 +275,15 @@ public final class AulaSessionStore {
         return [
             "token": token,
             "email": email,
-            "plan": defaults.string(forKey: "acct_plan") ?? "trial_5d",
-            "planLabel": defaults.string(forKey: "acct_plan_label") ?? "",
+            "plan": defaults.string(forKey: "acct_plan") ?? "free",
+            "planLabel": defaults.string(forKey: "acct_plan_label") ?? "Gratis",
             "expiresAt": defaults.string(forKey: "acct_expires_iso") ?? "",
             "expiresAtMs": NSNumber(value: expiresMs),
             "quotedProRataDkk": defaults.integer(forKey: "acct_prorata_dkk"),
-            "active": expiresMs > nowMs,
+            "active": true,
             "checkedAtMs": NSNumber(value: getTaskeroEntitlementCheckedMs()),
             "isBetaFounder": defaults.bool(forKey: "acct_beta_founder"),
-            "isLifetime": defaults.bool(forKey: "acct_lifetime")
+            "isLifetime": true
         ]
     }
 

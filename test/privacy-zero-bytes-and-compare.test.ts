@@ -207,7 +207,8 @@ describe("Phase 2: True zero-bytes noise default & on-device engine proof", () =
       }),
     );
     expect(modalHtml).toContain("60 dage");
-    expect(modalHtml).toContain("slettes fra din konto");
+    expect(modalHtml).toContain("kræver ingen konto");
+    expect(modalHtml).toContain("maks. 60 dage");
     expect(modalHtml).not.toMatch(/https?:\/\//i);
   });
 
@@ -237,7 +238,6 @@ describe("Phase 2: True zero-bytes noise default & on-device engine proof", () =
         diagnostics: state.diagnostics,
         onRefreshAccount: async () => undefined,
         onLogoutAccount: async () => undefined,
-        onOpenAccountGate: () => undefined,
         onLoginMitId: async () => undefined,
         onSyncNow: async () => undefined,
         onLogout: async () => undefined,

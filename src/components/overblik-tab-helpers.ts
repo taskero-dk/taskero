@@ -30,7 +30,6 @@ import type {
   AulaPostItem,
   ChildPresence,
   LunchMenuNote,
-  SchoolPioneerAccountStatus,
   UgeplanDocument,
   UserNoiseProfile,
 } from "../types.ts";
@@ -83,11 +82,6 @@ export interface OverblikTabProps {
   mode?: "demo" | "live";
   isEntitled?: boolean;
   onConnectMitId?: () => void;
-  schoolPioneer?: SchoolPioneerAccountStatus | null;
-  onSendWeeklyPioneerFeedback?: (
-    anonymize: boolean,
-    note?: string,
-  ) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
   onOpenBetaSnapshotPrompt?: () => void;
   holdsport?: HoldsportController;
   manual?: ManualRemindersController;

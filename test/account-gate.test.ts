@@ -109,7 +109,7 @@ describe("taskero-mobile account gate & entitlement sync", () => {
       ),
     ).toBe(true);
 
-    // Offline grace before expiry stays active, and locks after expiry
+    // Offline preservation never locks out an optional free account
     mode = "offline";
     const offlineBefore = await refreshTaskeroEntitlement(
       bridge,
@@ -123,13 +123,16 @@ describe("taskero-mobile account gate & entitlement sync", () => {
       loggedIn,
       Date.parse("2026-12-02T00:00:00.000Z"),
     );
-    expect(offlineAfter?.active).toBe(false);
+    expect(offlineAfter?.active).toBe(true);
 
-    // Server returning active: false locks account immediately (expiresAtMs = 0)
+    // 1B+2C: legacy active:false / past trial date never locks out free accounts
     mode = "expired";
-    const locked = await refreshTaskeroEntitlement(bridge, loggedIn, nowMs);
-    expect(locked?.active).toBe(false);
-    expect(locked?.expiresAtMs).toBe(0);
+    const refreshedFree = await refreshTaskeroEntitlement(
+      bridge,
+      loggedIn,
+      nowMs,
+    );
+    expect(refreshedFree?.active).toBe(true);
 
     // Server returning 401 wipes stored account completely
     mode = "unauthorized";
@@ -141,7 +144,7 @@ describe("taskero-mobile account gate & entitlement sync", () => {
     expect(getStored()).toBeNull();
   });
 
-  it("preserves Beta Founder unlimited and time-limited entitlement flags", async () => {
+  it("preserves Beta Founder flags on optional free accounts without expiry lock", async () => {
     let lifetime = true;
     const { bridge } = createAccountMockBridge((req) => {
       if (req.url.endsWith("/api/auth/login")) {
@@ -154,13 +157,13 @@ describe("taskero-mobile account gate & entitlement sync", () => {
               active: true,
               userId: "u-bf",
               email: "founder@example.dk",
-              plan: "trial_5d",
-              planLabel: "Beta Founder · Fuld adgang",
+              plan: "free",
+              planLabel: "Gratis",
               expiresAt: lifetime
                 ? "2099-12-31T23:59:59.000Z"
                 : "2027-11-27T23:59:59.000Z",
               daysRemaining: lifetime ? 26000 : 365,
-              quotedProRataDkk: 87,
+              quotedProRataDkk: 0,
               isBetaFounder: true,
               isLifetime: lifetime,
             },
@@ -179,7 +182,7 @@ describe("taskero-mobile account gate & entitlement sync", () => {
     expect(unlimited.active).toBe(true);
     expect(unlimited.isBetaFounder).toBe(true);
     expect(unlimited.isLifetime).toBe(true);
-    expect(unlimited.planLabel).toBe("Beta Founder · Fuld adgang");
+    expect(unlimited.planLabel).toBe("Gratis");
 
     lifetime = false;
     const limited = await loginTaskeroAccount(
@@ -190,7 +193,7 @@ describe("taskero-mobile account gate & entitlement sync", () => {
     );
     expect(limited.active).toBe(true);
     expect(limited.isBetaFounder).toBe(true);
-    expect(limited.isLifetime).toBe(false);
+    expect(limited.isLifetime).toBe(true);
     expect(limited.expiresAt).toBe("2027-11-27T23:59:59.000Z");
   });
 });

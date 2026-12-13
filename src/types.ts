@@ -36,23 +36,6 @@ export interface UserNoiseProfile {
   learnedRules: LearnedNoiseRule[];
 }
 
-export interface SchoolPioneerAccountStatus {
-  schoolCode: string;
-  schoolName: string;
-  postalCode?: string;
-  city?: string;
-  municipality?: string;
-  status: "active" | "verified" | "revoked";
-  compliance: "verified" | "on_track" | "due" | "overdue" | "revoked";
-  claimedAt: string;
-  expiresAt: string;
-  lastFullFeedbackAt: string | null;
-  nextFeedbackDueAt: string;
-  fullFeedbackCount: number;
-  daysUntilDue: number;
-  daysOverdue: number;
-}
-
 export interface TaskeroAccountState {
   token: string;
   email: string;
@@ -60,16 +43,12 @@ export interface TaskeroAccountState {
   planLabel: string;
   expiresAt: string;
   expiresAtMs: number;
-  quotedProRataDkk: number;
+  quotedProRataDkk?: number;
   active: boolean;
   checkedAtMs: number;
   isBetaFounder?: boolean;
   isLifetime?: boolean;
   mustChangePassword?: boolean;
-  householdRole?: "owner" | "partner" | null;
-  householdOwnerEmail?: string | null;
-  canInvitePartner?: boolean;
-  schoolPioneer?: SchoolPioneerAccountStatus | null;
 }
 
 export interface AulaSessionStatus {

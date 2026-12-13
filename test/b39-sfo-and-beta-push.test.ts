@@ -331,23 +331,20 @@ describe("Build 39 SFO statusCode 6/7, benchmark note, beta prompt UI & version"
     expect(modalHtml.match(/type="checkbox"/g)).toBeNull();
 
     const betaAcct = acct();
-    const pioneerAcct = acct({
-      schoolPioneer: { schoolCode: "101003", schoolName: "Nyboder Skole" },
-    });
     expect([
       shouldShowBetaFounderCard(betaAcct),
-      shouldShowBetaFounderCard(pioneerAcct),
       shouldShowBetaFounderCard(acct({ isBetaFounder: false })),
+      shouldShowBetaFounderCard(null),
     ]).toEqual([true, false, false]);
   });
 
-  it("enforces APP_VERSION_CODE === 60, line limits & zero banned Danish copy", () => {
+  it("enforces APP_VERSION_CODE === 61, line limits & zero banned Danish copy", () => {
     expect([
       APP_VERSION,
       APP_VERSION_CODE,
       fbApi.APP_VERSION,
       fbApi.APP_VERSION_CODE,
-    ]).toEqual(["0.3.20-beta", 60, "0.3.20-beta", 60]);
+    ]).toEqual(["0.3.21-beta", 61, "0.3.21-beta", 61]);
     const banned =
       /rolig|hjælp os forbedre|\bassistent|\bstøtter Aula\b|hvis du stadig driller/i;
     const files =
