@@ -26,7 +26,7 @@ Taskero forbinder direkte fra din egen telefon til Aula via MitID, læser ugepla
 
 ## Ingen konto-gate & selv-byg
 
-Appen kræver **ingen Taskero-konto** ved opstart. Brugeren går direkte til lokalt Aula-login, Overblik eller den indbyggede **Demo-familie** (*Emil & Freja*), som kører uden konto og uden netværk. En valgfri gratis e-mailkonto findes kun sammenfoldet under *Indstillinger* til frivillige Android beta-opdateringer.
+Appen kræver **ingen Taskero-konto** ved opstart, og **Android beta-opdateringer (APK + signerede web-pakker) virker automatisk uden konto**. Brugeren går direkte til lokalt Aula-login, Overblik eller den indbyggede **Demo-familie** (*Emil & Freja*), som kører uden konto og uden netværk. En valgfri gratis e-mailkonto findes kun sammenfoldet under *Indstillinger* til eksisterende betatestere (dataeksport/sletning) eller frivillige e-mailopdateringer.
 
 - **Byg web-bundlen & kør tests (Node.js `>= 22`):**
   ```bash
@@ -51,7 +51,7 @@ GitHub Releases i dette repository indeholder **kildekode-tags og SHA-256-kontro
 
 Færdige, signerede udgivelser distribueres gratis via:
 - **Apple App Store (iPhone):** [apps.apple.com/dk/app/taskero/id6840177449](https://apps.apple.com/dk/app/taskero/id6840177449)
-- **[taskero.dk](https://taskero.dk) (Android):** Signeret Android-beta APK med SHA-256-kontrolsum, mens Google Play-godkendelsen kører.
+- **[taskero.dk/beta/apk](https://taskero.dk/beta/apk) (Android, ingen konto):** Direkte 1-kliks download af signeret Android-beta APK med SHA-256-kontrolsum, mens Google Play-godkendelsen kører.
 
 ### Sideload & Google Play Protect (Android beta)
 

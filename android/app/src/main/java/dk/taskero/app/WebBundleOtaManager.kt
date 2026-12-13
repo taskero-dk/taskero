@@ -19,6 +19,19 @@ class WebBundleOtaManager internal constructor(
     private val otaEnabled: Boolean = BuildConfig.ENABLE_BETA_OTA,
     private val publicKeySpkiBase64: String = WebBundleSignatureVerifier.DEFAULT_PUBLIC_KEY_SPKI_BASE64,
     private val emitEvent: (JSONObject) -> Unit = {},
+    private val fetchMetaJson: (url: String, token: String?, userAgent: String) -> String = { url, token, ua ->
+        WebBundleStorage.fetchJsonString(url, token, ua)
+    },
+    private val downloadZip: (
+        url: String,
+        token: String?,
+        userAgent: String,
+        outFile: File,
+        expectedBytes: Long,
+        maxZipBytes: Long,
+    ) -> Unit = { url, token, ua, outFile, expectedBytes, maxZipBytes ->
+        WebBundleStorage.downloadZipToFile(url, token, ua, outFile, expectedBytes, maxZipBytes)
+    },
 ) {
     constructor(
         context: Context,
@@ -204,11 +217,10 @@ class WebBundleOtaManager internal constructor(
             .put("error", if (effectiveState == "error" && lastError != null) lastError else JSONObject.NULL)
     }
 
-    /** Check taskero.dk for a newer signed web bundle and stage it atomically if compatible. */
+    /** Check taskero.dk for a newer signed web bundle and stage it atomically if compatible (account-free). */
     fun checkAndStageUpdate(baseUrlOverride: String? = null): JSONObject {
         if (!otaEnabled) return getStatusJson()
-        val token = tokenProvider()?.trim().orEmpty()
-        if (token.isBlank()) return getStatusJson()
+        val token = tokenProvider()?.trim()?.takeIf { it.isNotBlank() }
 
         val cleanBase = normalizeBaseUrl(baseUrlOverride)
         val metaUrl = "$cleanBase/api/auth/web-bundle-meta"
@@ -223,7 +235,7 @@ class WebBundleOtaManager internal constructor(
 
         return try {
             val ua = "TaskeroAndroid/${installedVersionCodeProvider()}"
-            val json = JSONObject(WebBundleStorage.fetchJsonString(metaUrl, token, ua))
+            val json = JSONObject(fetchMetaJson(metaUrl, token, ua))
             if (!json.optBoolean("available", false)) return markUpToDate()
             val descriptor = WebBundleStorage.parseDescriptor(json) ?: return markUpToDate()
             val installedVc = installedVersionCodeProvider()
@@ -239,8 +251,14 @@ class WebBundleOtaManager internal constructor(
                 return failStatus("Web-opdateringen overskrider tilladt størrelse.")
             }
 
-            val rawPath = json.optString("downloadPath", "/api/auth/web-bundle").trim().ifBlank { "/api/auth/web-bundle" }
-            val dlUrl = if (rawPath.startsWith("https://")) rawPath else "$cleanBase$rawPath"
+            val rawPath = json.optString("downloadPath", "").trim()
+                .ifBlank { json.optString("downloadUrl", "").trim() }
+                .ifBlank { "/api/auth/web-bundle" }
+            val dlUrl = when {
+                rawPath.startsWith("https://") -> rawPath
+                rawPath.startsWith("/") -> "$cleanBase$rawPath"
+                else -> "$cleanBase/$rawPath"
+            }
             if (!OtaSelfUpdater.isAllowedUpdateUrl(dlUrl)) return failStatus("Ikke-godkendt download-URL fra server.")
 
             synchronized(lock) { checkState = "downloading" }
@@ -248,7 +266,7 @@ class WebBundleOtaManager internal constructor(
 
             val zipFile = File(WebBundleStorage.stagingDir(rootDir), "bundle-${descriptor.bundleVersion}.zip")
             try {
-                WebBundleStorage.downloadZipToFile(dlUrl, token, ua, zipFile, descriptor.sizeBytes, MAX_ZIP_BYTES)
+                downloadZip(dlUrl, token, ua, zipFile, descriptor.sizeBytes, MAX_ZIP_BYTES)
                 stageVerifiedZipFile(zipFile, descriptor)
             } finally {
                 zipFile.delete()

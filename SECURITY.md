@@ -30,7 +30,7 @@ Koden i `AulaOAuthPkceClient`, `AulaAuthActivity`, `AulaAuthSheetView` og `src/a
 
 Se [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for oversigt over tredjepartsbiblioteker og -licenser (`skole-parser`, `Preact`, `onnxruntime-android`, `llama.cpp`, Google ML Kit Text Recognition m.fl.).
 
-Færdige signerede udgivelser distribueres gratis i dansk Apple App Store (`id6840177449`) til iPhone samt som signeret Android-beta APK på [taskero.dk](https://taskero.dk) (mens Google Play-godkendelsen kører).
+Færdige signerede udgivelser distribueres gratis i dansk Apple App Store (`id6840177449`) til iPhone samt som direkte, kontofri 1-kliks download af signeret Android-beta APK på [taskero.dk/beta/apk](https://taskero.dk/beta/apk) (mens Google Play-godkendelsen kører). Kontofri APK- og signerede web-pakke-opdateringer kører med `attachAulaToken: false` og uden krav om Taskero-konto.
 
 Finder du en sårbarhed i Taskero (fx token-lækage, redirect-bypass i `AulaHttpBridge`, XSS i `WebView`/`WKWebView` eller sikkerhedsbrist i lokal lagring), bedes du **ikke** poste et offentligt issue med exploit-koden.
 

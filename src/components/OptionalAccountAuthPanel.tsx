@@ -242,9 +242,7 @@ export function OptionalAccountAuthPanel({
         <div class="border-t border-hairline pt-3">
           <button
             type="button"
-            onClick={() =>
-              onOpenExternalUrl("https://taskero.dk/beta-velkommen")
-            }
+            onClick={() => onOpenExternalUrl("https://taskero.dk/#konto")}
             class="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[13px] border border-brand-border bg-brand-tint px-4 py-2.5 text-xs font-semibold text-brand-tint-ink transition active:scale-[0.99]"
           >
             <span>Åbn konto på taskero.dk</span>

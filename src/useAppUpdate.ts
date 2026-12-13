@@ -144,11 +144,11 @@ export function shouldOpenOtaModal(
   return status.availableVersionCode > lastSeenModalCode;
 }
 
-/** Manage in-app Android OTA update checks, downloads, and install prompts. */
+/** Manage account-free in-app Android OTA update checks and browser handoff (Play flavor stays disabled). */
 export function useAppUpdate(
   bridge: TaskeroBridge,
-  isEntitled: boolean,
-  hasToken: boolean,
+  isEntitled = true,
+  _hasToken = false,
 ): AppUpdateController {
   const isAndroid = bridge.isAndroid();
   const isIos = isIosBridge(bridge);
@@ -205,7 +205,6 @@ export function useAppUpdate(
       if (
         !isAndroid ||
         !isEntitled ||
-        !hasToken ||
         silentInFlightRef.current ||
         statusRef.current?.otaEnabled === false
       ) {
@@ -247,7 +246,7 @@ export function useAppUpdate(
         silentInFlightRef.current = false;
       }
     },
-    [applyCheckResult, bridge, hasToken, isAndroid, isEntitled],
+    [applyCheckResult, bridge, isAndroid, isEntitled],
   );
 
   useEffect(() => {
@@ -321,11 +320,11 @@ export function useAppUpdate(
   }, [bridge, isAndroid, runSilentCheck, syncModalState]);
 
   useEffect(() => {
-    if (!isAndroid || !isEntitled || !hasToken) return;
+    if (!isAndroid || !isEntitled) return;
     const isColdStart = !didInitialColdCheckRef.current;
     if (isColdStart) didInitialColdCheckRef.current = true;
     void runSilentCheck(isColdStart);
-  }, [hasToken, isAndroid, isEntitled, runSilentCheck]);
+  }, [isAndroid, isEntitled, runSilentCheck]);
 
   const checkNow = useCallback(async () => {
     if (!isAndroid) return;

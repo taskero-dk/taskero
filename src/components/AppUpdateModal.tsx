@@ -62,9 +62,9 @@ export function AppUpdateModal({
               Hvorfor spørger Android under opdatering?
             </p>
             <p>
-              I lukket beta hentes opdateringer direkte fra taskero.dk og ikke
-              via Google Play Butik. Derfor kan telefonen vise to standardtrin,
-              når du åbner filen i Overførsler / Filer:
+              Denne Android-udgave hentes direkte fra taskero.dk (helt uden
+              konto) og ikke via Google Play Butik. Derfor kan telefonen vise to
+              standardtrin, når du åbner filen i Overførsler / Filer:
             </p>
             <ul class="space-y-1 pl-2">
               <li>

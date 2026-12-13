@@ -161,6 +161,52 @@ describe("taskero-mobile OTA lifecycle, modal throttle & legal footer", () => {
       expect(readFileSync(join(MOBILE_ROOT, "src/App.tsx"), "utf8")).toContain(
         "<AppUpdateModal appUpdate={appUpdate} />",
       );
+
+      // Account-free cold start (hasToken = false) still checks for Android beta updates
+      render(null, root);
+      await flush();
+      store.clear();
+      checkAppUpdate.mockClear();
+      let freeCtrl!: AppUpdateController;
+      const FreeHarness = () => {
+        freeCtrl = useAppUpdate(bridge, true, false);
+        return null;
+      };
+      render(h(FreeHarness, null), root);
+      await flush();
+      expect(checkAppUpdate).toHaveBeenCalledTimes(1);
+      expect(freeCtrl.status?.state).toBe("available");
+      expect(freeCtrl.modalOpen).toBe(true);
+
+      // Play flavor (otaEnabled = false) suppresses checkAppUpdate even with hasToken = false
+      render(null, root);
+      await flush();
+      store.clear();
+      const playCheckSpy = vi.fn(async () => ({
+        ...availNext,
+        otaEnabled: false,
+        state: "idle" as const,
+      }));
+      const playBridge = {
+        ...bridge,
+        getAppUpdateStatus: vi.fn(async () => ({
+          ...availNext,
+          otaEnabled: false,
+          state: "idle" as const,
+          availableVersionCode: null,
+        })),
+        checkAppUpdate: playCheckSpy,
+      };
+      let playCtrl!: AppUpdateController;
+      const PlayHarness = () => {
+        playCtrl = useAppUpdate(playBridge, true, false);
+        return null;
+      };
+      render(h(PlayHarness, null), root);
+      await flush();
+      expect(playCheckSpy).not.toHaveBeenCalled();
+      expect(playCtrl.status?.otaEnabled).toBe(false);
+      expect(playCtrl.modalOpen).toBe(false);
     } finally {
       render(null, root);
       await flush();

@@ -85,9 +85,10 @@ class OtaBackgroundNotifierTest {
     fun `formatOtaNotificationBody preserves calm Danish wording without forbidden phrases`() {
         val body = OtaBackgroundNotifier.formatOtaNotificationBody()
         assertEquals(
-            "Tryk her for at hente seneste forbedringer i Taskero — alle lokale Aula-data og støjregler bevares.",
+            "Tryk her for at hente seneste forbedringer i Taskero - alle lokale Aula-data og støjregler bevares.",
             body
         )
+        assertFalse(body.contains("—"))
         val combined = (OtaBackgroundNotifier.formatOtaNotificationTitle("0.3.15-beta", 31) + "\n" + body).lowercase()
         for (forbidden in listOf("rolig", "hvis du stadig driller", "støtter aula", "hjælp os forbedre")) {
             assertFalse("Unexpected forbidden phrase '$forbidden'", combined.contains(forbidden))

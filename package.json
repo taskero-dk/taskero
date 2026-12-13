@@ -1,7 +1,7 @@
 {
   "name": "taskero",
-  "version": "0.3.21",
-  "description": "100 % gratis, open source (AGPLv3), lokal-først dansk forældreapp til Aula, ugeplaner, Holdsport og skolesedler (Android & iOS)",
+  "version": "0.3.22",
+  "description": "100 % gratis, open source (AGPLv3), lokal-først dansk forældreapp til Aula, ugeplaner, Holdsport, egne husketing og skolesedler (Android & iOS)",
   "license": "AGPL-3.0-or-later",
   "private": true,
   "type": "module",

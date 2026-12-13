@@ -78,7 +78,13 @@ describe("2C optional free account foldout & store compliance", () => {
     expect(androidHtml).toContain("Valgfri Taskero-konto (ikke påkrævet)");
     expect(androidHtml).toContain("Valgfri gratis konto (0 kr.)");
     expect(androidHtml).toContain("Åbn konto på taskero.dk");
-    expect(androidHtml).toContain("Android beta-opdateringer");
+    expect(androidHtml).toContain(
+      "app-opdateringer virker automatisk uden konto",
+    );
+    expect(androidHtml).toContain(
+      "eksisterende betatestere (dataeksport/sletning)",
+    );
+    expect(androidHtml).not.toContain("Android beta-opdateringer");
     expect(androidHtml).not.toContain("5 dage gratis");
     expect(androidHtml).not.toMatch(/abonnement|prøveperiode/i);
 
@@ -153,14 +159,17 @@ describe("2C optional free account foldout & store compliance", () => {
     ).rejects.toThrow("svarer ikke lige nu");
   });
 
-  it("keeps mobile account files free of banned copy and OSS leaks", () => {
+  it("keeps mobile account & update files free of banned copy, em-dashes, and OSS leaks", () => {
     const root = resolve(import.meta.dirname, "..");
     for (const rel of [
       "src/components/OptionalAccountAuthPanel.tsx",
       "src/components/TaskeroAccountCard.tsx",
+      "src/components/AppUpdateCard.tsx",
+      "src/components/AppUpdateModal.tsx",
       "src/auth/taskero-account-api.ts",
     ]) {
       const text = readFileSync(resolve(root, rel), "utf8");
+      expect(text).not.toContain("—");
       expect(text).not.toMatch(/rolig/i);
       expect(text).not.toContain("hvis du stadig driller");
       expect(text).not.toMatch(/\bstøtter Aula\b/);

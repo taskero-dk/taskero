@@ -23,7 +23,7 @@ Tak fordi du vil hjælpe med at gøre hverdagen roligere for danske skole- og b�
 
 ---
 
-## 2. Kort Bidragsaftale (Taskero CLA — hvorfor den findes)
+## 2. Kort Bidragsaftale (Taskero CLA - hvorfor den findes)
 
 Appen er udgivet under **GNU AGPLv3** ([LICENSE](LICENSE)), så kildekoden altid forbliver fri og åben.  
 Apple App Store (og delvist Google Play) tillader imidlertid ikke ren copyleft-distribution af tredjepartskode uden særskilte distributionsrettigheder. For at Taskero lovligt kan medtage dit bidrag i de officielle builds i App Store, Google Play og på `taskero.dk`, beder vi dig bekræfte nedenstående ved din PR:

@@ -23,13 +23,15 @@ class HardeningAndOAuthPkceTest {
         assertFalse(AulaHttpBridge.isAllowedUrl("http://taskero.dk/api/auth/login"))
         assertFalse(AulaHttpBridge.isAllowedUrl("https://taskero.dk.evil.com/api/auth/login"))
 
-        assertTrue(OtaSelfUpdater.isAllowedUpdateUrl("https://taskero.dk/api/auth/app-meta"))
-        assertTrue(OtaSelfUpdater.isAllowedUpdateUrl("https://www.taskero.dk/api/auth/apk"))
-        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://example.workers.dev/api/auth/app-meta"))
-        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://taskero-preview.workers.dev/api/auth/app-meta"))
-        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://workers.dev/api/auth/app-meta"))
-        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("http://taskero.dk/api/auth/app-meta"))
-        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://evil.taskero.dk/api/auth/app-meta"))
+        assertTrue(OtaSelfUpdater.isAllowedUpdateUrl("https://taskero.dk/api/beta-meta"))
+        assertTrue(OtaSelfUpdater.isAllowedUpdateUrl("https://www.taskero.dk/beta/apk"))
+        assertTrue(OtaSelfUpdater.isAllowedUpdateUrl("https://taskero.dk/api/auth/web-bundle-meta"))
+        assertTrue(OtaSelfUpdater.isAllowedUpdateUrl("https://taskero.dk/api/auth/web-bundle"))
+        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://example.workers.dev/api/beta-meta"))
+        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://taskero-preview.workers.dev/api/beta-meta"))
+        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://workers.dev/api/beta-meta"))
+        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("http://taskero.dk/api/beta-meta"))
+        assertFalse(OtaSelfUpdater.isAllowedUpdateUrl("https://evil.taskero.dk/api/beta-meta"))
 
         assertEquals(
             "https://login.aula.dk/simplesaml/step2",

@@ -59,7 +59,7 @@ object OtaBackgroundNotifier {
     }
 
     fun formatOtaNotificationBody(): String =
-        "Tryk her for at hente seneste forbedringer i Taskero — alle lokale Aula-data og støjregler bevares."
+        "Tryk her for at hente seneste forbedringer i Taskero - alle lokale Aula-data og støjregler bevares."
 
     fun maybeCheckInBackground(
         services: TaskeroNativeServices,

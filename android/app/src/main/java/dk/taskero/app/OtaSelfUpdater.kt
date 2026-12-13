@@ -13,22 +13,48 @@ import java.net.URL
 import java.util.Locale
 
 /**
- * Checks Taskero release metadata and opens a short-lived, single-user download ticket
- * in the user's external browser so Android updates without REQUEST_INSTALL_PACKAGES.
+ * Checks public Taskero release metadata (`/api/beta-meta`) without requiring an account
+ * and opens `/beta/apk` in the user's external browser so Android updates without
+ * `REQUEST_INSTALL_PACKAGES`. Strictly disabled (`otaEnabled = false`) on Play flavor.
  */
-class OtaSelfUpdater(
-    private val context: Context,
-    private val store: AulaSessionStore,
+class OtaSelfUpdater internal constructor(
+    private val installedVersionCodeProvider: () -> Int,
+    private val installedVersionNameProvider: () -> String,
+    private val tokenProvider: () -> String?,
     private val otaEnabled: Boolean = BuildConfig.ENABLE_BETA_OTA,
-    private val emitEvent: (JSONObject) -> Unit
+    private val openBrowserUrl: (String) -> Boolean,
+    private val httpFetcher: ((url: String, bearerToken: String?) -> HttpFetchResult)? = null,
+    private val emitEvent: (JSONObject) -> Unit = {},
 ) {
+    internal data class HttpFetchResult(val code: Int, val body: String)
+
     private data class Candidate(
         val versionCode: Int,
         val versionName: String,
         val sizeBytes: Long,
         val uploadedAt: String,
-        val baseUrl: String
+        val baseUrl: String,
+        val downloadUrl: String,
     )
+
+    constructor(
+        context: Context,
+        store: AulaSessionStore,
+        otaEnabled: Boolean = BuildConfig.ENABLE_BETA_OTA,
+        emitEvent: (JSONObject) -> Unit,
+    ) : this(
+        installedVersionCodeProvider = { readInstalledVersionCode(context) },
+        installedVersionNameProvider = { readInstalledVersionName(context) },
+        tokenProvider = { store.getTaskeroAccountToken() },
+        otaEnabled = otaEnabled,
+        openBrowserUrl = { url -> launchExternalBrowser(context, url) },
+        httpFetcher = null,
+        emitEvent = emitEvent,
+    ) {
+        runCatching {
+            File(context.filesDir, OTA_DIR_NAME).takeIf { it.exists() }?.deleteRecursively()
+        }
+    }
 
     companion object {
         const val DEFAULT_API_BASE = "https://taskero.dk"
@@ -42,10 +68,38 @@ class OtaSelfUpdater(
             false
         }
 
+        internal fun buildAuthorizationHeader(token: String?): String? =
+            token?.trim()?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
+
         internal fun shouldRunOtaAction(otaEnabled: Boolean): Boolean = otaEnabled
 
         internal fun resolveEffectiveOtaState(otaEnabled: Boolean, rawState: String): String =
             if (otaEnabled) rawState else "idle"
+
+        private fun readPackageInfo(context: Context): PackageInfo? = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+        } catch (_: Exception) { null }
+
+        private fun readInstalledVersionCode(context: Context): Int {
+            val info = readPackageInfo(context) ?: return 0
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode.toInt()
+            else @Suppress("DEPRECATION") info.versionCode
+        }
+
+        private fun readInstalledVersionName(context: Context): String =
+            readPackageInfo(context)?.versionName ?: "0.0.0"
+
+        private fun launchExternalBrowser(context: Context, targetUrl: String): Boolean = runCatching {
+            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(browserIntent)
+            true
+        }.getOrDefault(false)
     }
 
     @Volatile private var state: String = "idle"
@@ -54,28 +108,9 @@ class OtaSelfUpdater(
     @Volatile private var lastError: String? = null
     @Volatile private var activeConn: HttpURLConnection? = null
 
-    init {
-        runCatching {
-            File(context.filesDir, OTA_DIR_NAME).takeIf { it.exists() }?.deleteRecursively()
-        }
-    }
+    fun installedVersionCode(): Int = installedVersionCodeProvider()
 
-    private fun packageInfo(): PackageInfo? = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(context.packageName, 0)
-        }
-    } catch (_: Exception) { null }
-
-    fun installedVersionCode(): Int {
-        val info = packageInfo() ?: return 0
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode.toInt()
-        else @Suppress("DEPRECATION") info.versionCode
-    }
-
-    fun installedVersionName(): String = packageInfo()?.versionName ?: "0.0.0"
+    fun installedVersionName(): String = installedVersionNameProvider()
 
     private fun normalizeBaseUrl(raw: String?): String {
         val trimmed = raw?.trim()?.trimEnd('/').orEmpty()
@@ -138,13 +173,10 @@ class OtaSelfUpdater(
     fun checkForUpdate(baseUrlOverride: String? = null, fromNotification: Boolean = false): JSONObject {
         if (!shouldRunOtaAction(otaEnabled)) return getStatusJson()
         if (state == "checking") return getStatusJson()
-        val token = store.getTaskeroAccountToken()?.trim().orEmpty()
-        if (token.isBlank()) {
-            return failStatus("Log ind med din Taskero-konto for at tjekke for opdateringer.", fromNotification)
-        }
+        val token = tokenProvider()?.trim()?.takeIf { it.isNotBlank() }
 
         val cleanBase = normalizeBaseUrl(baseUrlOverride)
-        val metaUrl = "$cleanBase/api/auth/app-meta"
+        val metaUrl = "$cleanBase/api/beta-meta"
         if (!isAllowedUpdateUrl(metaUrl)) return failStatus("Ugyldig opdateringsserver.", fromNotification)
 
         activeBaseUrl = cleanBase
@@ -152,28 +184,31 @@ class OtaSelfUpdater(
         state = "checking"
         emitProgress(fromNotification)
 
-        var conn: HttpURLConnection? = null
         return try {
-            conn = openHttpsAllowlisted(metaUrl, "GET", token, 10_000, 20_000)
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                val msg = runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty()
-                throw RuntimeException(msg.ifBlank { "Opdateringstjek fejlede (HTTP $code)" })
+            val res = httpFetcher?.invoke(metaUrl, token) ?: fetchHttpsAllowlisted(metaUrl, token, 10_000, 20_000)
+            if (res.code !in 200..299) {
+                val msg = runCatching { JSONObject(res.body).optString("error") }.getOrNull().orEmpty()
+                throw RuntimeException(msg.ifBlank { "Opdateringstjek fejlede (HTTP ${res.code})" })
             }
 
-            val json = JSONObject(body)
+            val json = JSONObject(res.body)
             val remoteCode = json.optInt("versionCode", 0)
             val remoteName = json.optString("versionName", "").trim().ifBlank { "0.0.0" }
             val sizeBytes = json.optLong("sizeBytes", 0L)
             val uploadedAt = json.optString("uploadedAt", "").trim()
-            val rawPath = json.optString("downloadPath", "/api/auth/apk").trim().ifBlank { "/api/auth/apk" }
-            val downloadUrl = if (rawPath.startsWith("https://")) rawPath else "$cleanBase$rawPath"
+                .ifBlank { json.optString("updatedAt", "").trim() }
+            val rawPath = json.optString("downloadUrl", "").trim()
+                .ifBlank { json.optString("downloadPath", "").trim() }
+                .ifBlank { "/beta/apk" }
+            val downloadUrl = when {
+                rawPath.startsWith("https://") -> rawPath
+                rawPath.startsWith("/") -> "$cleanBase$rawPath"
+                else -> "$cleanBase/$rawPath"
+            }
             if (!isAllowedUpdateUrl(downloadUrl)) throw RuntimeException("Ikke-godkendt download-URL fra server.")
 
             if (remoteCode > installedVersionCode()) {
-                candidate = Candidate(remoteCode, remoteName, sizeBytes, uploadedAt, cleanBase)
+                candidate = Candidate(remoteCode, remoteName, sizeBytes, uploadedAt, cleanBase, downloadUrl)
                 state = "available"
             } else {
                 candidate = null
@@ -185,7 +220,6 @@ class OtaSelfUpdater(
             failStatus(err.message ?: "Kunne ikke tjekke for opdateringer.", fromNotification)
         } finally {
             activeConn = null
-            conn?.disconnect()
         }
     }
 
@@ -201,92 +235,55 @@ class OtaSelfUpdater(
             candidate
         } ?: return getStatusJson()
 
-        val token = store.getTaskeroAccountToken()?.trim().orEmpty()
-        if (token.isBlank()) return failStatus("Log ind med din Taskero-konto for at hente opdateringen.")
-
         val cleanBase = normalizeBaseUrl(activeCand.baseUrl)
-        val ticketUrl = "$cleanBase/api/auth/apk-ticket"
-        if (!isAllowedUpdateUrl(ticketUrl)) return failStatus("Ugyldig opdateringsserver.")
+        val targetUrl = activeCand.downloadUrl.trim().ifBlank { "$cleanBase/beta/apk" }
+        if (!isAllowedUpdateUrl(targetUrl)) return failStatus("Ikke-tilladt download-URL fra server.")
 
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = openHttpsAllowlisted(ticketUrl, "POST", token, 10_000, 20_000)
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val launched = runCatching { openBrowserUrl(targetUrl) }.getOrDefault(false)
+        if (!launched) return failStatus("Kunne ikke åbne browseren til opdateringen.")
 
-            val targetUrl = when {
-                code == 404 -> "$cleanBase/#gratis"
-                code in 200..299 -> {
-                    val rawUrl = JSONObject(body).optString("downloadUrl", "").trim()
-                    if (rawUrl.isBlank()) throw RuntimeException("Serveren returnerede intet download-link.")
-                    if (rawUrl.startsWith("/")) "$cleanBase$rawUrl" else rawUrl
-                }
-                else -> {
-                    val msg = runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty()
-                    throw RuntimeException(msg.ifBlank { "Kunne ikke åbne opdatering (HTTP $code)" })
-                }
-            }
-
-            if (!isAllowedUpdateUrl(targetUrl)) throw SecurityException("Ikke-tilladt download-URL fra server.")
-
-            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val launched = runCatching {
-                context.startActivity(browserIntent)
-                true
-            }.getOrDefault(false)
-            if (!launched) return failStatus("Kunne ikke åbne browseren til opdateringen.")
-
-            lastError = null
-            state = "browser_opened"
-            emitProgress()
-            getStatusJson()
-        } catch (err: Exception) {
-            failStatus(err.message ?: "Kunne ikke åbne opdateringen i browseren.")
-        } finally {
-            activeConn = null
-            conn?.disconnect()
-        }
+        lastError = null
+        state = "browser_opened"
+        emitProgress()
+        return getStatusJson()
     }
 
-    private fun openHttpsAllowlisted(
+    private fun fetchHttpsAllowlisted(
         rawUrl: String,
-        method: String,
-        bearerToken: String,
+        bearerToken: String?,
         connectMs: Int,
-        readMs: Int
-    ): HttpURLConnection {
+        readMs: Int,
+    ): HttpFetchResult {
         var current = rawUrl
+        val authHeader = buildAuthorizationHeader(bearerToken)
         for (hop in 0..5) {
             if (!isAllowedUpdateUrl(current)) throw SecurityException("Ikke-tilladt opdaterings-URL")
             val parsed = URL(current)
             val conn = (parsed.openConnection() as HttpURLConnection).apply {
-                requestMethod = method
+                requestMethod = "GET"
                 instanceFollowRedirects = false
                 connectTimeout = connectMs
                 readTimeout = readMs
-                setRequestProperty("Authorization", "Bearer $bearerToken")
+                authHeader?.let { setRequestProperty("Authorization", it) }
                 setRequestProperty("Accept", "application/json")
-                if (method == "POST") {
-                    val bodyBytes = "{}".toByteArray(Charsets.UTF_8)
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setFixedLengthStreamingMode(bodyBytes.size)
-                    outputStream.use { it.write(bodyBytes) }
-                }
+                setRequestProperty("User-Agent", "TaskeroAndroid/${installedVersionCode()}")
             }
             activeConn = conn
-            val code = conn.responseCode
-            val canRedirect = code in listOf(307, 308) || (method == "GET" && code in listOf(301, 302, 303))
-            if (canRedirect) {
-                val loc = conn.getHeaderField("Location")
+            try {
+                val code = conn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = conn.getHeaderField("Location")
+                    if (loc.isNullOrBlank()) throw RuntimeException("Tom redirect fra server")
+                    current = URL(parsed, loc).toString()
+                    continue
+                }
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                return HttpFetchResult(code, body)
+            } finally {
+                activeConn = null
                 conn.disconnect()
-                if (loc.isNullOrBlank()) throw RuntimeException("Tom redirect fra server")
-                current = URL(parsed, loc).toString()
-                continue
             }
-            return conn
         }
         throw RuntimeException("For mange redirects under opdatering")
     }

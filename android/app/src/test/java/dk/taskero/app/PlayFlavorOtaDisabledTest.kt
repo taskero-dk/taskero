@@ -50,15 +50,16 @@ class PlayFlavorOtaDisabledTest {
         try {
             val mgr = WebBundleOtaManager(
                 rootDir = tmpDir,
-                installedVersionCodeProvider = { 59 },
-                installedVersionNameProvider = { "0.3.19" },
-                tokenProvider = { "tok" },
+                installedVersionCodeProvider = { 61 },
+                installedVersionNameProvider = { "0.3.21" },
+                tokenProvider = { null },
                 otaEnabled = BuildConfig.ENABLE_BETA_OTA,
             )
             assertEquals(BuildConfig.ENABLE_BETA_OTA, mgr.isEnabled())
             if (BuildConfig.DISTRIBUTION_CHANNEL == "play") {
                 assertFalse(mgr.getStatusJson().getBoolean("otaEnabled"))
                 assertFalse(mgr.confirmBoot())
+                assertEquals("idle", mgr.checkAndStageUpdate().getString("state"))
                 assertFalse(OtaBackgroundNotifier.shouldRunWebBundleResumeCheck(0L, 1_765_000_000_000L, false))
             } else {
                 assertTrue(OtaBackgroundNotifier.shouldRunWebBundleResumeCheck(0L, 1_765_000_000_000L, true))

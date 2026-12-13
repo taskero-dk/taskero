@@ -1,6 +1,6 @@
 # Tredjepartslicenser & SDK-oversigt (`Taskero`)
 
-Taskeros mobilapp-kildekode (`apps/taskero-mobile` / `github.com/taskero-dk/taskero`) er udgivet under **GNU Affero General Public License v3.0 eller nyere (`AGPL-3.0-or-later`)** — se [LICENSE](LICENSE) og [TRADEMARK.md](TRADEMARK.md).
+Taskeros mobilapp-kildekode (`apps/taskero-mobile` / `github.com/taskero-dk/taskero`) er udgivet under **GNU Affero General Public License v3.0 eller nyere (`AGPL-3.0-or-later`)** - se [LICENSE](LICENSE) og [TRADEMARK.md](TRADEMARK.md).
 
 Denne fil dokumenterer open source-komponenter, model-/ordlistegrundlag og proprietære/platformsspecifikke SDK'er, der indgår i mobilappen på Android og iOS.
 
@@ -24,7 +24,7 @@ Denne fil dokumenterer open source-komponenter, model-/ordlistegrundlag og propr
 | **iOS-platformrammer (`WebKit`, `Vision`, `PDFKit`, `EventKit`, `CoreML`, `CryptoKit`, `WidgetKit`, `FoundationModels`)** | iOS-app, OCR (`Vision` + `PDFKit`) og evt. Apple Intelligence (iOS 26+) | **Apple SDK / systembiblioteker** | **0 tredjeparts Swift packages** (`BigInt` er fjernet) |
 
 > **Bemærk om valgfrie lokale AI-modeller og binære vægte:**
-> Prætrænede binære `.onnx` / `.mlmodelc`-vægte til sætningsgaten samt brugervalgte Gemma 4 / GGUF-modeller (hentet valgfrit fra Hugging Face) ligger uden for OSS-kildekodetræet og er underlagt deres respektive modelvilkår (f.eks. Gemma Terms of Use eller modelkortets MIT/Apache-licens).
+> Prætrænede binære `.onnx` / `.mlmodelc`-vægte til sætningsgaten (`SkoleGateV7`) er udgivet separat under **MIT-licens** på [`https://github.com/taskero-dk/skole-parser/releases/tag/skole-gate-v7`](https://github.com/taskero-dk/skole-parser/releases/tag/skole-gate-v7), mens brugervalgte Gemma 4 / GGUF-modeller (hentet valgfrit fra Hugging Face) ligger uden for OSS-kildekodetræet og er underlagt deres respektive modelvilkår (f.eks. Gemma Terms of Use eller modelkortets MIT/Apache-licens).
 
 ---
 

@@ -32,11 +32,7 @@ import { useTaskeroController } from "./useTaskeroController.ts";
 export function App() {
   const c = useTaskeroController();
   const { state, acct } = c;
-  const appUpdate = useAppUpdate(
-    nativeBridge,
-    true,
-    Boolean(acct.account?.token),
-  );
+  const appUpdate = useAppUpdate(nativeBridge, true);
   const betaPrompt = useBetaFeedbackPrompt({
     bridge: nativeBridge,
     enabled: !acct.loading,

@@ -86,7 +86,6 @@ export function TaskeroAccountCard({
   }, [isPlayChannelProp, resolvedIsIos]);
 
   const isPlayChannel = isPlayChannelProp ?? detectedPlayChannel;
-  const hideBetaApkCopy = resolvedIsIos || isPlayChannel;
   const openExternal =
     onOpenExternalUrl ??
     ((url: string) => void nativeBridge.openExternalUrl(url));
@@ -118,9 +117,10 @@ export function TaskeroAccountCard({
 
       <div class="mt-3 space-y-3 pb-2">
         <p class="rounded-xl border border-hairline bg-tinted px-3 py-2 text-[11px] leading-relaxed text-ink-muted">
-          {hideBetaApkCopy
-            ? "Taskero er 100 % gratis og kræver ingen konto. En valgfri konto bruges kun til frivillige e-mailopdateringer eller eksisterende sessioner."
-            : "Taskero er 100 % gratis og kræver ingen konto. En valgfri konto bruges kun til Android beta-opdateringer før Google Play eller frivillige e-mailopdateringer."}
+          Taskero er 100 % gratis og kræver ingen konto - app-opdateringer
+          virker automatisk uden konto. Den valgfrie konto er kun til
+          eksisterende betatestere (dataeksport/sletning) eller frivillige
+          e-mailopdateringer.
         </p>
 
         {account ? (

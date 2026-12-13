@@ -87,8 +87,8 @@ export function AppUpdateBanner({
             {isOpened
               ? `Åbn filen ${expectedFilename} i Overførsler. Viser Play Protect en advarsel, tryk 'Install anyway' / 'Installer alligevel' (ikke OK).`
               : curCode > 0
-                ? `Du har build ${curCode} · Henter ${expectedFilename} (${mb}) i Chrome — lokale Aula-data bevares.`
-                : `Henter ${expectedFilename} (${mb}) i Chrome — lokale Aula-data bevares.`}
+                ? `Du har build ${curCode} · Henter ${expectedFilename} (${mb}) i Chrome - lokale Aula-data bevares.`
+                : `Henter ${expectedFilename} (${mb}) i Chrome - lokale Aula-data bevares.`}
           </p>
         </div>
 
@@ -193,11 +193,11 @@ export function AppUpdateCard({
             <p>
               Ny version <strong class="text-ink">{availLabel}</strong> ({mb})
               er klar (du har <strong class="text-ink">build {curCode}</strong>)
-              — henter{" "}
+              - henter{" "}
               <code class="tnum rounded bg-tinted px-1.5 py-0.5 text-[11px] font-semibold text-ink">
                 {expectedFilename}
               </code>{" "}
-              via Chrome med din Taskero-konto.
+              direkte i Chrome uden konto.
             </p>
           )}
           {state === "browser_opened" && (
@@ -217,15 +217,16 @@ export function AppUpdateCard({
           )}
 
           <p class="rounded-xl border border-ochre-border bg-ochre-tint px-3 py-2 text-[11px] leading-relaxed text-ink">
-            Opdateringen åbnes i din browser, fordi lukket beta hentes direkte
-            fra taskero.dk og ikke fra Play Butik (alle lokale Aula-data
-            bevares). Slå evt. &apos;Tillad fra denne kilde&apos; til, og hvis
-            Play Protect advarer, tryk &apos;Install anyway&apos; /
-            &apos;Installer alligevel&apos; (ikke OK).
+            Opdateringen åbnes i din browser direkte fra taskero.dk (uden konto
+            og uden Play Butik - alle lokale Aula-data bevares). Slå evt.
+            &apos;Tillad fra denne kilde&apos; til, og hvis Play Protect
+            advarer, tryk &apos;Install anyway&apos; / &apos;Installer
+            alligevel&apos; (ikke OK).
           </p>
           <p class="text-[11px] leading-relaxed text-ink-subtle">
-            Tjekker automatisk ved app-start og lokalt i baggrunden med én
-            låseskærm-besked pr. ny build - 0 Google push eller sporing.
+            App-opdateringer virker automatisk uden konto ved app-start og
+            lokalt i baggrunden med én låseskærm-besked pr. ny build - 0 Google
+            push eller sporing.
           </p>
 
           <WebBundleStatusSection

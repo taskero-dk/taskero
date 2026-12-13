@@ -158,7 +158,10 @@ internal object WebBundleStorage {
         )
     }
 
-    fun fetchJsonString(urlStr: String, token: String, userAgent: String): String {
+    internal fun buildAuthorizationHeader(token: String?): String? =
+        token?.trim()?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
+
+    fun fetchJsonString(urlStr: String, token: String?, userAgent: String): String {
         val conn = openConn(urlStr, token, userAgent, 10_000, 15_000)
         return try {
             val code = conn.responseCode
@@ -176,7 +179,7 @@ internal object WebBundleStorage {
 
     fun downloadZipToFile(
         urlStr: String,
-        token: String,
+        token: String?,
         userAgent: String,
         outFile: File,
         expectedBytes: Long,
@@ -208,7 +211,7 @@ internal object WebBundleStorage {
 
     private fun openConn(
         urlStr: String,
-        token: String,
+        token: String?,
         userAgent: String,
         connectMs: Int,
         readMs: Int,
@@ -217,7 +220,7 @@ internal object WebBundleStorage {
         instanceFollowRedirects = false
         connectTimeout = connectMs
         readTimeout = readMs
-        setRequestProperty("Authorization", "Bearer $token")
+        buildAuthorizationHeader(token)?.let { setRequestProperty("Authorization", it) }
         setRequestProperty("Accept", "application/json, application/zip")
         setRequestProperty("User-Agent", userAgent)
     }
