@@ -20,10 +20,9 @@ export class AulaAuthExpiredError extends Error {
 
 export function isAulaAuthExpiredError(err: unknown): boolean {
   if (err instanceof AulaAuthExpiredError) return true;
-  if (err instanceof Error) {
-    return /sessionen er udløbet|401|403/i.test(err.message);
-  }
-  return false;
+  return (
+    err instanceof Error && /sessionen er udløbet|401|403/i.test(err.message)
+  );
 }
 
 export function inspectAulaHttpResponse(
@@ -34,11 +33,10 @@ export function inspectAulaHttpResponse(
   json: Record<string, unknown> | null;
   warning: string | null;
 } {
-  const fail = (w: string, json: Record<string, unknown> | null = null) => ({
-    ok: false,
-    json,
-    warning: w,
-  });
+  const fail = (
+    warning: string,
+    json: Record<string, unknown> | null = null,
+  ) => ({ ok: false, json, warning });
   if (res.status === 401 || res.status === 403)
     throw new AulaAuthExpiredError();
   if (res.status !== 200)
@@ -199,9 +197,8 @@ export function shouldSkipMenuAttachmentOcr(post: {
       post.thisWeek,
       post.todayIso,
     )
-  ) {
+  )
     return true;
-  }
   return !MENU_CHANGE_CUE_RE.test(`${post.title}\n${post.bodyText}`);
 }
 
@@ -211,7 +208,8 @@ export type AttachmentOcrRunChunk = (chunkParams: {
   sourceLabel: string;
   sourceId?: string;
   child?: string;
-  source: "photo";
+  source: "photo" | "prose";
+  normalizeOcr?: boolean;
   subjectHint?: string;
   publishedDateIso?: string;
   useGemma?: boolean;
@@ -264,9 +262,8 @@ export async function processAttachmentOcr(
       MENU_FILENAME_RE.test(att.name) &&
       (!parentChange ||
         isPastMenuWeek(att.name, params.thisWeek, params.todayIso))
-    ) {
+    )
       continue;
-    }
     let ocr = attCache[att.id];
     if (!ocr && budget > 0) {
       if (att.kind === "image" && uncachedImgs >= imgCap) continue;
@@ -281,13 +278,15 @@ export async function processAttachmentOcr(
     }
     if (!ocr) continue;
     att.ocrText = ocr;
+    const isPdf = att.kind === "pdf";
     const r = await params.runChunk({
       text: ocr,
       weekLabel: params.thisWeek,
       sourceLabel: att.name,
       sourceId: `${sourceKey}#att:${att.id}`,
       child: params.childName,
-      source: "photo",
+      source: isPdf ? "prose" : "photo",
+      ...(isPdf ? { normalizeOcr: true } : {}),
       ...(params.subjectHint ? { subjectHint: params.subjectHint } : {}),
       publishedDateIso: params.pubIso,
       ...(params.isRecent ? {} : { useGemma: false, modelKey: "heuristic" }),

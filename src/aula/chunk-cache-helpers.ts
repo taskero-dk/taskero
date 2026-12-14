@@ -20,6 +20,7 @@ export function buildChunkCacheKey(params: {
   subjectHint?: string | undefined;
   child?: string | undefined;
   source: "prose" | "post" | "photo";
+  normalizeOcr?: boolean | undefined;
   text: string;
 }): string {
   const monthlyOccurrence = resolveRecurringMonthlyWeekday(
@@ -27,8 +28,9 @@ export function buildChunkCacheKey(params: {
     params.todayIso,
   );
   const monthlyTag = monthlyOccurrence ? `|m:${monthlyOccurrence}` : "";
+  const ocrTag = params.normalizeOcr ? "|ocr" : "";
   return hashContent(
-    `v4-b${params.versionCode}|${params.modelKey}|${params.anchorDateIso}${monthlyTag}|${params.subjectHint ?? ""}|${params.child ?? ""}|${params.source}|${params.text}`,
+    `v4-b${params.versionCode}|${params.modelKey}|${params.anchorDateIso}${monthlyTag}${ocrTag}|${params.subjectHint ?? ""}|${params.child ?? ""}|${params.source}|${params.text}`,
   );
 }
 
@@ -161,6 +163,7 @@ export function buildChunkCacheHitPayload(params: {
   publishedDateIso?: string;
   sourceId: string;
   source: "prose" | "post" | "photo";
+  normalizeOcr?: boolean;
   charsIn: number;
   prevActionProducedBy?: Record<string, ActionProvenance>;
   useGemma?: boolean;
@@ -179,7 +182,7 @@ export function buildChunkCacheHitPayload(params: {
     params.publishedDateIso,
   );
   const fallbackProv: ActionProvenance =
-    params.source === "photo" ? "ocr" : "heuristic";
+    params.source === "photo" || params.normalizeOcr ? "ocr" : "heuristic";
   const actionProducedBy: Record<string, ActionProvenance> = {};
   for (const a of pruned) {
     const prev = params.prevActionProducedBy?.[a.id];
@@ -216,6 +219,7 @@ export function buildUnusablePhotoPayload(
   key: string,
   sourceId: string,
   charsIn: number,
+  source: "prose" | "post" | "photo" = "photo",
 ): {
   actions: ExtractedAction[];
   cacheHit: false;
@@ -234,7 +238,7 @@ export function buildUnusablePhotoPayload(
     actionProducedBy: {},
     trace: {
       sourceId,
-      source: "photo",
+      source,
       charsIn,
       truncated: false,
       cacheHit: false,

@@ -9,6 +9,7 @@ import {
   isLlmNoiseAction,
   isUsablePhotoOcrText,
   normalizeLlmOutput,
+  normalizeOcrText,
   prepareTextChunks,
   selectActionDenseInput,
 } from "skole-parser";
@@ -73,6 +74,7 @@ export async function extractChunkWithCache(params: {
   sourceId?: string;
   child?: string;
   source: "prose" | "post" | "photo";
+  normalizeOcr?: boolean;
   weekStartIso?: string;
   subjectHint?: string;
   publishedDateIso?: string;
@@ -101,15 +103,27 @@ export async function extractChunkWithCache(params: {
       publishedDateIso: params.publishedDateIso,
       sourceId,
       source: params.source,
+      normalizeOcr: params.normalizeOcr,
       charsIn: params.text.length,
       prevActionProducedBy: params.prevActionProducedBy,
       useGemma: params.useGemma,
     });
   }
-  if (params.source === "photo" && !isUsablePhotoOcrText(params.text)) {
+  if (
+    (params.source === "photo" || params.normalizeOcr) &&
+    !isUsablePhotoOcrText(params.text)
+  ) {
     params.cache[key] = [];
-    return buildUnusablePhotoPayload(key, sourceId, params.text.length);
+    return buildUnusablePhotoPayload(
+      key,
+      sourceId,
+      params.text.length,
+      params.source,
+    );
   }
+  const chunkText = params.normalizeOcr
+    ? normalizeOcrText(params.text)
+    : params.text;
 
   let actions: ExtractedAction[] = [];
   let engine = "Dansk Hybrid-motor";
@@ -125,7 +139,7 @@ export async function extractChunkWithCache(params: {
   const calendarIds = new Set<string>();
   const llmIds = new Set<string>();
   const fallbackProv: ActionProvenance =
-    params.source === "photo" ? "ocr" : "heuristic";
+    params.source === "photo" || params.normalizeOcr ? "ocr" : "heuristic";
   let producedBy: ActionProvenance = fallbackProv;
 
   const canInvokeLlm =
@@ -149,7 +163,7 @@ export async function extractChunkWithCache(params: {
   }
 
   const runHeuristicFallback = () =>
-    extractHeuristicActions(params.text, {
+    extractHeuristicActions(chunkText, {
       today: params.todayIso,
       child: params.child,
       source: params.source,
@@ -169,7 +183,7 @@ export async function extractChunkWithCache(params: {
     const isPhoto = params.source === "photo";
     const prep = isPhoto
       ? null
-      : prepareTextChunks(params.text, {
+      : prepareTextChunks(chunkText, {
           today: anchorDateIso,
           child: params.child,
           kind: params.source === "post" ? "post" : "prose",
@@ -294,7 +308,7 @@ export async function extractChunkWithCache(params: {
     if (params.source !== "photo") {
       const onnxRes = await applyOnnxGateToChunk({
         bridge: params.bridge,
-        text: params.text,
+        text: chunkText,
         heuristicActions: actions,
         options: {
           today: params.todayIso,
@@ -375,9 +389,7 @@ export async function extractChunkWithCache(params: {
           ? "onnx_gate"
           : usedCalendarOnly
             ? "calendar"
-            : params.source === "photo"
-              ? "ocr"
-              : "heuristic"),
+            : fallbackProv),
       actionCount: pruned.length,
     },
   };

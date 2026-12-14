@@ -9,10 +9,12 @@ const NON_STREET_LEAD =
 
 const LEAD_WORD = `(?:(?!(?:${NON_STREET_LEAD})(?![\\p{L}\\d]))(?:(?:[A-ZÆØÅ]\\.[ \\t]*)+[A-ZÆØÅ][\\p{L}'.-]*[\\p{Ll}.][ \\t]+|[A-ZÆØÅ][\\p{L}'.-]*[\\p{Ll}.][ \\t]+))`;
 
-const FLOOR_OR_UNIT =
-  "(?:[ \\t]*,?[ \\t]*(?:[Ss][Tt]\\.(?:[ \\t]*(?:[Tt][Vv]|[Tt][Hh]|[Mm][Ff]))?|\\d+\\.(?:[ \\t]*(?:[Tt][Vv]|[Tt][Hh]|[Mm][Ff]|[Ss][Aa][Ll]\\.?))?(?![\\p{L}\\d])(?![ \\t]*(?:[Jj]anuar|[Ff]ebruar|[Mm]arts|[Aa]pril|[Mm]aj|[Jj]uni|[Jj]uli|[Aa]ugust|[Ss]eptember|[Oo]ktober|[Nn]ovember|[Dd]ecember|[Kk]lasse|[Kk][Ll]\\.?|[Uu]ge)(?![\\p{L}\\d]))))?";
+const ORDINAL_NON_UNIT_WORDS =
+  "(?:[Jj]anuar|[Ff]ebruar|[Mm]arts|[Aa]pril|[Mm]aj|[Jj]uni|[Jj]uli|[Aa]ugust|[Ss]eptember|[Oo]ktober|[Nn]ovember|[Dd]ecember|[Kk]lasse|[Kk][Ll]\\.?|[Uu]ge)(?![\\p{L}\\d])";
 
-const HOUSE_NO = `[ \\t]+\\d+[a-zA-Z]?(?:-\\d+[a-zA-Z]?)?${FLOOR_OR_UNIT}(?![\\p{L}\\d])`;
+const FLOOR_OR_UNIT = `(?:[ \\t]*,?[ \\t]*(?:[Ss][Tt]\\.(?:[ \\t]*(?:[Tt][Vv]|[Tt][Hh]|[Mm][Ff]))?|\\d+\\.(?:[ \\t]*(?:[Tt][Vv]|[Tt][Hh]|[Mm][Ff]|[Ss][Aa][Ll]\\.?))?(?![\\p{L}\\d])(?![ \\t]*${ORDINAL_NON_UNIT_WORDS})))?`;
+
+const HOUSE_NO = `[ \\t]+\\d+[a-zA-Z]?(?:-\\d+[a-zA-Z]?)?(?!(?:[ \\t]*[-–][ \\t]*\\d+)?\\.[ \\t]*${ORDINAL_NON_UNIT_WORDS})${FLOOR_OR_UNIT}(?![\\p{L}\\d])`;
 
 const DANISH_STREET_RE = new RegExp(
   `(?<![\\p{L}\\d])(?:(?:${LEAD_WORD}){0,2}[A-ZÆØÅ][\\p{L}-]*(?:${STREET_SUFFIXES})|(?:${LEAD_WORD}){1,2}(?:${STANDALONE_CAP_SUFFIXES}))${HOUSE_NO}`,

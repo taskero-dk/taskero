@@ -36,6 +36,7 @@ export type SyncRunChunkFn = (chunkParams: {
   sourceId?: string;
   child?: string;
   source: "prose" | "post" | "photo";
+  normalizeOcr?: boolean;
   weekStartIso?: string;
   subjectHint?: string;
   publishedDateIso?: string;
