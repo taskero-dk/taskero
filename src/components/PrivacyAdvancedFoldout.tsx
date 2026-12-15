@@ -16,6 +16,8 @@ interface PrivacyAdvancedFoldoutProps {
   devInfo: DeviceInfo | null;
   diagnostics: SyncDiagnostics;
   onDeviceInfoChange: (info: DeviceInfo) => void;
+  appleIntelligenceSyncEnabled?: boolean;
+  onToggleAppleIntelligenceSync?: (enabled: boolean) => void;
   onOpenSyncReport?: () => void;
   onSendBenchmarkBundle?: (
     anonymize: boolean,
@@ -29,6 +31,8 @@ export function PrivacyAdvancedFoldout({
   devInfo,
   diagnostics,
   onDeviceInfoChange,
+  appleIntelligenceSyncEnabled,
+  onToggleAppleIntelligenceSync,
   onOpenSyncReport,
   onSendBenchmarkBundle,
 }: PrivacyAdvancedFoldoutProps) {
@@ -37,22 +41,27 @@ export function PrivacyAdvancedFoldout({
   const [benchMsg, setBenchMsg] = useState<string | null>(null);
 
   return (
-    <details class="group rounded-2xl border border-hairline bg-tinted p-3 text-ink">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-ink">
+    <details class="group rounded-2xl border border-hairline bg-tinted px-3 py-1.5 text-ink">
+      <summary class="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-ink">
         <span class="font-display tracking-[-0.012em]">
           Avanceret &amp; Beta-værktøjer
         </span>
-        <span class="tnum text-[11px] font-medium text-ink-subtle">
-          Ekstra motorer · Log · Test
+        <span class="flex shrink-0 items-center gap-1.5">
+          <span class="tnum text-[11px] font-medium text-ink-subtle">
+            Ekstra motorer · Log · Test
+          </span>
+          <ChevronDownIcon class="h-4 w-4 shrink-0 text-ink-subtle transition group-open:rotate-180" />
         </span>
       </summary>
 
-      <div class="mt-3 space-y-3">
+      <div class="mt-2 space-y-3 pb-1.5">
         <LocalGemmaCard
           bridge={bridge}
           devInfo={devInfo}
           diagnostics={diagnostics}
           onDeviceInfoChange={onDeviceInfoChange}
+          appleIntelligenceSyncEnabled={appleIntelligenceSyncEnabled}
+          onToggleAppleIntelligenceSync={onToggleAppleIntelligenceSync}
         />
 
         <LocalAiCompareCard bridge={bridge} />

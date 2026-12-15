@@ -9,22 +9,16 @@ final class TaskeroSmokeUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        let demoBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Se interaktiv demo")).firstMatch
-        XCTAssertTrue(demoBtn.waitForExistence(timeout: 20), "Account gate demo button did not load in WKWebView")
+        // Account-free launch (Build 61+): lands directly in Demo Overblik without a login gate
+        let overblikMarker = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Taske (", "Scan seddel")
+        ).firstMatch
+        XCTAssertTrue(overblikMarker.waitForExistence(timeout: 25), "Overblik demo view did not render in WKWebView")
 
         // Apple Guideline 3.1.1 hygiene: external signup/pricing links must stay hidden on iOS
         let extSignupBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Opret på taskero.dk")).firstMatch
         XCTAssertFalse(extSignupBtn.exists)
-        attachScreenshot(name: "01-account-gate.png", app: app)
-
-        demoBtn.tap()
-        let overblikMarker = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Taske (", "Scan seddel")
-        ).firstMatch
-        if !overblikMarker.waitForExistence(timeout: 15), demoBtn.exists && demoBtn.isHittable {
-            demoBtn.tap()
-        }
-        XCTAssertTrue(overblikMarker.waitForExistence(timeout: 20), "Overblik demo view did not render")
+        attachScreenshot(name: "01-overblik-launch.png", app: app)
         attachScreenshot(name: "02-overblik.png", app: app)
 
         let aulaTab = app.buttons.matching(NSPredicate(format: "label == %@", "Aula")).firstMatch
@@ -58,6 +52,10 @@ final class TaskeroSmokeUITests: XCTestCase {
             }
         }
         XCTAssertTrue(settingsMarker.waitForExistence(timeout: 8), "Expected Indstillinger settings content")
+        let delebarnSummary = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Delebarn, samvær")
+        ).firstMatch
+        XCTAssertTrue(delebarnSummary.waitForExistence(timeout: 6), "Expected collapsible Delebarn summary in Indstillinger")
         attachScreenshot(name: "05-mitid-ai.png", app: app)
 
         let overblikTab = app.buttons.matching(NSPredicate(format: "label == %@", "Overblik")).firstMatch

@@ -367,7 +367,15 @@ export async function buildBenchmarkBundlePayloadAsync(params: {
   excludePrivateThreads?: boolean;
   note?: string | null;
 }): Promise<Record<string, unknown>> {
-  const deviceInfo = await getDeviceAndLlmInfoSafe(params.bridge);
+  const rawDeviceInfo = await getDeviceAndLlmInfoSafe(params.bridge);
+  const extDeviceInfo = readExtendedDiagnostics(params.state).deviceInfo;
+  const deviceInfo =
+    rawDeviceInfo?.modelFormat === "foundation-models" &&
+    params.state.appleIntelligenceSyncEnabled !== true &&
+    (extDeviceInfo?.modelFormat === "onnx-gate" ||
+      extDeviceInfo?.modelFormat === "none")
+      ? extDeviceInfo
+      : rawDeviceInfo;
   return buildBenchmarkBundlePayload(
     params.state,
     params.todayIso,

@@ -96,6 +96,9 @@ export function ensureHydratedDefaults(
     ...(typeof raw.forceShowSfoTab === "boolean"
       ? { forceShowSfoTab: raw.forceShowSfoTab }
       : {}),
+    ...(typeof raw.appleIntelligenceSyncEnabled === "boolean"
+      ? { appleIntelligenceSyncEnabled: raw.appleIntelligenceSyncEnabled }
+      : {}),
     ...(isPlainObject(raw.childWeekSchedules)
       ? {
           childWeekSchedules: normalizeChildWeekSchedules(

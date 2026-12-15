@@ -208,34 +208,29 @@ export function classifyAiEngineKind(
 ): AiEngineKind {
   const low = (aiEngine ?? "").toLowerCase();
   if (
-    modelFormat === "foundation-models" ||
     low.includes("apple intelligence") ||
-    low.includes("foundationmodels")
+    low.includes("foundationmodels") ||
+    low.includes("apple-foundation-models")
   ) {
     return "apple_intelligence";
   }
-  if (
-    modelFormat === "litertlm" ||
-    low.includes("litert") ||
-    low.includes("gemma")
-  ) {
+  if (low.includes("litert") || low.includes("gemma")) {
     return "gemma_litert";
   }
-  if (
-    modelFormat === "gguf" ||
-    low.includes(".gguf") ||
-    low.includes("mimir")
-  ) {
+  if (low.includes(".gguf") || low.includes("mimir")) {
     return "gguf";
   }
   if (
-    modelFormat === "onnx-gate" ||
     low.includes("onnx") ||
     low.includes("core ml") ||
     low.includes("coreml")
   ) {
     return "onnx_gate";
   }
+  if (modelFormat === "foundation-models") return "apple_intelligence";
+  if (modelFormat === "litertlm") return "gemma_litert";
+  if (modelFormat === "gguf") return "gguf";
+  if (modelFormat === "onnx-gate") return "onnx_gate";
   if (low.includes("hybrid")) return "hybrid";
   return "unknown";
 }

@@ -18,17 +18,56 @@ import { resolveWeekplanFallback } from "./weekplan-resilience.ts";
 export async function resolveSyncRuntimeConfig(
   bridge: TaskeroBridge,
   isBackground?: boolean,
+  options?: { appleIntelligenceSyncEnabled?: boolean },
 ) {
-  const [devInfo, runtimeDeviceInfo] = await Promise.all([
+  const [devInfo, rawRuntimeDeviceInfo, onnxGateStatus] = await Promise.all([
     bridge.getDeviceInfo(),
     getDeviceAndLlmInfoSafe(bridge),
+    bridge.getOnnxGateStatus
+      ? bridge.getOnnxGateStatus().catch(() => null)
+      : Promise.resolve(null),
   ]);
-  const useGemma = Boolean(devInfo.modelPath);
-  const modelKey = devInfo.modelPath
-    ? devInfo.modelPath.split("/").pop() || "local-llm"
-    : runtimeDeviceInfo?.modelFormat === "onnx-gate"
-      ? "onnx-gate"
-      : "heuristic";
+  const isAppleIntelligencePath = Boolean(
+    devInfo.modelPath?.startsWith("apple-intelligence://") ||
+      devInfo.modelPath === "apple-foundation-models" ||
+      (Boolean(devInfo.modelPath) &&
+        rawRuntimeDeviceInfo?.modelFormat === "foundation-models"),
+  );
+  const useGemma =
+    Boolean(devInfo.modelPath) &&
+    (!isAppleIntelligencePath ||
+      (!isBackground && options?.appleIntelligenceSyncEnabled === true));
+  const onnxGateAvailable =
+    rawRuntimeDeviceInfo?.modelFormat === "onnx-gate" ||
+    onnxGateStatus?.available === true;
+  const onnxGateActive = !useGemma && onnxGateAvailable;
+  const onnxGateBackend: "CoreML" | "CPU" =
+    onnxGateStatus?.backend === "CoreML" ||
+    rawRuntimeDeviceInfo?.backend === "CoreML"
+      ? "CoreML"
+      : "CPU";
+  const modelKey =
+    useGemma && devInfo.modelPath
+      ? devInfo.modelPath.split("/").pop() || "local-llm"
+      : onnxGateActive
+        ? "onnx-gate"
+        : "heuristic";
+  const runtimeDeviceInfo =
+    !useGemma && rawRuntimeDeviceInfo?.modelFormat === "foundation-models"
+      ? onnxGateActive
+        ? {
+            ...rawRuntimeDeviceInfo,
+            activeModelKey: onnxGateStatus?.modelId ?? "skole-gate-da-v7",
+            modelFormat: "onnx-gate" as const,
+            backend: onnxGateBackend,
+          }
+        : {
+            ...rawRuntimeDeviceInfo,
+            activeModelKey: null,
+            modelFormat: "none" as const,
+            backend: "none" as const,
+          }
+      : rawRuntimeDeviceInfo;
   const lowRamBackground = Boolean(
     isBackground &&
       (devInfo.lowMemory === true ||
@@ -42,6 +81,8 @@ export async function resolveSyncRuntimeConfig(
     lowRamBackground,
     canRunLlmNow,
     maxLlmCalls,
+    onnxGateActive,
+    onnxGateBackend,
     runtimeDeviceInfo,
   };
 }

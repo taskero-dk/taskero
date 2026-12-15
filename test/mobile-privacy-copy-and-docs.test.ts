@@ -91,7 +91,7 @@ describe("Locked anonymization, qualified privacy/OSS copy & governance docs", (
       }),
     );
     expect(noiseHtml).toContain(
-      "0 bytes Aula-data i skyen ved almindelig brug — kun valgfri anonymiseret fejlrapportering",
+      "0 bytes Aula-data i skyen ved almindelig brug - kun valgfri anonymiseret fejlrapportering",
     );
 
     const tabHtml = renderToString(

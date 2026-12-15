@@ -6,12 +6,14 @@ import type {
 interface OnnxGateStatusBadgeProps {
   status: OnnxGateStatus | null;
   llmInfo: DeviceLlmRuntimeInfo | null;
+  fallbackOnly?: boolean;
 }
 
 /** Compact card showing the bundled Danish local prose filter state. */
 export function OnnxGateStatusBadge({
   status,
   llmInfo,
+  fallbackOnly = false,
 }: OnnxGateStatusBadgeProps) {
   const isAvailable =
     status?.available === true || llmInfo?.modelFormat === "onnx-gate";
@@ -31,10 +33,15 @@ export function OnnxGateStatusBadge({
 
   return (
     <div class="rounded-2xl border border-pine-border bg-ok-tint px-3.5 py-2.5 text-xs">
-      <p class="font-semibold text-ok-ink">Lokalt dansk tekstfilter aktivt</p>
+      <p class="font-semibold text-ok-ink">
+        {fallbackOnly
+          ? "Lokalt dansk tekstfilter (sikkerhedsnet)"
+          : "Lokalt dansk tekstfilter aktivt"}
+      </p>
       <p class="mt-0.5 text-[11px] text-ink-muted">
-        Filtrerer Aula-beskeder og opslag direkte på telefonen uden ekstra
-        download.
+        {fallbackOnly
+          ? "Bruges automatisk ved lange beskeder, baggrundssynk og når eksperimentel lokal AI springer over."
+          : "Filtrerer Aula-beskeder og opslag direkte på telefonen uden ekstra download."}
       </p>
       <details class="mt-1.5 text-[11px] text-ink-muted">
         <summary class="cursor-pointer font-semibold text-ok-ink">

@@ -39,6 +39,8 @@ interface LocalGemmaCardProps {
   devInfo: DeviceInfo | null;
   diagnostics: SyncDiagnostics;
   onDeviceInfoChange: (info: DeviceInfo) => void;
+  appleIntelligenceSyncEnabled?: boolean;
+  onToggleAppleIntelligenceSync?: (enabled: boolean) => void;
 }
 
 export function LocalGemmaCard({
@@ -46,6 +48,8 @@ export function LocalGemmaCard({
   devInfo,
   diagnostics,
   onDeviceInfoChange,
+  appleIntelligenceSyncEnabled,
+  onToggleAppleIntelligenceSync,
 }: LocalGemmaCardProps) {
   const [catalog, setCatalog] = useState<LocalModelSpec[]>(LOCAL_MODEL_CATALOG);
   const [selectedModelId, setSelectedModelId] = useState<string>(
@@ -110,6 +114,8 @@ export function LocalGemmaCard({
         bridge={bridge}
         devInfo={devInfo}
         diagnostics={diagnostics}
+        appleIntelligenceSyncEnabled={appleIntelligenceSyncEnabled}
+        onToggleAppleIntelligenceSync={onToggleAppleIntelligenceSync}
       />
     );
   }
@@ -268,7 +274,11 @@ export function LocalGemmaCard({
       <DanskHybridDefaultBanner
         isActive={!isReady || diagnostics.aiEngine === "Dansk Hybrid-motor"}
       />
-      <OnnxGateStatusBadge status={onnxStatus} llmInfo={llmInfo} />
+      <OnnxGateStatusBadge
+        status={onnxStatus}
+        llmInfo={llmInfo}
+        fallbackOnly={isReady}
+      />
 
       {gpuFallbackNote && (
         <p class="rounded-xl border border-ochre-border bg-ochre-tint px-3 py-2 text-xs font-medium text-ochre-ink">

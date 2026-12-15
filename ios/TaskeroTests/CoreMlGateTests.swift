@@ -163,5 +163,17 @@ final class CoreMlGateTests: XCTestCase {
         XCTAssertEqual(aiPriorityInfo["modelFormat"] as? String, "foundation-models")
         XCTAssertEqual(aiPriorityInfo["backend"] as? String, "ANE")
         XCTAssertEqual(aiPriorityInfo["activeModelKey"] as? String, AppleIntelligenceBridge.modelKey)
+
+        let bgCoreMlInfo = TaskeroBridgeDispatcher.buildDeviceAndLlmInfoDict(
+            model: "iPhone",
+            osMajorVersion: 26,
+            physicalMemoryBytes: 8 * 1024 * 1024 * 1024,
+            aiState: .available,
+            coreMlModelId: "skole-gate-da-v7",
+            isBackgroundSync: true
+        )
+        XCTAssertEqual(bgCoreMlInfo["modelFormat"] as? String, "onnx-gate")
+        XCTAssertEqual(bgCoreMlInfo["backend"] as? String, "CoreML")
+        XCTAssertEqual(bgCoreMlInfo["activeModelKey"] as? String, "skole-gate-da-v7")
     }
 }

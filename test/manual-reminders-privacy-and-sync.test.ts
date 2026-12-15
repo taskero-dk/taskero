@@ -347,42 +347,48 @@ describe("manual reminders: per-occurrence Klaret, samvær, backup, GDPR wipe & 
   });
 
   it("projects manual reminders into home widget payload, calendar sync, and calendar grid", async () => {
-    upsertManualReminder({
-      id: "w_gym",
-      kind: "one_off",
-      title: "Husk svømmetøj i morgen",
-      note: "Håndklæde + briller",
-      category: "medbring",
-      scope: { mode: "children", childNames: ["Emil"] },
-      dueDateIso: TODAY,
-      timeHHMM: "08:00",
-    });
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(`${TODAY}T08:00:00Z`));
+    try {
+      upsertManualReminder({
+        id: "w_gym",
+        kind: "one_off",
+        title: "Husk svømmetøj i morgen",
+        note: "Håndklæde + briller",
+        category: "medbring",
+        scope: { mode: "children", childNames: ["Emil"] },
+        dueDateIso: TODAY,
+        timeHHMM: "08:00",
+      });
 
-    const state: TaskeroAppState = {
-      ...cloneDemoState(),
-      actions: [],
-      meetings: [],
-    };
-    const { bridge } = createFakeAulaBridge();
-    const spy = vi.spyOn(bridge, "updateHomeWidget");
-
-    await syncWidgetAndNotifications(state, bridge, TODAY, false);
-    const lastPayload = spy.mock.calls.at(-1)?.[0];
-    expect(lastPayload?.pendingCount).toBe(1);
-    expect(lastPayload?.items[0]?.id).toBe(`manual:w_gym:${TODAY}`);
-    expect(lastPayload?.items[0]?.label).toContain("Husk svømmetøj i morgen");
-
-    expect(
-      buildCalendarEventsFromState(state).some(
-        (e) => e.externalId === `taskero:manual:w_gym:${TODAY}`,
-      ),
-    ).toBe(true);
-    expect(
-      buildCalendarSlimEvents({
-        todayIso: TODAY,
+      const state: TaskeroAppState = {
+        ...cloneDemoState(),
         actions: [],
-        selectedChild: "ALL",
-      }).some((e) => e.id === `act:manual:w_gym:${TODAY}`),
-    ).toBe(true);
+        meetings: [],
+      };
+      const { bridge } = createFakeAulaBridge();
+      const spy = vi.spyOn(bridge, "updateHomeWidget");
+
+      await syncWidgetAndNotifications(state, bridge, TODAY, false);
+      const lastPayload = spy.mock.calls.at(-1)?.[0];
+      expect(lastPayload?.pendingCount).toBe(1);
+      expect(lastPayload?.items[0]?.id).toBe(`manual:w_gym:${TODAY}`);
+      expect(lastPayload?.items[0]?.label).toContain("Husk svømmetøj i morgen");
+
+      expect(
+        buildCalendarEventsFromState(state).some(
+          (e) => e.externalId === `taskero:manual:w_gym:${TODAY}`,
+        ),
+      ).toBe(true);
+      expect(
+        buildCalendarSlimEvents({
+          todayIso: TODAY,
+          actions: [],
+          selectedChild: "ALL",
+        }).some((e) => e.id === `act:manual:w_gym:${TODAY}`),
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

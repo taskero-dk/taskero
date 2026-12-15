@@ -118,7 +118,7 @@ export function App() {
             <span class="inline-flex min-w-0 items-center gap-2">
               <AlertTriangleIcon class="h-4 w-4 shrink-0 text-clay" />
               <span class="min-w-0 leading-snug">
-                Aula-session udløbet — bekræft med MitID for at hente nyt.
+                Aula-session udløbet - bekræft med MitID for at hente nyt.
               </span>
             </span>
             <button
@@ -327,6 +327,15 @@ export function App() {
             onOpenSyncReport={c.openSyncReport}
             onOpenBetaSnapshotPrompt={betaPrompt.openPrompt}
             onSendBenchmarkBundle={c.handleSendBenchmarkBundle}
+            appleIntelligenceSyncEnabled={Boolean(
+              state.appleIntelligenceSyncEnabled,
+            )}
+            onToggleAppleIntelligenceSync={(enabled) =>
+              c.updateState((prev) => ({
+                ...prev,
+                appleIntelligenceSyncEnabled: enabled,
+              }))
+            }
             familyDisplay={buildFamilyDisplayProps(c)}
             holdsport={c.holdsport}
             aulaChildren={state.children}

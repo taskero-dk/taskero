@@ -6,7 +6,7 @@ import {
   parseLocalBackupJson,
 } from "../local-backup-helper.ts";
 import type { UserNoiseProfile } from "../types.ts";
-import { CheckIcon, DownloadIcon } from "./Icons.tsx";
+import { CheckIcon, ChevronDownIcon, DownloadIcon } from "./Icons.tsx";
 
 interface LocalBackupCardProps {
   bridge?: TaskeroBridge;
@@ -126,7 +126,7 @@ export async function exportLocalBackupFile(
         ok: true,
         method: "clipboard",
         message:
-          "Direkte fil-download understøttes ikke på iOS — backup kopieret til udklipsholder ✓",
+          "Direkte fil-download understøttes ikke på iOS - backup kopieret til udklipsholder ✓",
       };
     }
     return {
@@ -245,109 +245,128 @@ export function LocalBackupCard({
     setPasteOpen(false);
   }
 
+  const summaryBadge =
+    rulesCount + manualSlipsCount > 0
+      ? `${rulesCount}r · ${manualSlipsCount}s`
+      : "JSON";
+
   return (
-    <section class="paper-card space-y-2.5 rounded-[20px] border border-hairline bg-card p-4 text-ink">
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <div>
+    <details
+      id="taskero-local-backup-settings"
+      class="paper-card group rounded-[20px] border border-hairline bg-card px-4 py-2 text-ink"
+    >
+      <summary class="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-display text-sm font-semibold tracking-[-0.012em] text-ink">
+        <span class="flex min-w-0 items-center gap-2">
+          <DownloadIcon class="h-4 w-4 shrink-0 text-pine dark:text-ok" />
+          <span class="truncate">Lokal backup (eksporter / importer)</span>
+        </span>
+        <span class="flex shrink-0 items-center gap-2">
+          <span class="tnum rounded-full border border-hairline bg-tinted px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+            {summaryBadge}
+          </span>
+          <ChevronDownIcon class="h-4 w-4 shrink-0 text-ink-subtle transition group-open:rotate-180" />
+        </span>
+      </summary>
+
+      <div class="mt-3 space-y-2.5 pb-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="tnum text-[11px] font-semibold tracking-[0.03em] text-ink-subtle">
             Telefonskift &amp; lokal sikkerhedskopi
           </p>
-          <h2 class="mt-0.5 font-display text-base font-semibold tracking-[-0.012em] text-ink">
-            Lokal backup (eksporter / importer)
-          </h2>
+          <span class="tnum rounded-full border border-hairline bg-tinted px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
+            {rulesCount} {rulesCount === 1 ? "regel" : "regler"} ·{" "}
+            {dismissedCount} skjult · {manualSlipsCount}{" "}
+            {manualSlipsCount === 1 ? "seddel" : "sedler"}
+          </span>
         </div>
-        <span class="tnum rounded-full border border-hairline bg-tinted px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
-          {rulesCount} {rulesCount === 1 ? "regel" : "regler"} ·{" "}
-          {dismissedCount} skjult · {manualSlipsCount}{" "}
-          {manualSlipsCount === 1 ? "seddel" : "sedler"}
-        </span>
-      </div>
 
-      <p class="text-xs leading-relaxed text-ink-muted">
-        Flyt dit støjfilter, dine manuelle sedler og dine indstillinger til en
-        ny telefon uden om skyen. MitID-login oprettes på ny på den nye telefon.
-      </p>
+        <p class="text-xs leading-relaxed text-ink-muted">
+          Flyt dit støjfilter, dine manuelle sedler og dine indstillinger til en
+          ny telefon uden om skyen. MitID-login oprettes på ny på den nye
+          telefon.
+        </p>
 
-      <div class="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => void handleExportFile()}
-          class="flex min-h-[44px] items-center justify-center gap-1.5 rounded-[13px] bg-pine px-3 py-2 text-xs font-semibold text-pine-ink"
-        >
-          <DownloadIcon class="h-4 w-4 shrink-0" />
-          <span>Eksporter backup (.json)</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleCopyBackup()}
-          class="min-h-[44px] rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink"
-        >
-          {copied ? "Kopieret ✓" : "Kopiér backup-JSON"}
-        </button>
-      </div>
+        <div class="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => void handleExportFile()}
+            class="flex min-h-[44px] items-center justify-center gap-1.5 rounded-[13px] bg-pine px-3 py-2 text-xs font-semibold text-pine-ink"
+          >
+            <DownloadIcon class="h-4 w-4 shrink-0" />
+            <span>Eksporter backup (.json)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleCopyBackup()}
+            class="min-h-[44px] rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink"
+          >
+            {copied ? "Kopieret ✓" : "Kopiér backup-JSON"}
+          </button>
+        </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json,.json"
-          class="hidden"
-          onChange={async (e) => {
-            const input = e.currentTarget as HTMLInputElement;
-            const file = input.files?.[0];
-            if (!file) return;
-            await importRawJson(await file.text());
-            input.value = "";
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          class="min-h-[44px] rounded-[13px] border border-pine-border bg-pine-soft px-3 py-2 text-xs font-semibold text-pine-soft-ink"
-        >
-          Indlæs backup-fil
-        </button>
-        <button
-          type="button"
-          onClick={() => setPasteOpen((v) => !v)}
-          class="min-h-[44px] rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink"
-        >
-          {pasteOpen ? "Skjul tekstfelt" : "Indsæt backup-tekst"}
-        </button>
-      </div>
-
-      {pasteOpen && (
-        <div class="space-y-2">
-          <textarea
-            rows={4}
-            value={pasteText}
-            onInput={(e) =>
-              setPasteText((e.currentTarget as HTMLTextAreaElement).value)
-            }
-            placeholder="Indsæt eksporteret JSON-backup her…"
-            class="tnum w-full rounded-xl border border-hairline bg-tinted px-3 py-2 text-xs text-ink outline-none focus:border-pine focus:bg-card dark:focus:border-ok"
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            class="hidden"
+            onChange={async (e) => {
+              const input = e.currentTarget as HTMLInputElement;
+              const file = input.files?.[0];
+              if (!file) return;
+              await importRawJson(await file.text());
+              input.value = "";
+            }}
           />
           <button
             type="button"
-            onClick={() => void importRawJson(pasteText)}
-            class="min-h-[44px] rounded-[13px] bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink"
+            onClick={() => fileInputRef.current?.click()}
+            class="min-h-[44px] rounded-[13px] border border-pine-border bg-pine-soft px-3 py-2 text-xs font-semibold text-pine-soft-ink"
           >
-            Gendan fra backup
+            Indlæs backup-fil
+          </button>
+          <button
+            type="button"
+            onClick={() => setPasteOpen((v) => !v)}
+            class="min-h-[44px] rounded-[13px] border border-hairline bg-tinted px-3 py-2 text-xs font-semibold text-ink"
+          >
+            {pasteOpen ? "Skjul tekstfelt" : "Indsæt backup-tekst"}
           </button>
         </div>
-      )}
 
-      {statusMsg && (
-        <p class="flex items-center gap-1.5 rounded-xl border border-pine-border bg-ok-tint px-3 py-2 text-xs font-semibold text-ok-ink">
-          <CheckIcon class="h-4 w-4 shrink-0" />
-          <span>{statusMsg}</span>
-        </p>
-      )}
-      {errorMsg && (
-        <p class="rounded-xl border border-clay-border bg-clay-tint px-3 py-2 text-xs font-medium text-clay-ink">
-          {errorMsg}
-        </p>
-      )}
-    </section>
+        {pasteOpen && (
+          <div class="space-y-2">
+            <textarea
+              rows={4}
+              value={pasteText}
+              onInput={(e) =>
+                setPasteText((e.currentTarget as HTMLTextAreaElement).value)
+              }
+              placeholder="Indsæt eksporteret JSON-backup her…"
+              class="tnum w-full rounded-xl border border-hairline bg-tinted px-3 py-2 text-xs text-ink outline-none focus:border-pine focus:bg-card dark:focus:border-ok"
+            />
+            <button
+              type="button"
+              onClick={() => void importRawJson(pasteText)}
+              class="min-h-[44px] rounded-[13px] bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink"
+            >
+              Gendan fra backup
+            </button>
+          </div>
+        )}
+
+        {statusMsg && (
+          <p class="flex items-center gap-1.5 rounded-xl border border-pine-border bg-ok-tint px-3 py-2 text-xs font-semibold text-ok-ink">
+            <CheckIcon class="h-4 w-4 shrink-0" />
+            <span>{statusMsg}</span>
+          </p>
+        )}
+        {errorMsg && (
+          <p class="rounded-xl border border-clay-border bg-clay-tint px-3 py-2 text-xs font-medium text-clay-ink">
+            {errorMsg}
+          </p>
+        )}
+      </div>
+    </details>
   );
 }

@@ -8,6 +8,7 @@ const USER_KEYS = [
   "eveningWindowEnabled",
   "backgroundSyncEnabled",
   "forceShowSfoTab",
+  "appleIntelligenceSyncEnabled",
   "childWeekSchedules",
 ] as const;
 

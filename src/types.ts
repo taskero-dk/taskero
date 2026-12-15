@@ -302,6 +302,7 @@ export interface TaskeroAppState {
   noiseProfile?: UserNoiseProfile;
   sfoHistory?: SfoHistoryMap;
   forceShowSfoTab?: boolean;
+  appleIntelligenceSyncEnabled?: boolean;
   childWeekSchedules?: Record<string, "all" | "even" | "odd">;
   diagnostics: SyncDiagnostics;
 }

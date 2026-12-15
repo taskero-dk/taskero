@@ -76,8 +76,13 @@ export async function syncLiveAula(
     lowRamBackground,
     canRunLlmNow,
     maxLlmCalls,
+    onnxGateActive,
+    onnxGateBackend,
     runtimeDeviceInfo,
-  } = await resolveSyncRuntimeConfig(bridge, options?.isBackground);
+  } = await resolveSyncRuntimeConfig(bridge, options?.isBackground, {
+    appleIntelligenceSyncEnabled:
+      prevState.appleIntelligenceSyncEnabled === true,
+  });
   let llmCallsSoFar = 0;
 
   options?.onProgress?.(1, "1/3 Finder børn og skoler");
@@ -152,8 +157,6 @@ export async function syncLiveAula(
     prevState.mode === "demo"
       ? []
       : stripDemoManualActions(prevState.manualActions, ctx.children);
-  const onnxGateActive =
-    !useGemma && runtimeDeviceInfo?.modelFormat === "onnx-gate";
   const pipeline = await runSyncExtractionPipeline({
     bridge,
     todayIso,
@@ -183,7 +186,7 @@ export async function syncLiveAula(
     telemetry.activeEngine === "Dansk Hybrid-motor"
   ) {
     telemetry.activeEngine =
-      runtimeDeviceInfo?.backend === "CoreML"
+      onnxGateBackend === "CoreML"
         ? "Dansk Hybrid + Core ML"
         : "Dansk Hybrid + ONNX CPU";
   }

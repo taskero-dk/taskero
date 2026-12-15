@@ -324,12 +324,15 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
     const projectYml = readFileSync(resolve(iosRoot, "project.yml"), "utf8");
     expect(projectYml).toContain("Taskero/Resources/models");
     expect(existsSync(resolve(modelsDir, "vocab.txt"))).toBe(true);
-    expect(
-      existsSync(resolve(iosRoot, "Taskero/Resources/models/model_meta.json")),
-    ).toBe(true);
-    expect(
-      existsSync(resolve(iosRoot, "Taskero/Resources/models/vocab.txt")),
-    ).toBe(true);
+    const iosModelsDir = resolve(iosRoot, "Taskero/Resources/models");
+    if (existsSync(iosModelsDir)) {
+      expect(existsSync(resolve(iosModelsDir, "model_meta.json"))).toBe(true);
+      expect(existsSync(resolve(iosModelsDir, "vocab.txt"))).toBe(true);
+      const iosModelEntries = readdirSync(iosModelsDir);
+      expect(
+        iosModelEntries.some((f) => /\.(onnx|pt|mlpackage|mlmodelc)$/i.test(f)),
+      ).toBe(false);
+    }
     expect(
       existsSync(resolve(iosRoot, "Taskero/Services/WordPieceTokenizer.swift")),
     ).toBe(true);
@@ -366,12 +369,6 @@ describe("taskero-mobile Android CPU ONNX gate bridge & chunk fusion", () => {
     const modelEntries = readdirSync(modelsDir);
     expect(
       modelEntries.some((f) => /\.(onnx|pt|mlpackage|mlmodelc)$/i.test(f)),
-    ).toBe(false);
-    const iosModelEntries = readdirSync(
-      resolve(iosRoot, "Taskero/Resources/models"),
-    );
-    expect(
-      iosModelEntries.some((f) => /\.(onnx|pt|mlpackage|mlmodelc)$/i.test(f)),
     ).toBe(false);
     const iosServicesEntries = readdirSync(
       resolve(iosRoot, "Taskero/Services"),

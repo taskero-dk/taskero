@@ -21,7 +21,7 @@ import { createFakeAulaBridge } from "./mock-aula-bridge.ts";
 
 const TODAY = "2026-12-01";
 const DEMO = buildDemoState(TODAY);
-const MOBILE_SRC = resolve(process.cwd(), "apps/taskero-mobile/src");
+const MOBILE_SRC = resolve(import.meta.dirname, "../src");
 const noop = () => undefined;
 const BANNED_COPY =
   /\b(?:rolig|assistent|hjælp os forbedre|hvis du stadig driller)\b/i;

@@ -37,10 +37,9 @@ export function HoldsportSettingsCard({
   return (
     <details
       id="taskero-holdsport-settings"
-      open={isActive}
-      class="paper-card group rounded-[20px] border border-hairline bg-card p-4 text-ink"
+      class="paper-card group rounded-[20px] border border-hairline bg-card px-4 py-2 text-ink"
     >
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-2 font-display text-sm font-semibold tracking-[-0.012em] text-ink">
+      <summary class="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-display text-sm font-semibold tracking-[-0.012em] text-ink">
         <span class="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
@@ -65,7 +64,7 @@ export function HoldsportSettingsCard({
         </span>
       </summary>
 
-      <div class="mt-3 space-y-3 text-xs">
+      <div class="mt-3 space-y-3 pb-2 text-xs">
         <p class="rounded-xl border border-pine-border bg-pine-soft px-3 py-2 text-[11.5px] leading-relaxed text-pine-soft-ink">
           <strong class="font-semibold">Kun lokalt på din enhed:</strong>{" "}
           Taskero henter sportstider direkte fra Holdsport/SportMember på din

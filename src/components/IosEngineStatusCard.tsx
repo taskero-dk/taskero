@@ -11,6 +11,8 @@ interface IosEngineStatusCardProps {
   bridge?: TaskeroBridge;
   devInfo: DeviceInfo | null;
   diagnostics: SyncDiagnostics;
+  appleIntelligenceSyncEnabled?: boolean;
+  onToggleAppleIntelligenceSync?: (enabled: boolean) => void;
 }
 
 /** Local OCR, Apple Intelligence & deterministic engine card for iOS. */
@@ -18,6 +20,8 @@ export function IosEngineStatusCard({
   bridge,
   devInfo,
   diagnostics,
+  appleIntelligenceSyncEnabled = false,
+  onToggleAppleIntelligenceSync,
 }: IosEngineStatusCardProps) {
   const [llmInfo, setLlmInfo] = useState<DeviceLlmRuntimeInfo | null>(null);
   const [onnxStatus, setOnnxStatus] = useState<OnnxGateStatus | null>(null);
@@ -47,11 +51,15 @@ export function IosEngineStatusCard({
     : "Indlæser…";
   const aiReady = Boolean(
     devInfo?.modelPath?.startsWith("apple-intelligence://") ||
+      devInfo?.modelPath === "apple-foundation-models" ||
       llmInfo?.modelFormat === "foundation-models",
   );
-  const defaultEngine = aiReady
+  const aiSyncActive = aiReady && appleIntelligenceSyncEnabled;
+  const defaultEngine = aiSyncActive
     ? "Apple Intelligence + lokal tekstmotor"
-    : "Lokal dansk tekstmotor";
+    : onnxStatus?.available
+      ? "Dansk Hybrid + Core ML"
+      : "Lokal dansk tekstmotor";
 
   return (
     <section class="paper-card space-y-3 rounded-[20px] border border-hairline bg-card p-4 text-ink">
@@ -71,23 +79,47 @@ export function IosEngineStatusCard({
         </p>
       </div>
 
+      <OnnxGateStatusBadge
+        status={onnxStatus}
+        llmInfo={llmInfo}
+        fallbackOnly={aiSyncActive}
+      />
+
       {aiReady && (
-        <div class="rounded-2xl border border-pine-border bg-pine-soft px-3 py-2 text-xs leading-relaxed text-pine-soft-ink">
+        <div class="space-y-2 rounded-2xl border border-pine-border bg-pine-soft px-3 py-2.5 text-xs leading-relaxed text-pine-soft-ink">
           <p class="font-semibold">
-            Apple Intelligence aktiv · Dansk på enheden (0 MB download)
+            {aiSyncActive
+              ? "Apple Intelligence aktiv til Aula-synk (eksperimentel)"
+              : "Apple Intelligence klar · slået fra til Aula-synk"}
           </p>
-          <p class="mt-0.5">
-            Hjælper med at læse ugeplaner, Aula-beskeder og indscannede sedler
-            direkte på din iPhone.
+          <p>
+            {aiSyncActive
+              ? "Kører lokalt på nyere beskeder i forgrunden. Taskeros standardmotor (skole-parser + SkoleGateV7) bruges fortsat som sikkerhedsnet og ved baggrundssynk."
+              : "Standardmotoren (skole-parser + SkoleGateV7) bruges til Aula og ugeplaner for mest ensartet kvalitet. Apple Intelligence hjælper stadig ved forslag på kamera-scannede papirsedler."}
           </p>
+          {onToggleAppleIntelligenceSync && (
+            <label class="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl border border-hairline bg-card/80 px-2.5 py-2 text-[11px] font-semibold text-ink">
+              <span>Brug Apple Intelligence til Aula-synk (eksperimentel)</span>
+              <input
+                type="checkbox"
+                checked={appleIntelligenceSyncEnabled}
+                onChange={(e) =>
+                  onToggleAppleIntelligenceSync(
+                    (e.currentTarget as HTMLInputElement).checked,
+                  )
+                }
+                class="h-4 w-4 accent-pine"
+              />
+            </label>
+          )}
         </div>
       )}
 
       {!aiReady && llmInfo?.lastError === "apple_intelligence_not_enabled" && (
         <p class="rounded-2xl border border-brand-border bg-brand-tint px-3 py-2 text-xs leading-relaxed text-brand-tint-ink">
-          Din iPhone understøtter Apple Intelligence - slå den til på dansk i
-          iOS Indstillinger for ekstra sprogforståelse. Billedlæsning og
-          Taskeros lokale motor kører allerede offline på din iPhone.
+          Din iPhone understøtter Apple Intelligence - du kan evt. slå den til
+          på dansk i iOS Indstillinger til eksperimentel brug. Billedlæsning og
+          Taskeros lokale standardmotor kører allerede offline på din iPhone.
         </p>
       )}
 
@@ -104,8 +136,6 @@ export function IosEngineStatusCard({
           standardmotor kører allerede lokalt offline på din iPhone.
         </p>
       )}
-
-      <OnnxGateStatusBadge status={onnxStatus} llmInfo={llmInfo} />
 
       <p class="text-xs leading-relaxed text-ink-muted">
         Billedlæsning og tekstforståelse kører direkte på din iPhone uden tunge

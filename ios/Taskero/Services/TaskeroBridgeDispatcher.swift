@@ -140,7 +140,8 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
                 let info = Self.buildDeviceAndLlmInfoDict(
                     model: deviceModel,
                     aiState: AppleIntelligenceBridge.detectState(),
-                    coreMlModelId: coreMlModelId
+                    coreMlModelId: coreMlModelId,
+                    isBackgroundSync: self.services.isBackgroundSyncActive
                 )
                 self.resolveCall(callId: callId, ok: true, result: info)
             }
@@ -274,10 +275,11 @@ public final class TaskeroBridgeDispatcher: NSObject, WKScriptMessageHandler {
         osMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
         physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
         aiState: AppleIntelligenceState = .unsupportedOs,
-        coreMlModelId: String? = nil
+        coreMlModelId: String? = nil,
+        isBackgroundSync: Bool = false
     ) -> [String: Any] {
         let totalMemMb = Int(physicalMemoryBytes / (1024 * 1024))
-        if aiState.isReady {
+        if aiState.isReady && !isBackgroundSync {
             return [
                 "manufacturer": "Apple",
                 "model": model,
