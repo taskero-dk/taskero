@@ -86,6 +86,7 @@ export async function runSyncExtractionPipeline(params: {
   thisWeek: string;
   calendarActions: ExtractedAction[];
   calendarLessons: TimetableLesson[];
+  calendarOffDates?: Array<{ child?: string; date: string }>;
   liveManualActions: ExtractedAction[];
   weekPlanDocs: UgeplanDocument[];
   threads: AulaThreadItem[];
@@ -292,6 +293,7 @@ export async function runSyncExtractionPipeline(params: {
   const { actions } = reconcileSkemaAndUgeplan({
     todayIso: params.todayIso,
     calendarLessons: params.calendarLessons,
+    calendarOffDates: params.calendarOffDates,
     weekPlanDocs: params.weekPlanDocs,
     extractedActions: extracted,
     threads: params.threads,

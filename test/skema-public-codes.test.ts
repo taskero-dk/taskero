@@ -255,13 +255,13 @@ describe("Track 3 skema subject codes, grid cells, cancellation gear suppression
     ]);
   });
 
-  it("bumps Android versionCode to 62 while preserving 0.3.22-beta", () => {
-    expect(APP_VERSION).toBe("0.3.22-beta");
-    expect(APP_VERSION_CODE).toBe(62);
+  it("bumps Android versionCode to 63 while preserving 0.3.23-beta", () => {
+    expect(APP_VERSION).toBe("0.3.23-beta");
+    expect(APP_VERSION_CODE).toBe(63);
     if (existsSync(GRADLE_PATH)) {
       const gradle = readFileSync(GRADLE_PATH, "utf8");
-      expect(gradle).toMatch(/versionCode = 62\b/);
-      expect(gradle).toContain('versionName = "0.3.22-beta"');
+      expect(gradle).toMatch(/versionCode = 63\b/);
+      expect(gradle).toContain('versionName = "0.3.23-beta"');
     }
   });
 });

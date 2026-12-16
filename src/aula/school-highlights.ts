@@ -2,6 +2,7 @@ import {
   addDaysIso,
   extractExplicitDates,
   hashContent,
+  isDanishSchoolHoliday,
   type TimetableLesson,
 } from "skole-parser";
 import type { UgeplanDocument } from "../types.ts";
@@ -197,7 +198,7 @@ export function extractSchoolDayHighlights(params: {
         const title = formatHighlightTitle(s);
         if (!title || ROUTINE_SUBJECT_RE.test(title)) continue;
         for (const date of resolveSentenceDates(s, weekMonday, sectionDate)) {
-          if (date < params.todayIso) continue;
+          if (date < params.todayIso || isDanishSchoolHoliday(date)) continue;
           raw.push({
             id: hashContent(`hl|${doc.childName}|${date}|${title}`),
             date,
@@ -214,6 +215,7 @@ export function extractSchoolDayHighlights(params: {
   for (const l of params.lessons) {
     if (
       l.date < params.todayIso ||
+      isDanishSchoolHoliday(l.date) ||
       /(?<![\p{L}\d])aflyst(?![\p{L}\d])/iu.test(l.note ?? "")
     ) {
       continue;

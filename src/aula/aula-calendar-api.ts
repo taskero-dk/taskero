@@ -334,6 +334,7 @@ export function resolveCalendarAndBirthdayFallback(params: {
     lessons,
     meetings,
     birthdays,
+    offDates: calData.offDates,
     calendarActions: dedupeActions([
       ...calData.calendarActions,
       ...bdayData.actions,

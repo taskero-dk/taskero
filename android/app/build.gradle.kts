@@ -31,8 +31,8 @@ android {
         applicationId = "dk.taskero.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 62
-        versionName = "0.3.22-beta"
+        versionCode = 63
+        versionName = "0.3.23-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

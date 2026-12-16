@@ -1,9 +1,16 @@
 import {
+  expandCalendarSpanIsoDates,
+  isDayOffText,
+} from "skole-parser";
+import {
+  normalizeUtcIso,
+  parseEasyIqDateIso,
   parseJsonObject,
   parseJsonUnknown,
   stripHtmlToText,
-  toCopenhagenDateIso,
 } from "./aula-text-utils.ts";
+
+export { normalizeUtcIso, parseEasyIqDateIso };
 
 export interface EasyIqParseOptions {
   isAssignmentsWidget?: boolean;
@@ -37,14 +44,6 @@ export function findJsonString(data: unknown, keys: string[]): string {
     if (nested) return nested;
   }
   return "";
-}
-
-export function normalizeUtcIso(raw: unknown): string {
-  const str = typeof raw === "string" ? raw.trim() : "";
-  if (!str) return "";
-  if (/Z$|[+-]\d{2}:?\d{2}$/.test(str)) return str;
-  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) return `${str}Z`;
-  return str;
 }
 
 const SKEMA_SIGNAL_TITLE_RE =
@@ -87,6 +86,7 @@ const toKeys = (k: string): [string, string] => [
   k,
   k.charAt(0).toLowerCase() + k.slice(1),
 ];
+const rawStr = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 function cleanEasyIqField(raw: unknown): string {
   if (raw === undefined || raw === null) return "";
@@ -107,27 +107,6 @@ function cleanEasyIqField(raw: unknown): string {
     .replace(/(?:\r?\n[ \t]*børnehaveklassen?[ \t]*)+$/iu, "")
     .trim();
   return /^(?:null|undefined)$/i.test(c) ? "" : c;
-}
-
-/** Parses EasyIQ ISO/Danish dates while preserving local wall-clock YYYY-MM-DDTHH:MM:SS dates. */
-export function parseEasyIqDateIso(raw: unknown): string {
-  if (typeof raw !== "string") return "";
-  const s = raw.trim();
-  if (!s) return "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
-    return /Z$|[+-]\d{2}:?\d{2}$/.test(s)
-      ? (toCopenhagenDateIso(s) ?? s.slice(0, 10))
-      : s.slice(0, 10);
-  }
-  const dm = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(s);
-  if (dm?.[1] && dm[2] && dm[3]) {
-    const [d, m] = [Number(dm[1]), Number(dm[2])];
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return `${dm[3]}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    }
-  }
-  return toCopenhagenDateIso(s) ?? "";
 }
 
 function firstField(
@@ -219,7 +198,11 @@ function appendItemSection(
     startIso || (!dlIso ? firstField(item, "EndTime", parseEasyIqDateIso) : "");
   const dl = dlIso || dateIso;
 
-  if (isFormal(title, subj, desc, typ, Boolean(dlIso), asg, fromAsg)) {
+  const isOffTitle = hasT && isDayOffText(title);
+  if (
+    !isOffTitle &&
+    isFormal(title, subj, desc, typ, Boolean(dlIso), asg, fromAsg)
+  ) {
     if (done) {
       secs.push({
         heading: headTag(asg, subj, title, dl, "Færdig"),
@@ -271,8 +254,30 @@ function appendItemSection(
     return;
   }
 
-  if (!desc && (!hasT || !SKEMA_SIGNAL_TITLE_RE.test(title))) return;
-  const pfx = dateIso ? `${dateIso} · ` : "";
+  if (!desc && (!hasT || (!SKEMA_SIGNAL_TITLE_RE.test(title) && !isOffTitle)))
+    return;
+  const endRaw = isOffTitle
+    ? firstField(item, "EndTime,End,EndDate,EndDateTime", rawStr)
+    : "";
+  const endIso = endRaw ? parseEasyIqDateIso(endRaw) : "";
+  const span =
+    isOffTitle && startIso && endIso > startIso
+      ? expandCalendarSpanIsoDates(
+          firstField(item, K_START, rawStr),
+          endRaw,
+          startIso,
+          endIso,
+          null,
+          46,
+        )
+      : [];
+  const lastDay = span[span.length - 1];
+  const pfx =
+    lastDay && lastDay > startIso
+      ? `${startIso} - ${lastDay} · `
+      : dateIso
+        ? `${dateIso} · `
+        : "";
   secs.push({
     heading: subj ? `${pfx}${subj}: ${title}` : `${pfx}${title || "Ugeplan"}`,
     body: desc,

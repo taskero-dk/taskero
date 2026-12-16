@@ -216,9 +216,9 @@ describe("Build 31 privacy scrubber (Danish addresses, postal codes, greetings) 
     expect(JSON.stringify(bundle)).not.toContain("hemmelig-navneliste.pdf");
   });
 
-  it("uses compact prompt + 2000-char ugeplan cap for .litertlm, caches slow salvaged chunks, and bumps versionCode to 62", async () => {
-    expect(APP_VERSION).toBe("0.3.22-beta");
-    expect(APP_VERSION_CODE).toBe(62);
+  it("uses compact prompt + 2000-char ugeplan cap for .litertlm, caches slow salvaged chunks, and bumps versionCode to 63", async () => {
+    expect(APP_VERSION).toBe("0.3.23-beta");
+    expect(APP_VERSION_CODE).toBe(63);
 
     const { bridge } = createFakeAulaBridge();
     const prompts: string[] = [];

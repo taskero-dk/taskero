@@ -338,13 +338,13 @@ describe("Build 39 SFO statusCode 6/7, benchmark note, beta prompt UI & version"
     ]).toEqual([true, false, false]);
   });
 
-  it("enforces APP_VERSION_CODE === 62, line limits & zero banned Danish copy", () => {
+  it("enforces APP_VERSION_CODE === 63, line limits & zero banned Danish copy", () => {
     expect([
       APP_VERSION,
       APP_VERSION_CODE,
       fbApi.APP_VERSION,
       fbApi.APP_VERSION_CODE,
-    ]).toEqual(["0.3.22-beta", 62, "0.3.22-beta", 62]);
+    ]).toEqual(["0.3.23-beta", 63, "0.3.23-beta", 63]);
     const banned =
       /rolig|hjælp os forbedre|\bassistent|\bstøtter Aula\b|hvis du stadig driller/i;
     const files =

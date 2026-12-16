@@ -39,6 +39,7 @@ const EXPLICIT_PE_REPLACEMENT_RE =
 export interface ReconcileSkemaParams {
   todayIso: string;
   calendarLessons: TimetableLesson[];
+  calendarOffDates?: Array<{ child?: string; date: string }>;
   weekPlanDocs: UgeplanDocument[];
   extractedActions: ExtractedAction[];
   threads?: AulaThreadItem[];
@@ -54,7 +55,7 @@ function collectAllSignals(params: ReconcileSkemaParams): {
 } {
   const sink: UgeplanSignalSink = {
     themeWeeks: [],
-    offDates: [],
+    offDates: [...(params.calendarOffDates ?? [])],
     excursionDates: [],
     cancelledRules: [],
   };
@@ -222,11 +223,18 @@ export function reconcileSkemaAndUgeplan(params: ReconcileSkemaParams): {
   fallbacks: ExtractedAction[];
 } {
   const { sink, docsByChildWeek } = collectAllSignals(params);
+  const allOffDates = [
+    ...sink.offDates,
+    ...params.calendarLessons
+      .filter((l) => isDayOffText(l.subject))
+      .map((l) => ({ child: l.child, date: l.date })),
+  ];
   const suppressedGearKeys = new Set<string>();
   const filteredExtracted = suppressLowerPriorityUgeGear(
     params.extractedActions,
     params.actionSourceMap,
     params.todayIso,
+    allOffDates,
   );
   collectExplicitPeReplacementKeys({
     todayIso: params.todayIso,
@@ -247,12 +255,7 @@ export function reconcileSkemaAndUgeplan(params: ReconcileSkemaParams): {
     );
   });
   const sharedFallbackOpts = {
-    offDates: [
-      ...sink.offDates,
-      ...params.calendarLessons
-        .filter((l) => isDayOffText(l.subject))
-        .map((l) => ({ child: l.child, date: l.date })),
-    ],
+    offDates: allOffDates,
     excursionDates: [
       ...sink.excursionDates,
       ...activeFixedLessons

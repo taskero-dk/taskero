@@ -41,19 +41,19 @@ const mkAct = (
 });
 
 describe("Build 35 version, cache invalidation & fresh attachment URLs", () => {
-  it("aligns Build 62 constants across JS, Android & iOS 0.3.22 (62) and invalidates prior chunk cache", async () => {
-    expect(APP_VERSION).toBe("0.3.22-beta");
-    expect(APP_VERSION_CODE).toBe(62);
+  it("aligns Build 63 constants across JS, Android & iOS 0.3.23 (63) and invalidates prior chunk cache", async () => {
+    expect(APP_VERSION).toBe("0.3.23-beta");
+    expect(APP_VERSION_CODE).toBe(63);
     const gradle = readFileSync(
       join(MOBILE_ROOT, "android/app/build.gradle.kts"),
       "utf8",
     );
-    expect(gradle).toMatch(/versionCode = 62\b/);
-    expect(gradle).toContain('versionName = "0.3.22-beta"');
+    expect(gradle).toMatch(/versionCode = 63\b/);
+    expect(gradle).toContain('versionName = "0.3.23-beta"');
     const pkg = JSON.parse(
       readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),
     ) as { version?: string };
-    expect(pkg.version).toBe("0.3.22");
+    expect(pkg.version).toBe("0.3.23");
 
     const { bridge } = createFakeAulaBridge();
     const text = "Husk idrætstøj onsdag d. 2/12.";

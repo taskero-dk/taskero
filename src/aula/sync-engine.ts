@@ -163,6 +163,7 @@ export async function syncLiveAula(
     thisWeek,
     calendarActions: ch.calView.calendarActions,
     calendarLessons: ch.calView.lessons,
+    calendarOffDates: ch.calView.offDates,
     liveManualActions,
     weekPlanDocs: ch.weekPlanView.docs,
     threads: ch.effectiveThreads,

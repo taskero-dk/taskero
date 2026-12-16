@@ -1,8 +1,12 @@
 import {
   addDaysIso,
+  expandCalendarSpanIsoDates,
+  isDanishSchoolHoliday,
+  isDayOffText,
   parseIsoParts,
   type TimetableLesson,
 } from "skole-parser";
+import type { AulaChild } from "../types.ts";
 import {
   type ParsedLessonNote,
   padHm,
@@ -17,6 +21,7 @@ import {
   SUBJECT_CODE_MAP,
   type SubjectKind,
 } from "./aula-skema-codes.ts";
+import { toCopenhagenDateIso, toCopenhagenTime } from "./aula-text-utils.ts";
 
 export const TAKEOVER_KW_RE =
   /(?<![\p{L}\d])(?:fagdag|temadag|temauge|emneuge|emnedag|projekt|udflugt|ekskursion|lejrskole|juleklip|motionsdag|skovtur|tur|værksted)(?![\p{L}\d])/iu;
@@ -26,6 +31,54 @@ const PLACEHOLDER_RE =
   /^(?:generelt\s+om\s+ug\w*|til\s+kalenderen|klassens\s+kalender)$/i;
 export const isStructuralPlaceholderTitle = (raw: string) =>
   PLACEHOLDER_RE.test(raw.trim().replace(/:+$/, ""));
+
+/** True when a calendar or timetable title denotes a school-closed holiday or day off. */
+export function isCalendarOffDayTitle(rawTitle: string): boolean {
+  const trimmed = rawTitle.trim();
+  return (
+    Boolean(trimmed) &&
+    (OFF_DAY_TITLE_RE.test(trimmed) || isDayOffText(trimmed))
+  );
+}
+
+/** Expands a single- or multi-day calendar off-day span into `offDayKeys` and `offDates`. */
+export function recordCalendarOffDaySpan(
+  startRaw: string,
+  endRaw: string | undefined,
+  matched: AulaChild[],
+  todayIso: string,
+  offDayKeys: Set<string>,
+  offDates: Array<{ child?: string; date: string }>,
+): void {
+  const startIso = toCopenhagenDateIso(startRaw);
+  if (!startIso) return;
+  const endIso = toCopenhagenDateIso(endRaw);
+  const endTime = toCopenhagenTime(endRaw);
+  const maxIso = addDaysIso(todayIso, 96);
+  const dates = expandCalendarSpanIsoDates(
+    startRaw,
+    endRaw,
+    startIso,
+    endIso,
+    endTime,
+    62,
+  ).filter((d) => d >= todayIso && d <= maxIso);
+  if (dates.length === 0) return;
+  if (matched.length > 0) {
+    for (const c of matched) {
+      const ck = c.firstName.trim().toLowerCase();
+      for (const d of dates) {
+        offDayKeys.add(`${ck}|${d}`);
+        offDates.push({ child: c.firstName, date: d });
+      }
+    }
+  } else {
+    for (const d of dates) {
+      offDayKeys.add(`|${d}`);
+      offDates.push({ date: d });
+    }
+  }
+}
 
 export {
   type ParsedLessonNote,
@@ -257,7 +310,7 @@ export function normalizeTimetableLessons(
       (maxIso && l.date > maxIso)
     )
       continue;
-    if (OFF_DAY_TITLE_RE.test(l.subject.trim())) {
+    if (isCalendarOffDayTitle(l.subject)) {
       offKeys.add(`${childKey(l.child)}|${l.date}`);
       continue;
     }
@@ -278,6 +331,7 @@ export function normalizeTimetableLessons(
   }
   const active = parsed.filter(
     (x) =>
+      !isDanishSchoolHoliday(x.date) &&
       !offKeys.has(`${childKey(x.child)}|${x.date}`) &&
       !offKeys.has(`|${x.date}`),
   );

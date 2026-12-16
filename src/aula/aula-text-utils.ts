@@ -214,3 +214,33 @@ export function getMondayOfIsoWeek(isoWeek: string): string {
   const target = new Date(week1Monday.getTime() + (week - 1) * 7 * 86_400_000);
   return target.toISOString().slice(0, 10);
 }
+
+/** Normalizes naive ISO timestamps to UTC (`Z`) while keeping offset-qualified strings intact. */
+export function normalizeUtcIso(raw: unknown): string {
+  const str = typeof raw === "string" ? raw.trim() : "";
+  if (!str) return "";
+  if (/Z$|[+-]\d{2}:?\d{2}$/.test(str)) return str;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) return `${str}Z`;
+  return str;
+}
+
+/** Parses EasyIQ ISO/Danish dates while preserving local wall-clock YYYY-MM-DDTHH:MM:SS dates. */
+export function parseEasyIqDateIso(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const s = raw.trim();
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    return /Z$|[+-]\d{2}:?\d{2}$/.test(s)
+      ? (toCopenhagenDateIso(s) ?? s.slice(0, 10))
+      : s.slice(0, 10);
+  }
+  const dm = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(s);
+  if (dm?.[1] && dm[2] && dm[3]) {
+    const [d, m] = [Number(dm[1]), Number(dm[2])];
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${dm[3]}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+  }
+  return toCopenhagenDateIso(s) ?? "";
+}

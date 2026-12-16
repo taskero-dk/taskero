@@ -13,9 +13,10 @@ import {
 import type { AulaChild, MeetingItem } from "../types.ts";
 import {
   classifyAndExpandAulaSubject,
+  isCalendarOffDayTitle,
   isStructuralPlaceholderTitle,
   normalizeTimetableLessons,
-  OFF_DAY_TITLE_RE,
+  recordCalendarOffDaySpan,
   SKEMA_HORIZON_DAYS,
 } from "./aula-skema-normalizer.ts";
 import {
@@ -152,7 +153,7 @@ function parseLessonEvent(
   if (isStructuralPlaceholderTitle(rawTitle)) return EMPTY_LESSONS;
   const cls = classifyAndExpandAulaSubject(rawTitle);
   if (cls.kind === "drop") return EMPTY_LESSONS;
-  const title = OFF_DAY_TITLE_RE.test(rawTitle) ? rawTitle : cls.subject;
+  const title = isCalendarOffDayTitle(rawTitle) ? rawTitle : cls.subject;
   const info = asRec(ev.lesson);
   const status = String(info?.lessonStatus ?? "").toLowerCase();
   const cancelled =
@@ -302,15 +303,19 @@ export function parseCalendarEventsAndMeetings(params: {
   lessons: TimetableLesson[];
   meetings: MeetingItem[];
   calendarActions: ExtractedAction[];
+  offDates: Array<{ child?: string; date: string }>;
 } {
   const { events, children, todayIso } = params;
   const lessons: TimetableLesson[] = [];
   const meetings: MeetingItem[] = [];
   const calendarActions: ExtractedAction[] = [];
+  const offDates: Array<{ child?: string; date: string }> = [];
   const seenEvents = new Set<string>();
   const offDayKeys = new Set<string>();
   const byId = new Map(children.map((c) => [c.id, c]));
   const ctx: Ctx = { all: children, todayIso, seen: new Set() };
+  const addOff = (s: string, e: string, m: AulaChild[]) =>
+    recordCalendarOffDaySpan(s, e, m, todayIso, offDayKeys, offDates);
 
   for (const ev of events) {
     const type = String(ev.type ?? "");
@@ -318,15 +323,16 @@ export function parseCalendarEventsAndMeetings(params: {
     const startRaw = str(ev.startDateTime);
     const endRaw = str(ev.endDateTime);
     const dateIso = toCopenhagenDateIso(startRaw);
-    const rawB = Array.isArray(ev.belongsToProfiles)
-      ? ev.belongsToProfiles
-      : [];
-    const belongs = rawB.map(String);
+    const belongs = (
+      Array.isArray(ev.belongsToProfiles) ? ev.belongsToProfiles : []
+    ).map(String);
     const matched = belongs
       .map((id) => byId.get(id))
       .filter((c): c is AulaChild => Boolean(c));
 
     if (type === "lesson") {
+      if (isCalendarOffDayTitle(title) && ev.cancelled !== true)
+        addOff(startRaw, endRaw, matched);
       const r = parseLessonEvent(ev, matched, children, todayIso);
       lessons.push(...r.lessons);
       calendarActions.push(...r.cancelledActions);
@@ -338,14 +344,10 @@ export function parseCalendarEventsAndMeetings(params: {
       calendarActions.push(...r.actions);
       continue;
     }
+    if (title && isCalendarOffDayTitle(title) && ev.cancelled !== true)
+      addOff(startRaw, endRaw, matched);
     const skip = !dateIso || dateIso < todayIso || !title;
     if (skip || isStructuralPlaceholderTitle(title)) continue;
-    if (OFF_DAY_TITLE_RE.test(title)) {
-      const ids = matched.length
-        ? matched.map((c) => c.firstName.trim().toLowerCase())
-        : [""];
-      for (const n of ids) offDayKeys.add(`${n}|${dateIso}`);
-    }
     const prep = extractPrep(ev, title, dateIso, matched, todayIso);
     if (prep.length > 0) {
       calendarActions.push(...prep);
@@ -353,7 +355,7 @@ export function parseCalendarEventsAndMeetings(params: {
     }
     const inHor = dateIso <= addDaysIso(todayIso, SKEMA_HORIZON_DAYS);
     const isOff =
-      OFF_DAY_TITLE_RE.test(title) || NON_LESSON_ALLDAY_RE.test(title);
+      isCalendarOffDayTitle(title) || NON_LESSON_ALLDAY_RE.test(title);
     if (ev.allDay === true && inHor && !isOff) {
       const note = ["Heldags", readLoc(ev)].filter(Boolean).join(" · ");
       const kids = matched.length ? matched : [null];
@@ -388,5 +390,5 @@ export function parseCalendarEventsAndMeetings(params: {
     );
   }
   const clean = normalizeTimetableLessons(lessons, { todayIso, offDayKeys });
-  return { lessons: clean, meetings, calendarActions };
+  return { lessons: clean, meetings, calendarActions, offDates };
 }

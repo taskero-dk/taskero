@@ -15,8 +15,8 @@ import {
 import {
   classifyAndExpandAulaSubject,
   formatSkemaLocation,
+  isCalendarOffDayTitle,
   normalizeTimetableLessons,
-  OFF_DAY_TITLE_RE,
 } from "../aula/aula-skema-normalizer.ts";
 import { getIsoWeekString } from "../aula/aula-text-utils.ts";
 import type {
@@ -271,7 +271,7 @@ export function buildSkemaWeekView(
   const offDayKeys = new Set<string>();
   for (const d of options.offDays ?? []) {
     const r = d.reason?.trim() ?? "";
-    if (!r || OFF_DAY_TITLE_RE.test(r) || OFF_KW_RE.test(r))
+    if (!r || isCalendarOffDayTitle(r) || OFF_KW_RE.test(r))
       offDayKeys.add(`${ck(d.child)}|${d.date}`);
   }
   const presMap: SkemaPresMap = new Map();
