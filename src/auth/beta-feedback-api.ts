@@ -324,6 +324,7 @@ export async function submitQuickActionFlag(params: {
   action: ExtractedAction;
   reasonCode: "noise" | "wrong_child" | "wrong_date";
   anonymize?: boolean;
+  includeRawDetails?: boolean;
   excludePrivateThreads?: boolean;
   expectedChild?: string | null;
   note?: string | null;
@@ -335,7 +336,7 @@ export async function submitQuickActionFlag(params: {
     target,
     childrenList: params.state.children,
     excludePrivateThreads: params.excludePrivateThreads !== false,
-    includeRawDetails: true,
+    includeRawDetails: params.includeRawDetails === true,
     anonymize: params.anonymize !== false,
     expectedChild: params.expectedChild ?? null,
     note: params.note ?? null,

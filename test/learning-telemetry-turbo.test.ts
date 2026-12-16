@@ -131,14 +131,29 @@ describe("Turbo-charged telemetry, PII scrubbing & feedback-to-benchmark digest"
       action: actionWithPii,
       reasonCode: "noise",
     });
-    const quickBody = sentBodies[0] ?? "";
-    expect(quickBody).toContain('"platform":"android"');
-    expect(quickBody).toContain('"aiEngineKind":"apple_intelligence"');
+    const quickBodyDefault = sentBodies[0] ?? "";
+    expect(quickBodyDefault).toContain('"platform":"android"');
+    expect(quickBodyDefault).toContain('"aiEngineKind":"apple_intelligence"');
     for (const leaked of PII_LEAK_TOKENS) {
-      expect(quickBody).not.toContain(leaked);
+      expect(quickBodyDefault).not.toContain(leaked);
     }
-    expect(quickBody).toContain("[tlf]");
-    expect(quickBody).toContain("[email]");
+    expect(quickBodyDefault).toContain("[redigeret af bruger]");
+    expect(quickBodyDefault).not.toContain("Ring til");
+
+    await submitQuickActionFlag({
+      bridge: capBridge,
+      token: "tok-beta",
+      state,
+      action: actionWithPii,
+      reasonCode: "noise",
+      includeRawDetails: true,
+    });
+    const quickBodyRaw = sentBodies[1] ?? "";
+    for (const leaked of PII_LEAK_TOKENS) {
+      expect(quickBodyRaw).not.toContain(leaked);
+    }
+    expect(quickBodyRaw).toContain("[tlf]");
+    expect(quickBodyRaw).toContain("[email]");
 
     state.threads.push({
       ...th0,
@@ -159,10 +174,10 @@ describe("Turbo-charged telemetry, PII scrubbing & feedback-to-benchmark digest"
       action: privAction,
       reasonCode: "wrong_child",
     });
-    expect(sentBodies[1]).toContain(
+    expect(sentBodies[2]).toContain(
       "[udeladt: privat 1:1-besked / kontaktbog]",
     );
-    expect(sentBodies[1]).not.toContain("Hemmelig 1:1 trivselsnote");
+    expect(sentBodies[2]).not.toContain("Hemmelig 1:1 trivselsnote");
 
     const target = buildActionReportTarget(state, actionWithPii, {
       bridge: capBridge,

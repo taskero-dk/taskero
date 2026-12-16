@@ -371,7 +371,11 @@ export function stripRawTextFields(
         out[k] = "[redacted]";
         continue;
       }
-      out[k] = STRIP_RAW_KEYS.has(k) ? "[redigeret af bruger]" : walk(v);
+      out[k] = STRIP_RAW_KEYS.has(k)
+        ? typeof v === "string" && v.startsWith("[udeladt:")
+          ? v
+          : "[redigeret af bruger]"
+        : walk(v);
     }
     return out;
   };
