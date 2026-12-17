@@ -110,7 +110,7 @@ export async function syncLiveAula(
     onStatusNote: reportStatusNote,
   });
 
-  options?.onProgress?.(3, "3/3 Analyserer lokalt (kan tage 20-60 sek.)");
+  options?.onProgress?.(3, "3/3 Analyserer lokalt…");
   const chunkCache = { ...prevState.chunkActionCache };
   const attCache = { ...prevState.attachmentTextCache };
   const prevProducedBy = readExtendedDiagnostics(prevState).actionProducedBy;

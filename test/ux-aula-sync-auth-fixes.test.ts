@@ -27,6 +27,7 @@ import {
   TaskeroAccountCard,
   type TaskeroCardAccount,
 } from "../src/components/TaskeroAccountCard.tsx";
+import { TopHeader } from "../src/components/TopHeader.tsx";
 import {
   consumeAndMergeNativeCheckedIds,
   sendTestPackNotification,
@@ -118,14 +119,89 @@ describe("P0: first sync banner, guardian mismatch, test-pack & auto-sync", () =
       }),
     );
     expect(html).toContain(
-      "1/3 Finder børn og skoler -> 2/3 Henter ugeplaner &amp; beskeder -> 3/3 Analyserer lokalt (kan tage 20-60 sek.)",
+      "1/3 Finder børn og skoler -> 2/3 Henter ugeplaner &amp; beskeder -> 3/3 Analyserer lokalt",
     );
+    expect(html).not.toContain("20-60 sek.");
     expect(html).toContain("Trin 2/3");
     expect(html).toContain("Aula har travlt - prøver igen om få sek.");
+    expect(html).not.toContain("animate-spin");
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain("animate-pulse");
+
+    const step3FirstSyncHtml = renderToString(
+      h(SyncProgressBanner, {
+        syncing: true,
+        isFirstSync: true,
+        syncStep: 3,
+        syncStatusText: "3/3 Analyserer lokalt…",
+      }),
+    );
+    expect(step3FirstSyncHtml).toContain("Trin 3/3");
+    expect(step3FirstSyncHtml).not.toContain("text-amber-ink");
 
     const appSrc = readFileSync(resolve(MOBILE_ROOT, "src/App.tsx"), "utf8");
     expect(appSrc).toContain("isEntitled={!c.syncing}");
     expect(appSrc).toContain("c.bannerError && !c.needsReauth");
+  });
+
+  it("deduplicates sync spinners to strictly 1 across TopHeader + SyncProgressBanner and emits clean step 3 copy", async () => {
+    const noop = () => {};
+    const demo = buildDemoState(TODAY);
+    const liveHeaderHtml = renderToString(
+      h(TopHeader, {
+        mode: "live",
+        session: {
+          connected: true,
+          authMode: "oauth",
+          expiresAt: null,
+          lastApiVersion: 23,
+        },
+        lastSyncAt: "2026-11-26T08:15:00+01:00",
+        syncing: true,
+        childrenList: demo.children,
+        selectedChild: "ALL",
+        showTomorrow: false,
+        isDark: false,
+        activeTab: "overblik",
+        todayIso: TODAY,
+        isOnline: true,
+        onSelectChild: noop,
+        onToggleTomorrow: noop,
+        onSyncNow: noop,
+        onToggleTheme: noop,
+      }),
+    );
+    const liveBannerHtml = renderToString(
+      h(SyncProgressBanner, {
+        syncing: true,
+        isFirstSync: false,
+        syncStep: 3,
+        syncStatusText: "3/3 Analyserer lokalt…",
+      }),
+    );
+
+    const combinedLive = `${liveHeaderHtml}${liveBannerHtml}`;
+    expect(combinedLive.match(/animate-spin/g) ?? []).toHaveLength(1);
+    expect(liveHeaderHtml).toContain('aria-busy="true"');
+    expect(liveHeaderHtml).toContain('aria-label="Synkroniserer Aula"');
+    expect(liveHeaderHtml).toContain("08:15");
+    expect(liveHeaderHtml).not.toContain(">Synkroniserer<");
+    expect(liveBannerHtml).not.toContain("animate-spin");
+    expect(liveBannerHtml).toContain("animate-pulse");
+    expect(liveBannerHtml).toContain('aria-hidden="true"');
+    expect(liveBannerHtml).toContain("3/3 Analyserer lokalt…");
+    expect(liveBannerHtml).not.toContain("20-60");
+
+    const progressLabels: Array<[number, string]> = [];
+    const { bridge } = createFakeAulaBridge();
+    await syncLiveAula(demo, bridge, TODAY, {
+      skipPersist: true,
+      onProgress: (step, label) => progressLabels.push([step, label]),
+    });
+    expect(progressLabels).toContainEqual([3, "3/3 Analyserer lokalt…"]);
+    expect(progressLabels.some(([, label]) => label.includes("20-60"))).toBe(
+      false,
+    );
   });
 
   it("handles Aula auth expiry cleanly and retires Gate C household bind", async () => {

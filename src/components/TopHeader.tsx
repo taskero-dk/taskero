@@ -152,11 +152,6 @@ export function TopHeader({
                   <AlertTriangleIcon class="h-3 w-3 shrink-0" />
                   <span class="truncate">MitID udløbet</span>
                 </button>
-              ) : syncing ? (
-                <span class="inline-flex min-w-0 items-center gap-1 text-[12.5px] font-medium text-ink-muted">
-                  <RefreshIcon class="h-3 w-3 shrink-0 animate-spin" />
-                  <span class="truncate">Synkroniserer</span>
-                </span>
               ) : isConnectedHealthy ? (
                 <span class="tnum inline-flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium text-ink-muted">
                   <span
@@ -192,7 +187,8 @@ export function TopHeader({
               type="button"
               disabled={syncing}
               onClick={onSyncNow}
-              aria-label="Opdatér Aula"
+              aria-label={syncing ? "Synkroniserer Aula" : "Opdatér Aula"}
+              aria-busy={syncing}
               class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[12px] border border-hairline bg-card text-ink-muted transition active:scale-95 disabled:opacity-60"
             >
               <RefreshIcon
