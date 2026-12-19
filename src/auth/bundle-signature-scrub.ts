@@ -1,19 +1,8 @@
-const NON_PERSON_GREETING_WORDS = new Set([
-  "ukendt",
-  "kontoret",
-  "lærer",
-  "klasselærer",
-  "skole/sfo",
-  "skolen",
-  "madbod",
-  "mor",
-  "far",
-  "mor/far",
-  "forældre",
-  ..."person|alle|os|jer|vi|jeg|du|de|den|det|der|her|nu|ja|nej|tak|hej|god|kære|personalet|lærerne|pædagogerne|team|teamet|klasseteamet|årgangsteamet|lærerteamet|klassen|klasse|børn|barn|børnene|børnehave|børnehaven|vuggestue|vuggestuen|fritidshjemmet|forældrerådet|bestyrelsen|ledelsen|skoleleder|sfo|klubben|indskolingen|mellemtrinnet|udskolingen|ugeplan|ugebrev|generelt|husk|mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|januar|februar|marts|april|maj|juni|juli|august|september|oktober|november|december|dansk|matematik|engelsk|idræt|musik|billedkunst|kristendom|historie|svømning|udeskole|børnehaveklasse|børnehaveklassen|pædagog|støtte".split(
+const NON_PERSON_GREETING_WORDS = new Set(
+  "ukendt|kontoret|lærer|klasselærer|skole/sfo|skolen|madbod|mor|far|mor/far|forældre|person|alle|os|jer|vi|jeg|du|de|den|det|der|her|nu|ja|nej|tak|hej|god|kære|personalet|lærerne|pædagogerne|team|teamet|klasseteamet|årgangsteamet|lærerteamet|klassen|klasse|børn|barn|børnene|børnehave|børnehaven|vuggestue|vuggestuen|fritidshjemmet|forældrerådet|bestyrelsen|ledelsen|skoleleder|sfo|klubben|indskolingen|mellemtrinnet|udskolingen|ugeplan|ugebrev|generelt|husk|mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|januar|februar|marts|april|maj|juni|juli|august|september|oktober|november|december|dansk|matematik|engelsk|idræt|musik|billedkunst|kristendom|historie|svømning|udeskole|børnehaveklasse|børnehaveklassen|pædagog|støtte".split(
     "|",
   ),
-]);
+);
 
 const GENERIC_KARE_WORDS = new Set([
   ...NON_PERSON_GREETING_WORDS,
@@ -29,15 +18,7 @@ const APPOSITIVE_NON_PERSON_WORDS = new Set([
   ),
 ]);
 
-const NAME_PARTICLE_WORDS = new Set([
-  "af",
-  "von",
-  "van",
-  "de",
-  "la",
-  "al",
-  "el",
-]);
+const NAME_PARTICLE_WORDS = new Set("af|von|van|de|la|al|el".split("|"));
 const ALREADY_ANON_RE = /^(?:Person\s+\d+|Barn\s+[A-Z]|\[[A-Z_0-9]+\])$/i;
 const ANON_PREFIX_TAIL_RE = /^(Person\s+\d+|Barn\s+[A-Z])[ \t]+(.+)$/u;
 const TRAILING_SURNAME_AFTER_ANON_RE =
@@ -45,14 +26,25 @@ const TRAILING_SURNAME_AFTER_ANON_RE =
 const ROLE_SIGNATURE_RE =
   /(?<![\p{L}\d])(vikar|klasselærere?|lærere?|pædagoger?|deltagere|til\s+stede|fremmødte|fraværende|afbud|referent|ordstyrer|formand|næstformand|kasserer|suppleant(?:er)?|forældrerepræsentant(?:er)?|medarbejderrepræsentant(?:er)?|bestyrelsesmedlem(?:mer)?|kontaktforældr?e?)\s*:\s*([^\r\n·()[\]]+)/giu;
 const GREETING_SIGNATURE_RE =
-  /(^|[\n.!?,;–—·]\s*)((?:med\s+venlig(?:e)?|venlig(?:e)?|kærlig(?:e)?|mange|bedste)\s+hils(?:en|ner)(?:\s+fra)?|hils(?:en|ner)(?:\s+fra)?|kh\.?|mvh\.?|bh\.?)([ \t,:]+|[ \t,:]*\r?\n[ \t]*)((?:[^\r\n.!?;·()[\]]|\b\p{Lu}\.)+)/giu;
+  /(^|[\n.!?,;–—·]\s*)((?:med\s+venlig(?:e)?|venlig(?:e)?|kærlig(?:e)?|mange|bedste)\s+hils(?:en|ner)(?:\s+fra)?|hils(?:en|ner)(?:\s+fra)?|kh\.?|mvh\.?|bh\.?)([ \t,:]+|[ \t,:]*\r?\n[ \t]*)((?:[^\r\n.!?;·()[\]]|\[[A-Z_0-9]+\]|\b\p{Lu}\.)+)([ \t]*\([^)\r\n]{1,60}\))?/giu;
 const KARE_GREETING_RE = /(?<![\p{L}\d])(kære)([ \t]+)([^\r\n.!?;:()[\]]+)/giu;
 const RSVP_CONTACT_RE =
   /\b(til|hos|kontakt|skriv\s+til|sms\s+til)(\s+)([A-ZÆØÅa-zæøå'’-]{1,22}\.?(?:[ \t]+[A-ZÆØÅa-zæøå'’-]{2,22})?)(\s+på\s+(?:(?:tlf\.?|mobil\.?|telefon\.?)\s+)?(?:\[tlf\]|(?:\+?45[\s-]?)?(?:\d{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}|\d{3}[\s.-]\d{5}|\d{3}[\s.-]\d{2}[\s.-]\d{3})))/giu;
 const NAME_SEP_RE = /(\s*(?:,|&|\bog\b|\bsamt\b|\/)\s*)/iu;
 const NAME_ATOM =
-  "(?:Person\\s+\\d+|Barn\\s+[A-Z]|\\p{Lu}\\.|\\p{Lu}[\\p{L}'’-]+)";
+  "(?:Person\\s+\\d+|Barn\\s+[A-Z]|\\[[A-Z_0-9]+\\]|\\p{Lu}\\.|\\p{Lu}[\\p{L}'’-]+)";
 const NAME_SPAN_PATTERN = `${NAME_ATOM}(?:(?:\\s*(?:,|\\/)\\s*|\\s+(?:&|\\bog\\b|\\bsamt\\b)\\s+|\\s+)(?:(?:af|von|van|de|la|al|el)\\s+)?${NAME_ATOM})*`;
+const RELATION_WORDS =
+  "mor|far|forælder|forældre|bonusmor|bonusfar|stedmor|stedfar|bedstemor|bedstefar|mormor|morfar|farmor|farfar|værge";
+const PAREN_REL_POSS_RE = new RegExp(
+  `^(\\s*\\(\\s*)(${NAME_SPAN_PATTERN})([ \\t]+(?:${RELATION_WORDS})(?:[ \\t]+[^)]*)?\\s*\\))$`,
+  "iu",
+);
+const PAREN_REL_TIL_RE = new RegExp(
+  `^(\\s*\\(\\s*(?:${RELATION_WORDS})[ \\t]+til[ \\t]+)(${NAME_SPAN_PATTERN})([^)]*\\s*\\))$`,
+  "iu",
+);
+const ANON_BRACKET_TAIL_RE = /^(.+?)[ \t]+(\[[A-Z_0-9]+\])$/u;
 const CAP_NAME_SPAN_RE = new RegExp(`^(${NAME_SPAN_PATTERN})(.*)$`, "u");
 const APPOSITIVE_ROLE_PATTERN =
   "(?:(?:klasse|fag|musik|støtte|børnehaveklasse)?lærere?|(?:støtte|klasse)?pædagog(?:er)?|skolefrivillig\\w*|vikar(?:er)?)";
@@ -159,8 +151,20 @@ export function collectInlineSignatureNames(
       const candidate = re === ROLE_SIGNATURE_RE ? m[2] : m[4];
       if (!candidate) continue;
       const { nameSpan } = splitNameClauseAndSuffix(candidate);
-      if (!nameSpan) continue;
-      collectNameSpanParts(nameSpan, names);
+      if (nameSpan) collectNameSpanParts(nameSpan, names);
+      const paren = re === GREETING_SIGNATURE_RE ? m[5] : undefined;
+      const possRel = paren ? PAREN_REL_POSS_RE.exec(paren) : null;
+      const tilRel = !possRel && paren ? PAREN_REL_TIL_RE.exec(paren) : null;
+      const relSpan = possRel?.[2] ?? tilRel?.[2];
+      if (relSpan) {
+        const cleanedSpan = possRel
+          ? relSpan.replace(
+              /(['’]s|s)(?=\s*(?:,|&|\bog\b|\bsamt\b|\/|$))/giu,
+              "",
+            )
+          : relSpan;
+        collectNameSpanParts(cleanedSpan, names);
+      }
     }
   }
   APPOSITIVE_ROLE_HEAD_RE.lastIndex = 0;
@@ -208,6 +212,17 @@ function replaceNameSpan(
         isPlausiblePersonName(anonTail[2], ignoreWords)
       ) {
         return part.replace(trimmed, anonTail[1]);
+      }
+      const bracketTail = ANON_BRACKET_TAIL_RE.exec(trimmed);
+      if (
+        bracketTail?.[1] &&
+        bracketTail[2] &&
+        isPlausiblePersonName(bracketTail[1], ignoreWords)
+      ) {
+        return part.replace(
+          trimmed,
+          `${resolvePerson(bracketTail[1])} ${bracketTail[2]}`,
+        );
       }
       if (!isPlausiblePersonName(trimmed, ignoreWords)) return part;
       return part.replace(trimmed, resolvePerson(trimmed));
@@ -273,6 +288,30 @@ function scrubRoleAppositives(
   return out + text.slice(cursor);
 }
 
+function scrubParenRelation(
+  paren: string | undefined,
+  resolvePerson: (raw: string) => string,
+): string {
+  if (!paren) return "";
+  const resolvePossessive = (raw: string): string => {
+    const clean = raw.trim();
+    const m = /^(.+?)(['’]s|s)$/u.exec(clean);
+    if (m?.[1] && m[2] && m[1].length >= 2) {
+      return `${resolvePerson(m[1])}${m[2]}`;
+    }
+    return resolvePerson(clean);
+  };
+  for (const re of [PAREN_REL_POSS_RE, PAREN_REL_TIL_RE]) {
+    const m = re.exec(paren);
+    if (m?.[1] && m[2] && m[3]) {
+      const resolver =
+        re === PAREN_REL_POSS_RE ? resolvePossessive : resolvePerson;
+      return `${m[1]}${replaceNameSpan(m[2], resolver)}${m[3]}`;
+    }
+  }
+  return paren;
+}
+
 /** Scrubs inline Vikar:/Lærer: labels, appositive teacher/helper names, Kære greetings, and Danish sign-offs in prose. */
 export function scrubInlineSignatures(
   text: string,
@@ -309,13 +348,22 @@ export function scrubInlineSignatures(
   return out
     .replace(
       GREETING_SIGNATURE_RE,
-      (full, lead: string, greeting: string, sep: string, rawBody: string) => {
+      (
+        full,
+        lead: string,
+        greeting: string,
+        sep: string,
+        rawBody: string,
+        paren?: string,
+      ) => {
         const { nameSpan, suffix } = splitNameClauseAndSuffix(rawBody);
-        if (!nameSpan) return full;
-        const replaced = replaceNameSpan(nameSpan, resolvePerson);
-        return replaced === nameSpan
-          ? full
-          : `${lead}${greeting}${sep}${replaced}${suffix}`;
+        const scrubbedParen = scrubParenRelation(paren, resolvePerson);
+        const parenChanged = scrubbedParen !== (paren ?? "");
+        const replaced = nameSpan
+          ? replaceNameSpan(nameSpan, resolvePerson)
+          : rawBody;
+        if (!parenChanged && replaced === nameSpan) return full;
+        return `${lead}${greeting}${sep}${nameSpan ? `${replaced}${suffix}` : rawBody}${scrubbedParen}`;
       },
     )
     .replace(

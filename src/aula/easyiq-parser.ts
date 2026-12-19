@@ -47,14 +47,14 @@ export function findJsonString(data: unknown, keys: string[]): string {
 }
 
 const SKEMA_SIGNAL_TITLE_RE =
-  /(?<![\p{L}\d])(?:idræt\w*|idr|gymnastik\w*|svøm\w*|udeskole\w*|bibliotek\w*|mini-?bib\w*|lejrskole\w*|skovtur\w*|udflugt\w*|ekskursion\w*|fagdag\w*|temadag\w*|temauge\w*|emnedag\w*|emneuge\w*|motionsdag\w*|juleklip\w*|aflyst|fri|ferie|lukket|syg|bio(?:graf\w*)?|teater\w*|museum\w*)(?![\p{L}\d])|\d{1,2}[:.]\d{2}\s*[-–]\s*\d{1,2}[:.]\d{2}/iu;
+  /(?<![\p{L}\d])(?:idræt[\p{L}]*|idr|gymnastik[\p{L}]*|svøm[\p{L}]*|udeskole[\p{L}]*|bibliotek[\p{L}]*|mini-?bib[\p{L}]*|lejrskole[\p{L}]*|skovtur[\p{L}]*|udflugt[\p{L}]*|ekskursion[\p{L}]*|fagdag[\p{L}]*|temadag[\p{L}]*|temauge[\p{L}]*|emnedag[\p{L}]*|emneuge[\p{L}]*|motionsdag[\p{L}]*|juleklip[\p{L}]*|aflyst|fri|ferie|lukket|syg|bio(?:graf[\p{L}]*)?|teater[\p{L}]*|museum[\p{L}]*)(?![\p{L}\d])|\d{1,2}[:.]\d{2}\s*[-–]\s*\d{1,2}[:.]\d{2}/iu;
 const BARE_BHK_RE = /^(?:børnehaveklassen?|bh\.?\s*klasse|bhk)$/i;
 const BARE_SUBJECT_RE =
   /^(?:dansk|matematik|engelsk|historie|tysk|fransk|natur(?:\s*\/\s*|\s+og\s+)teknologi|naturfag|kristendom(?:skundskab)?|samfundsfag|geografi|biologi|fysik(?:\s*\/\s*kemi)?|kemi|idræt|musik|billedkunst|madkundskab|håndværk\s+og\s+design)$/i;
 const ASSIGNMENT_CUE_RE =
-  /(?<![\p{L}\d])(?:aflevering\w*|afleveres|assignment|hand-?in|submission|månedsopgave\w*|projekt(?:opgave)?\w*|fremlæggelse\w*|boganmeldelse\w*|stil|essay|rapport\w*|synopsis\w*|årsopgave\w*|terminsprøve\w*|tilmelding\w*)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(?:aflevering\w*|afleveres|assignment|hand-?in|submission|månedsopgave\w*|skriftlig\s+opgave\w*|projekt(?:opgave)?\w*|fremlæggelse\w*|boganmeldelse\w*|stil|essay|rapport\w*|synopsis\w*|årsopgave\w*|terminsprøve\w*|prøve(?:r|n|ne)?|tilmelding\w*)(?![\p{L}\d])/iu;
 const ASSIGNMENT_TYPE_RE =
-  /(?<![\p{L}\d])(?:aflevering\w*|assignment|hand-?in|submission|projekt(?:opgave)?\w*|fremlæggelse\w*|månedsopgave\w*|tilmelding\w*)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(?:aflevering\w*|assignment|hand-?in|submission|projekt(?:opgave)?\w*|fremlæggelse\w*|månedsopgave\w*|terminsprøve\w*|prøve(?:r|n|ne)?|tilmelding\w*)(?![\p{L}\d])/iu;
 const FORMAL_DL_CUE_RE =
   /(?<![\p{L}\d])(?:afleveres\s+(?:senest|inden)|deadline|sidste\s+frist|frist\s+er|afleveringsfrist|afleveringsdato|tilmelding\w*)(?![\p{L}\d])/iu;
 const EXPLICIT_DL_DATE_RE =

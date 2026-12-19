@@ -61,12 +61,47 @@ export function resolveCtaMeta(
   };
 }
 
+const ASSIGNMENT_ACTION_RE =
+  /(?<![\p{L}\d])(?:aflevering\w*|afleveres|stil|essay|rapport\w*|månedsopgave\w*|projekt(?:opgave)?\w*|fremlæggelse\w*|boganmeldelse\w*|terminsprøve\w*|prøve(?:r|n|ne)?|skriftlig\s+opgave\w*)(?![\p{L}\d])/iu;
+const NON_ASSIGNMENT_ADMIN_RE =
+  /(?<![\p{L}\d])(?:tilmeld\w*|indskrivning|skole-?hjem|samtale|glemt(?:e)?\s+tøj|ferie-?registrering|mobilepay|klassekasse|seddel|samtykke)(?![\p{L}\d])/iu;
+
+/** Returns true when an action represents a written hand-in assignment, presentation, or test deadline. */
+export function isAssignmentAction(action: ExtractedAction): boolean {
+  if (
+    action.type === "betaling" ||
+    action.type === "foedselsdag" ||
+    action.type === "aendring" ||
+    action.type === "tur" ||
+    action.mobilePayBox !== null ||
+    action.amountDkk !== null ||
+    isRsvpDeadlineAction(action)
+  ) {
+    return false;
+  }
+  const text = `${action.title} ${action.quote}`;
+  if (NON_ASSIGNMENT_ADMIN_RE.test(text)) return false;
+  return (
+    ASSIGNMENT_ACTION_RE.test(text) ||
+    (action.type === "svarfrist" &&
+      action.deadline !== null &&
+      /(?<![\p{L}\d])opgave\w*(?![\p{L}\d])/iu.test(text))
+  );
+}
+
 export function resolveAccentPill(
   action: ExtractedAction,
   dateTag: string | null,
   deadlineTag: string | null,
   hideDateInPill = false,
 ): { label: string; toneClass: string } | null {
+  if (isAssignmentAction(action)) {
+    const tag = deadlineTag ?? (!hideDateInPill ? dateTag : null);
+    return {
+      label: tag ? `Aflevering · ${tag}` : "Aflevering",
+      toneClass: "border border-brand-border bg-brand-tint text-brand-tint-ink",
+    };
+  }
   if (deadlineTag) {
     const prefix = isRsvpDeadlineAction(action) ? "S.U. senest" : "Frist";
     return {

@@ -1,13 +1,19 @@
 import type { HoldsportState } from "../holdsport/holdsport-types.ts";
 import type { TaskeroAppState } from "../types.ts";
-import { scrubDanishAddressesAndPostalCodes } from "./bundle-address-scrub.ts";
+import {
+  isNonPhoneDateOrYearRange,
+  scrubDanishAddressesAndPostalCodes,
+  scrubDanishCprWithSeparators,
+} from "./bundle-address-scrub.ts";
 import {
   buildBoundaryRegex,
   buildClassRegex,
+  buildShortAdultNameEntry,
   collectChildAnonEntries,
   collectPersonNameParts,
   GENERIC_GROUP_LABELS,
   GENERIC_PERSON_LABELS,
+  type NameReplacementEntry,
 } from "./bundle-name-parts.ts";
 import {
   collectInlineSignatureNames,
@@ -21,6 +27,7 @@ export interface AnonContext {
     re: RegExp;
     label: string;
     allowPossessive?: boolean;
+    guardAfter?: RegExp;
   }>;
   personTokens: Map<string, string>;
   institutionTokens: Map<string, string>;
@@ -92,12 +99,7 @@ export function createAnonContext(
     collectChildAnonEntries(state.children);
   ctx.childReplacements.push(...childReplacements);
 
-  const textEntries: Array<{
-    needle: string;
-    re: RegExp;
-    label: string;
-    allowPossessive?: boolean;
-  }> = [...childSplitEntries];
+  const textEntries: NameReplacementEntry[] = [...childSplitEntries];
   const registerClass = (rawClass: string | null | undefined) => {
     const clean = (rawClass ?? "").trim();
     if (clean.length < 2) return;
@@ -110,8 +112,9 @@ export function createAnonContext(
     const tok = institutionToken(ctx, clean);
     textEntries.push({
       needle: clean,
-      re: buildBoundaryRegex(clean),
+      re: buildBoundaryRegex(clean, true),
       label: tok,
+      allowPossessive: true,
     });
   };
   const registerGroup = (rawGrp: string | null | undefined) => {
@@ -125,8 +128,9 @@ export function createAnonContext(
     ) {
       textEntries.push({
         needle: clean,
-        re: buildBoundaryRegex(clean),
+        re: buildBoundaryRegex(clean, true),
         label: tok,
+        allowPossessive: true,
       });
     }
   };
@@ -141,11 +145,22 @@ export function createAnonContext(
   };
   const registerPerson = (rawPerson: string | null | undefined) => {
     const clean = (rawPerson ?? "").trim();
+    const low = clean.toLowerCase();
     if (
-      clean.length < 4 ||
-      GENERIC_PERSON_LABELS.has(clean.toLowerCase()) ||
-      ctx.institutionTokens.has(clean.toLowerCase())
+      clean.length < 2 ||
+      GENERIC_PERSON_LABELS.has(low) ||
+      ctx.institutionTokens.has(low) ||
+      ctx.classTokens.has(low) ||
+      ctx.groupTokens.has(low)
     ) {
+      return;
+    }
+    if (clean.length < 4 && !/[\s-]/.test(clean)) {
+      if (childNamesLower.has(low)) return;
+      const shortProbe = buildShortAdultNameEntry(clean, "");
+      if (!shortProbe) return;
+      const tok = getOrAssignToken(ctx.personTokens, clean, "Person", false);
+      textEntries.push({ ...shortProbe, label: tok });
       return;
     }
     const tok = getOrAssignToken(ctx.personTokens, clean, "Person", false);
@@ -159,10 +174,10 @@ export function createAnonContext(
         clean,
         tok,
         childNamesLower,
-        (low) =>
-          ctx.institutionTokens.has(low) ||
-          ctx.classTokens.has(low) ||
-          ctx.groupTokens.has(low),
+        (l) =>
+          ctx.institutionTokens.has(l) ||
+          ctx.classTokens.has(l) ||
+          ctx.groupTokens.has(l),
       ),
     );
   };
@@ -247,6 +262,7 @@ export function createAnonContext(
       re: entry.re,
       label: entry.label,
       allowPossessive: entry.allowPossessive,
+      ...(entry.guardAfter ? { guardAfter: entry.guardAfter } : {}),
     });
   }
   return ctx;
@@ -287,13 +303,36 @@ function scrubTextCore(
   for (const { re, label } of ctx.childReplacements) {
     out = out.replace(re, (_, poss?: string) => (poss ? `${label}s` : label));
   }
-  for (const { re, label, allowPossessive } of ctx.textReplacements) {
-    out = allowPossessive
-      ? out.replace(re, (_, poss?: string) => (poss ? `${label}s` : label))
-      : out.replace(re, label);
+  for (const {
+    re,
+    label,
+    allowPossessive,
+    guardAfter,
+  } of ctx.textReplacements) {
+    out = out.replace(re, (full, ...args: unknown[]) => {
+      const hasGroup = args.length >= 3;
+      const poss =
+        allowPossessive && hasGroup && typeof args[0] === "string"
+          ? args[0]
+          : "";
+      const offset = (hasGroup ? args[1] : args[0]) as number;
+      const src = (hasGroup ? args[2] : args[1]) as string;
+      if (
+        guardAfter &&
+        typeof src === "string" &&
+        guardAfter.test(src.slice(offset + full.length))
+      ) {
+        return full;
+      }
+      return poss ? `${label}s` : label;
+    });
   }
-  out = out.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, "[email]");
+  out = out.replace(
+    /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/giu,
+    "[email]",
+  );
   if (!opts.skipPhoneScrub) {
+    out = scrubDanishCprWithSeparators(out);
     out = out.replace(/(?<!\d)\d{6}-?\d{4}(?!\d)/g, (match) =>
       /^20\d{2}-\d{2}-\d{2}$/.test(match) ? match : "[cpr]",
     );
@@ -303,7 +342,7 @@ function scrubTextCore(
     );
     out = out.replace(
       /(?<!\d)(?:\+45\s*)?\d{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,
-      (match) => (/^20\d{2}-\d{2}-\d{2}$/.test(match) ? match : "[tlf]"),
+      (match) => (isNonPhoneDateOrYearRange(match) ? match : "[tlf]"),
     );
     out = out.replace(
       /(?<!\d)(?:\+45\s*)?(?:\d{3}[\s.-]\d{5}|\d{3}[\s.-]\d{2}[\s.-]\d{3})(?!\d)/g,

@@ -13,6 +13,8 @@ const PRIVATE_SUBJECT_RE =
   /\b[a-zæøå-]*kontaktbog\w*\b|\b1\s*:\s*1\b|\b(?:privat(?:e)?|personlig(?:e|t)?|fortrolig(?:e|t)?)\s+(?:besked|samtale|tråd|henvendelse|notat)\b/i;
 const PERSONAL_CONTACT_RE =
   /\b(?:[a-zæøå-]*kontaktbog\w*|1\s*:\s*1|privat(?:e)?|personlig(?:e|t)?|fortrolig(?:e|t)?|trivsel(?:ssamtale)?|syg(?:dom|emelding)?|fravær|bekymring|konflikt|mobning|legeaftale|henteaftale|skole-?hjem-?samtale(?!r)|elevsamtale|forældresamtale(?!r)|handleplan|elevplan|læge|tandlæge|psykolog|ppr|sundhedsplejerske|individuel(?:t|le)?|henvendelse|møde\s+om|samtale\s+om|ringe?\s+(?:til\s+mig|sammen)|tlf\.?\s*:?\s*\d|telefon(?:samtale|nummer))\b/i;
+const ART9_HEALTH_PPR_RE =
+  /\b(?:epipen|allergi\w*|nøddeallergi\w*|anafyla\w*|astma\w*|diabetes\w*|insulin\w*|blodsukker\w*|medicin\w*|diagnos\w*|adhd|autisme\w*|angst|depression|epilepsi\w*|ppr|specialpædagog\w*|psykiatri\w*|psykolog\w*|handicap\w*|funktionsnedsættelse\w*|sundhedsplejerske\w*|handleplan\w*|særlige\s+behov)\b/i;
 const BROADCAST_SUBJECT_RE =
   /\b(?:ugebrev|ugeplan|nyhedsbrev|klasse|fælles)\b/i;
 const UGE_ACTION_LINE_RE =
@@ -30,12 +32,14 @@ export function isPrivateSnapshotThread(rec: {
   const subject = typeof rec.subject === "string" ? rec.subject : "";
   if (PRIVATE_SUBJECT_RE.test(subject)) return true;
   const bodyText = typeof rec.bodyText === "string" ? rec.bodyText : "";
+  const fullText = `${subject}\n${bodyText}`;
+  if (ART9_HEALTH_PPR_RE.test(fullText)) return true;
   const dm =
     rec.debugMeta && typeof rec.debugMeta === "object"
       ? (rec.debugMeta as Record<string, unknown>)
       : null;
   if (!dm) {
-    if (PERSONAL_CONTACT_RE.test(`${subject}\n${bodyText}`)) return true;
+    if (PERSONAL_CONTACT_RE.test(fullText)) return true;
     return !BROADCAST_SUBJECT_RE.test(subject);
   }
   const groupsCount = Array.isArray(dm.sharedWithGroupsRaw)
@@ -48,12 +52,12 @@ export function isPrivateSnapshotThread(rec: {
         ? dm.recipientsRaw.length
         : 0;
   if (recCount <= 0) {
-    if (PERSONAL_CONTACT_RE.test(`${subject}\n${bodyText}`)) return true;
+    if (PERSONAL_CONTACT_RE.test(fullText)) return true;
     return groupsCount === 0 && !BROADCAST_SUBJECT_RE.test(subject);
   }
   if (recCount > 5) return false;
   if (groupsCount === 0 && !BROADCAST_SUBJECT_RE.test(subject)) return true;
-  return PERSONAL_CONTACT_RE.test(`${subject}\n${bodyText}`);
+  return PERSONAL_CONTACT_RE.test(fullText);
 }
 
 export function stripRecipientsFromDebugMeta(
@@ -67,6 +71,38 @@ export function stripRecipientsFromDebugMeta(
         ? recipientsRaw.length
         : 0;
   return { ...rest, recipientCount };
+}
+
+/** Excludes attachment OCR/PDF text belonging to omitted private or Art. 9 threads. */
+export function filterOmittedThreadAttachments(
+  cache: Record<string, string>,
+  threads: ReadonlyArray<{
+    threadId: string;
+    attachments?: Array<{ id: string }>;
+  }>,
+  actionSourceMap: Record<string, string> | undefined,
+  omittedThreadIds: ReadonlySet<string>,
+): Array<[string, string]> {
+  if (omittedThreadIds.size === 0) return Object.entries(cache);
+  const omittedAttIds = new Set<string>();
+  for (const th of threads) {
+    if (!omittedThreadIds.has(th.threadId)) continue;
+    for (const a of th.attachments ?? []) omittedAttIds.add(a.id);
+  }
+  for (const src of Object.values(actionSourceMap ?? {})) {
+    if (!src?.startsWith("th:")) continue;
+    const [thPart, attPart] = src.slice(3).split("#att:");
+    if (thPart && attPart && omittedThreadIds.has(thPart))
+      omittedAttIds.add(attPart);
+  }
+  return Object.entries(cache).filter(
+    ([k]) =>
+      !omittedAttIds.has(k) &&
+      !(
+        k.startsWith("th:") &&
+        omittedThreadIds.has(k.slice(3).split("#")[0] ?? "")
+      ),
+  );
 }
 
 export function sanitizeSyncSnapshotItemData(

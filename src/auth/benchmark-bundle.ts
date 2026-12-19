@@ -38,6 +38,7 @@ import {
 import {
   type BundleTier,
   DEFAULT_BUNDLE_TIERS,
+  filterOmittedThreadAttachments,
   isPrivateSnapshotThread,
   sanitizeSyncSnapshotItemData,
   scrubDebugMeta,
@@ -158,7 +159,12 @@ function assembleBundle(
     }));
 
   const attCache = Object.fromEntries(
-    Object.entries(state.attachmentTextCache)
+    filterOmittedThreadAttachments(
+      state.attachmentTextCache,
+      state.threads,
+      state.actionSourceMap,
+      omittedThreadIds,
+    )
       .slice(0, tier.attCap)
       .map(([k, v]) => [
         anonEntityId(ctx, "ATT", k),
@@ -376,15 +382,16 @@ export async function buildBenchmarkBundlePayloadAsync(params: {
       extDeviceInfo?.modelFormat === "none")
       ? extDeviceInfo
       : rawDeviceInfo;
+  const optMap = {
+    excludePrivateThreads: params.excludePrivateThreads !== false,
+    deviceInfo,
+    platform: getBridgePlatform(params.bridge),
+    note: params.note,
+  };
   return buildBenchmarkBundlePayload(
     params.state,
     params.todayIso,
     params.anonymize !== false,
-    {
-      excludePrivateThreads: params.excludePrivateThreads !== false,
-      deviceInfo,
-      platform: getBridgePlatform(params.bridge),
-      note: params.note,
-    },
+    optMap,
   );
 }

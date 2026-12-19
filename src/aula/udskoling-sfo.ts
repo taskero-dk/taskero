@@ -40,6 +40,18 @@ export function isUdskolingChild(
   return groupGrades.every((g) => g >= 7 && g <= 9);
 }
 
+/** Returns true when a child's detected school grade is 5.-9. kl. (assignment/hand-in focus). */
+export function isAssignmentGradeChild(
+  child: Pick<AulaChild, "className" | "groupNames">,
+): boolean {
+  const fromClass = parseDanishSchoolGrade(child.className);
+  if (fromClass !== null) return fromClass >= 5 && fromClass <= 9;
+  const groupGrades = (child.groupNames ?? [])
+    .map((g) => parseDanishSchoolGrade(g))
+    .filter((g): g is number => g !== null);
+  return groupGrades.length > 0 && groupGrades.every((g) => g >= 5 && g <= 9);
+}
+
 /** Returns true when every active child (respecting selectedChild) is in 7.-9. kl. */
 export function areAllActiveChildrenUdskoling(
   childrenList: readonly Pick<

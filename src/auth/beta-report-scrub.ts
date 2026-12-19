@@ -19,7 +19,11 @@ import {
   scrubSensitiveCredentials,
   scrubText,
 } from "./bundle-anonymizer.ts";
-import { anonEntityId, tokenizeUgeplanId } from "./bundle-id-tokens.ts";
+import {
+  anonEntityId,
+  type EntityIdKind,
+  tokenizeUgeplanId,
+} from "./bundle-id-tokens.ts";
 import {
   scrubDebugMeta,
   stripRecipientsFromDebugMeta,
@@ -27,60 +31,34 @@ import {
 
 export { buildRedactedManualReportTarget };
 
-const GENERIC_INSTITUTION_WORDS = new Set([
-  "skole",
-  "skolen",
-  "sfo",
-  "klub",
-  "klubben",
-  "børnehave",
-  "børnehaven",
-  "vuggestue",
-  "vuggestuen",
-  "klasse",
-  "klassen",
-  "forældre",
-  "alle",
-  "afdeling",
-  "fritidshjem",
-  "fritidshjemmet",
-]);
+const GENERIC_INSTITUTION_WORDS = new Set(
+  "skole|skolen|sfo|klub|klubben|børnehave|børnehaven|vuggestue|vuggestuen|klasse|klassen|forældre|alle|afdeling|fritidshjem|fritidshjemmet".split(
+    "|",
+  ),
+);
 
-const SKIP_SCRUB_KEYS = new Set([
-  "itemKind",
-  "source",
-  "type",
-  "date",
-  "deadline",
-  "publishedAt",
-  "isoWeek",
-  "provider",
-  "producedBy",
-  "sourceChannel",
-  "platform",
-  "aiEngineKind",
-  "excludedPrivateThread",
-  "isPrivateThreadSource",
-  "anonymized",
-  "matchReason",
-  "recipientCount",
-  "schemaVersion",
-  "rawKeysSchema",
-]);
+const SKIP_SCRUB_KEYS = new Set(
+  "itemKind|source|type|date|deadline|publishedAt|isoWeek|provider|producedBy|sourceChannel|platform|aiEngineKind|excludedPrivateThread|isPrivateThreadSource|anonymized|matchReason|recipientCount|schemaVersion|rawKeysSchema".split(
+    "|",
+  ),
+);
 
-const STRIP_RAW_KEYS = new Set([
-  "bodyText",
-  "plainText",
-  "quote",
-  "title",
-  "subject",
-  "text",
-  "timePlace",
-  "comment",
-  "place",
-  "placeAddress",
-  "pickupTime",
-]);
+const STRIP_RAW_KEYS = new Set(
+  "bodyText|plainText|quote|title|subject|text|timePlace|comment|place|placeAddress|pickupTime".split(
+    "|",
+  ),
+);
+
+const SENSITIVE_ID_KIND_MAP: Record<string, EntityIdKind> = {
+  threadId: "TH",
+  postId: "POST",
+  groupId: "GRP",
+  profileId: "PROF",
+  userId: "USR",
+  childId: "CHILD",
+  institutionProfileId: "CHILD",
+  childProfileId: "CHILD",
+};
 
 const SENSITIVE_CREDENTIAL_KEYS = new Set([
   "password",
@@ -178,8 +156,9 @@ export function sanitizeDebugMetaForReport(
         ? stripped.matchReason
         : "unknown",
     institutionCode:
-      typeof stripped.institutionCode === "string"
-        ? stripped.institutionCode
+      typeof stripped.institutionCode === "string" ||
+      typeof stripped.institutionCode === "number"
+        ? String(stripped.institutionCode)
         : null,
     rawKeys: Array.isArray(stripped.rawKeys)
       ? (stripped.rawKeys as string[])
@@ -228,13 +207,18 @@ export function scrubReportDataValue(
       ? val.map((item) => scrubReportDataValue(item, ctx))
       : val;
   }
+  if (typeof val === "number") {
+    const idKind = keyName ? SENSITIVE_ID_KIND_MAP[keyName] : undefined;
+    if (idKind) return anonEntityId(ctx, idKind, val);
+    if (keyName === "institutionCode")
+      return institutionCodeToken(ctx, String(val));
+    if (keyName === "rsvpPhone") return "[tlf]";
+    return val;
+  }
   if (typeof val === "string") {
     if (keyName && SKIP_SCRUB_KEYS.has(keyName)) return val;
-    if (keyName === "threadId") return anonEntityId(ctx, "TH", val);
-    if (keyName === "postId") return anonEntityId(ctx, "POST", val);
-    if (keyName === "groupId") return anonEntityId(ctx, "GRP", val);
-    if (keyName === "profileId") return anonEntityId(ctx, "PROF", val);
-    if (keyName === "userId") return anonEntityId(ctx, "USR", val);
+    const idKind = keyName ? SENSITIVE_ID_KIND_MAP[keyName] : undefined;
+    if (idKind) return anonEntityId(ctx, idKind, val);
     if (keyName === "id") {
       return /^[^:]+:[^:]+:(?:denne_uge|naeste_uge)$/.test(val)
         ? tokenizeUgeplanId(ctx, val)
